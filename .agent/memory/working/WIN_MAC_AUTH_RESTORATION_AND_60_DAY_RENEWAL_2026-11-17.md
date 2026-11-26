@@ -250,3 +250,26 @@ Timeline of the restoration session; the durable lessons live in
 - ef080f01 nuance: the Mac's local private/ca.key is the 8df85bdf interim key, NOT ef080f01
   (pubkey comparison before any destructive step) - inventory correction queued on their
   side. Windows pin remains 364490e8.
+
+
+## Addendum 10 (2026-11-26): reverse-path refusal recorded; probe port fix landed; Linux leg closed via CI
+
+- Bridge check: Mac 8443 TCP actively refused (10061, 3x) at 2026-11-26T14:16:19Z UTC -
+  stop-before-credentials honored; refusal report delivered to the pull surface + queued
+  (2026-11-26-win-reverse-path-refusal-report.md, 8cad45f0...). Prior up-window had
+  delivered everything (65; Mac reverse receipt: 313 Windows-origin drops, 0 missing,
+  symmetric both directions).
+- Env audit CLEAN per the issuer-pin-recovery note: only PEER_CA_FILE/PEER_CA_SHA256 =
+  approved 364490e8 CA (User scope); no stale 53c1ef1f pin, no proxy.
+- PICKUP-03 Linux leg CLOSED via Orama CI run 45172234404 (71/1/0 at c65475e0, identical
+  to macOS) - NO WSL install needed. Receipt citation attached to the queue record.
+- C6 budget DECIDED: 150 ms native-only scheduled p95 (adversarial suite + service-account
+  checks still required); historical 136.3-139.1 ms does not qualify.
+- PERMANENT FIX LANDED: probe_lan_peer.py --portal-port default now TLS-aware (mirrors
+  lan_peer_assign._default_portal_port; functional test 4/4: 8002/8002/8443/9443). Local
+  branch fix/probe-tls-aware-portal-port commit 27e659e (off docs/census-erratum). Closes
+  the helper-defaulted-to-8002 failure mode. Push/PR needs operator (standing hold).
+- Shared-tree etiquette: the orama-system checkout was on another agent's branch
+  (fix/posix-stale-mac-discovery-20261123) - committed on my branch and RESTORED their
+  checkout.
+- GOSSIP_SHARED_SECRET rotation still recommended (env-dump exposure).
