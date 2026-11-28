@@ -54,6 +54,7 @@ class FakeEngines:
         self.load_delay: threading.Event | None = None
         self.load_started = threading.Event()
         self.unloads: list[tuple[str, str]] = []
+        self.holds: list[tuple[str, str, str]] = []
         self.stuck = False
 
     def snapshot(self) -> gate.Snapshot:
@@ -72,6 +73,9 @@ class FakeEngines:
         self.unloads.append((engine, model))
         if not self.stuck:
             (self.ollama if engine == "ollama" else self.lmstudio).remove(model)
+
+    def hold(self, engine: str, model: str, idle_unload: str) -> None:
+        self.holds.append((engine, model, idle_unload))
 
     def load(self, engine: str, model: str, idle_unload: str) -> None:
         self.load_started.set()
@@ -647,8 +651,13 @@ def test_two_requests_for_the_loaded_model_run_side_by_side(config: dict, tmp_pa
     g = make(config, engines, tmp_path)
 
     with g.slot("ollama", QWEN, ENGINE_URL):
-        with g.slot("ollama", QWEN, ENGINE_URL, wait=False) as second:
-            assert second.action == "already_loaded"
+        if file_lock.fcntl is None:  # msvcrt has only exclusive locks: the second caller is refused, never let through
+            with pytest.raises(gate.LocalModelRefused):
+                with g.slot("ollama", QWEN, ENGINE_URL, wait=False):
+                    raise AssertionError("two holders of an exclusive lock")
+        else:
+            with g.slot("ollama", QWEN, ENGINE_URL, wait=False) as second:
+                assert second.action == "already_loaded"
 
 
 def test_a_slot_loads_an_empty_host_and_releases_the_gate_if_the_request_fails(config: dict, tmp_path: Path) -> None:
@@ -817,10 +826,19 @@ def test_a_revoke_cannot_be_undone_by_a_grant_already_in_progress(
     monkeypatch.setattr(granting, "_rows", slow_rows)
     grant = threading.Thread(target=granting.grant, args=("ollama", EMBED, 30))
     revoke = threading.Thread(target=approvals.revoke)
+    contending = threading.Event()
+    real_try = file_lock._try_lock
+
+    def traced(handle, shared):
+        if threading.current_thread() is revoke:
+            contending.set()
+        return real_try(handle, shared)
+
+    monkeypatch.setattr(file_lock, "_try_lock", traced)
     grant.start()
     assert reading.wait(5)
     revoke.start()
-    revoke.join(0.3)
+    assert contending.wait(5), "the revoke must have reached the lock while the grant holds it"
     resume.set()
     grant.join(5)
     revoke.join(5)
@@ -902,3 +920,205 @@ def test_the_expiry_ollama_reports_is_read_and_an_unreadable_one_is_unknown(
     assert any("expire" in reason for reason in snap.unknown) is not readable
     if readable:
         assert (snap.loaded[0].expires_in < gate.EXPIRY_MARGIN_SECONDS) is soon
+
+
+# ------------------------------------------------------- anything the gate cannot read with certainty refuses
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda c: c.__setitem__("lock_timeout_s", float("nan")),
+        lambda c: c["conflict"].__setitem__("wait_seconds", float("nan")),
+        lambda c: c["fit"].__setitem__("size_factor", float("inf")),
+        lambda c: c["fit"].__setitem__("max_idle_gpu_allocated_gib", float("inf")),
+        lambda c: c["engines"]["ollama"].__setitem__("url", "http://localhost:notaport"),
+        lambda c: c["engines"]["ollama"].__setitem__("url", "http://localhost:99999"),
+        lambda c: c["engines"]["ollama"].__setitem__("url", "http://localhost"),
+        lambda c: c["engines"]["ollama"].__setitem__("url", "http://[" + LOOPBACK_V6),
+    ],
+    ids=["nan-timeout", "nan-wait", "inf-factor", "inf-gpu", "text-port", "big-port", "no-port", "bad-host"],
+)
+def test_an_unusable_number_or_address_is_a_policy_problem(config: dict, mutate) -> None:
+    mutate(config)
+
+    assert gate.validate_config(config)
+
+
+def test_a_request_address_that_cannot_be_read_is_refused(config: dict, tmp_path: Path) -> None:
+    with pytest.raises(gate.LocalModelRefused):
+        gate.needs_gate("http://[" + LOOPBACK_V6, QWEN)
+    with pytest.raises(gate.LocalModelRefused):
+        with make(config, FakeEngines(), tmp_path).slot("ollama", QWEN, "http://localhost:notaport"):
+            raise AssertionError("sent")
+
+
+def test_a_lock_that_cannot_be_used_is_a_refusal_but_a_failing_request_is_not(
+        config: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    engines = FakeEngines()
+    engines.ollama.append(QWEN)
+    g = make(config, engines, tmp_path)
+    with pytest.raises(PermissionError, match="the request"):
+        with g.slot("ollama", QWEN, ENGINE_URL):
+            raise PermissionError("the request itself failed")
+
+    @contextmanager
+    def denied(*_args, **_kwargs):
+        raise PermissionError("denied")
+        yield
+
+    monkeypatch.setattr(file_lock, "locked", denied)
+    with pytest.raises(gate.LocalModelRefused, match="PermissionError"):
+        g.ensure("ollama", QWEN)
+    with pytest.raises(gate.LocalModelRefused, match="PermissionError"):
+        gate.Approvals(tmp_path / "approvals.json").grant("ollama", QWEN, 5)
+
+
+def test_the_latest_approval_governs_every_spelling_of_one_model(tmp_path: Path) -> None:
+    approvals = gate.Approvals(tmp_path / "approvals.json")
+    approvals.grant("ollama", "bge-m3", 60)
+    approvals.grant("lm-studio", "bge-m3", 60)
+
+    approvals.grant("ollama", "bge-m3:latest", 5)
+
+    rows = json.loads((tmp_path / "approvals.json").read_text(encoding="utf-8"))
+    rows = rows["approvals"] if isinstance(rows, dict) else rows
+    assert sorted((r["engine"], r["model"]) for r in rows) == [("lm-studio", "bge-m3"), ("ollama", "bge-m3:latest")]
+
+
+def _system(config: dict, monkeypatch: pytest.MonkeyPatch, replies: dict, processes: str):
+    system = gate.SystemEngines(config)
+    monkeypatch.setattr(system, "_inventory", lambda engine, path: replies.get((engine, path)))
+    monkeypatch.setattr(system, "_run", lambda *command: processes if command[:2] == ("ps", "-axo") else None)
+    return system
+
+
+SERVER = "  41 /usr/local/bin/ollama serve"
+
+
+def test_an_lm_studio_row_that_does_not_say_what_is_loaded_is_unknown(config, monkeypatch) -> None:
+    replies = {("ollama", "/api/ps"): {"models": []}, ("lm-studio", "/api/v1/models"): {"models": [{"key": "a"}]}}
+
+    assert _system(config, monkeypatch, replies, SERVER).snapshot().unknown
+
+
+def test_the_model_name_is_the_one_that_validated(config, monkeypatch) -> None:
+    row = {"name": 7, "model": "bge-m3:latest", "size": 5, "expires_at": LATER}
+    replies = {("ollama", "/api/ps"): {"models": [row]}}
+
+    assert [m.model for m in _system(config, monkeypatch, replies, SERVER).snapshot().loaded] == ["bge-m3:latest"]
+
+
+@pytest.mark.parametrize("size", [0, -1, True, 1.5, "9", None])
+def test_a_size_that_is_not_a_positive_byte_count_is_unknown(config, monkeypatch, size) -> None:
+    replies = {("ollama", "/api/tags"): {"models": [{"name": QWEN, "size": size}]}}
+
+    assert _system(config, monkeypatch, replies, SERVER).model_size("ollama", QWEN) is None
+
+
+def test_limits_are_unknown_when_the_answering_server_cannot_be_identified(config, monkeypatch) -> None:
+    replies = {("ollama", "/api/ps"): {"models": []}}
+
+    problems = _system(config, monkeypatch, replies, "  7 /usr/bin/other").snapshot().limit_problems
+
+    assert any("in the running Ollama server" in problem for problem in problems)
+
+
+# ------------------------------------------------------------- a model stays while a request travels to it
+
+
+@pytest.mark.parametrize("use", ["slot", "ensure"])
+def test_the_idle_timer_is_restarted_under_the_gate_before_a_request(config: dict, tmp_path: Path, use: str) -> None:
+    engines = FakeEngines()
+    engines.ollama.append(QWEN)
+    g = make(config, engines, tmp_path)
+    exclusive: list[bool] = []
+
+    def hold(engine, model, idle_unload):
+        try:
+            with file_lock.locked(g.config["lock_file"], 0):
+                exclusive.append(True)
+        except file_lock.LockTimeout:
+            exclusive.append(False)
+        engines.holds.append((engine, model, idle_unload))
+
+    engines.hold = hold
+    if use == "slot":
+        with g.slot("ollama", QWEN, ENGINE_URL):
+            assert engines.holds == [("ollama", QWEN, config["idle_unload"])], "restarted before the request"
+    else:
+        g.ensure("ollama", QWEN)
+
+    assert len(engines.holds) == 1 and exclusive == [False] and engines.loads == []
+
+
+def test_a_model_whose_timer_cannot_be_restarted_takes_no_request(config: dict, tmp_path: Path) -> None:
+    engines = FakeEngines()
+    engines.ollama.append(QWEN)
+
+    def refuse(*_args):
+        raise gate.LocalModelRefused("the engine did not answer")
+
+    engines.hold = refuse
+    with pytest.raises(gate.LocalModelRefused):
+        with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
+            raise AssertionError("sent")
+
+
+@pytest.mark.parametrize("engine, restarted", [("ollama", True), ("lm-studio", False)])
+def test_only_ollama_is_asked_to_restart_a_timer(config, monkeypatch, engine: str, restarted: bool) -> None:
+    system = gate.SystemEngines(config)
+    calls: list[tuple] = []
+    monkeypatch.setattr(system, "load", lambda *args: calls.append(args))
+
+    system.hold(engine, QWEN, "5m")
+
+    assert bool(calls) is restarted  # loading again on LM Studio would add a second instance
+
+
+def test_a_slot_cancelled_while_queued_never_probes(monkeypatch: pytest.MonkeyPatch) -> None:
+    entered: list[str] = []
+
+    @contextmanager
+    def slot(engine, model, url):
+        entered.append(model)
+        yield None
+
+    monkeypatch.setattr(gate, "local_slot", slot)
+    release = threading.Event()
+    blockers = [gate._SLOT_THREADS.submit(release.wait, 5) for _ in range(gate._SLOT_THREADS._max_workers)]
+
+    async def scenario() -> None:
+        async def use() -> None:
+            async with gate.local_slot_async("ollama", QWEN, ENGINE_URL):
+                raise AssertionError("never entered")
+
+        task = asyncio.ensure_future(use())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        release.set()
+        for blocker in blockers:
+            blocker.result(5)
+    gate._SLOT_THREADS.submit(lambda: None).result(5)
+
+    assert entered == []
+
+
+def test_no_lock_attempt_starts_after_the_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [0.0]
+    attempts: list[float] = []
+    monkeypatch.setattr(file_lock.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(file_lock.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(file_lock, "_try_lock", lambda handle, shared: attempts.append(clock[0]) or False)
+
+    with pytest.raises(file_lock.LockTimeout):
+        with file_lock.locked(tmp_path / "x.lock", 0.12):
+            raise AssertionError("held")
+
+    assert attempts and max(attempts) < 0.12 and clock[0] == pytest.approx(0.12)

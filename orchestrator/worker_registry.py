@@ -20,7 +20,8 @@ Token-efficiency pattern from B2-ai-cli-mcp.md:
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Optional, Tuple
 
 WINDOWS_QWEN_PRIORITY_MODEL = "qwen3.5-27b-claude-4.6-opus-reasoning-distilled-v2"
 
@@ -144,17 +145,34 @@ async def _echo_worker(spec: Any) -> dict:
     }
 
 
+@asynccontextmanager
+async def _local_request(engine: str, model: str, url: str) -> AsyncIterator[None]:
+    """The gate slot for one worker request. A refusal here comes before anything is sent, and says so."""
+    from orchestrator.dispatch_guard import NotSent
+    from perpetua_tools import local_model_gate
+
+    entered = False
+    try:
+        async with local_model_gate.local_slot_async(engine, model, url):
+            entered = True
+            yield
+    except local_model_gate.LocalModelRefused as exc:
+        if entered:
+            raise
+        raise NotSent(str(exc)) from exc
+
+
 async def _ollama_mac_worker(spec: Any) -> dict:
     """Mac Ollama worker — POST /api/chat.
 
     Model instantiation rules:
       - POST /api/chat endpoint, never ``ollama run``.
-      - 1 active model per host at a time, enforced by perpetua_tools.local_model_gate.
+      - 1 active model per host at a time among callers of perpetua_tools.local_model_gate, enforced on macOS
+        only. A program that calls an engine directly is not coordinated by it.
       - Default endpoint: http://localhost:11434/api/chat
     """
     import httpx
 
-    from perpetua_tools import local_model_gate
     from utils.dispatch_models import resolve_dispatch_model
 
     endpoint = "http://localhost:11434/api/chat"
@@ -173,7 +191,7 @@ async def _ollama_mac_worker(spec: Any) -> dict:
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
     }
-    async with local_model_gate.local_slot_async("ollama", model, endpoint):
+    async with _local_request("ollama", model, endpoint):
         async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.post(endpoint, json=payload)
             resp.raise_for_status()
@@ -199,7 +217,6 @@ async def _lmstudio_mac_worker(spec: Any) -> dict:
     """
     import httpx
 
-    from perpetua_tools import local_model_gate
     from utils.dispatch_models import resolve_dispatch_model
 
     endpoint = "http://localhost:1234/v1/chat/completions"
@@ -219,7 +236,7 @@ async def _lmstudio_mac_worker(spec: Any) -> dict:
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": max_tokens,
     }
-    async with local_model_gate.local_slot_async("lm-studio", model, endpoint):
+    async with _local_request("lm-studio", model, endpoint):
         async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.post(endpoint, json=payload)
             resp.raise_for_status()

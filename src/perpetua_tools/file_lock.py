@@ -61,9 +61,9 @@ def locked(path: Path | str, timeout: float, *, shared: bool = False) -> Iterato
     deadline = time.monotonic() + timeout
     with open(path, "a+", encoding="utf-8") as handle:
         while not _try_lock(handle, shared):
-            if time.monotonic() >= deadline:
+            time.sleep(max(0.0, min(POLL_SECONDS, deadline - time.monotonic())))
+            if time.monotonic() >= deadline:  # no attempt starts after the deadline
                 raise LockTimeout(f"{path.name} is held by another process")
-            time.sleep(POLL_SECONDS)
         try:
             yield
         finally:

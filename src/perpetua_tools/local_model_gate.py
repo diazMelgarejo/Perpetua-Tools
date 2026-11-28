@@ -11,10 +11,12 @@ package carries them.
 
 Nothing loads without a person's approval for that model (``approve``, typed in a terminal, with an expiry).
 A request aimed at any other local port than the engine's own is refused, and while a test runs the real
-engines refuse every request.
+engines refuse every request. Whatever an engine, the policy or the lock file answers is read once into a typed
+value; what cannot be read refuses.
 
 ``local_slot`` wraps the request itself: the model is checked and the gate stays held (shared with other requests
-for the same model) until the request is done, so no swap or load can change what the request lands on.
+for the same model) until the request is done, so no swap or load can change what the request lands on. Opening a
+slot also restarts Ollama's idle timer, so the engine does not drop the model while the request travels to it.
 
 When another model holds the host, ``ensure`` waits a few seconds, looks once more, then raises
 ``LocalModelBusy``: the caller carries on without a local model (memory search falls back to keywords).
@@ -29,7 +31,8 @@ Only a person can change which model is loaded, with ``swap`` in a terminal.
     python -m perpetua_tools.local_model_gate limits [--apply]            # engine limits (macOS)
 
 It protects callers that go through it. A program that calls an engine directly is bounded only by that
-engine's own limits, which the gate requires to be in force before it loads anything.
+engine's own limits, which the gate requires to be in force before it loads anything. LM Studio's own idle unload
+is not held off either: restarting a timer is possible only on Ollama.
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ import argparse
 import asyncio
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -102,6 +106,16 @@ class Loaded:
 
 
 @dataclass(frozen=True)
+class Row:
+    """One model as an engine lists it, with every field already checked."""
+
+    name: str
+    size: int | None = None  # a positive byte count, or unknown
+    expires_at: Any = None  # Ollama only, read when the snapshot is complete
+    instances: tuple[Any, ...] = ()  # LM Studio only: one per copy held in memory
+
+
+@dataclass(frozen=True)
 class Snapshot:
     """What this host holds right now. ``unknown`` lists every reason the picture may be incomplete."""
 
@@ -156,6 +170,8 @@ def _shape_problems(config: dict[str, Any]) -> list[str]:
             value = value.get(part) if isinstance(value, dict) else None
         if not isinstance(value, kind) or (kind is not bool and isinstance(value, bool)):
             problems.append(f"{dotted} is missing or has the wrong type")
+        elif isinstance(value, float) and not math.isfinite(value):
+            problems.append(f"{dotted} must be a finite number")
     return problems
 
 
@@ -192,9 +208,12 @@ def validate_config(config: dict[str, Any]) -> list[str]:
     engines = config.get("engines", {})
     for name, engine in engines.items():
         url = engine.get("url") if isinstance(engine, dict) else None
-        host = urllib.parse.urlsplit(url if isinstance(url, str) else "").hostname or ""
-        if not is_local_host(host):
-            problems.append("engines.%s.url must be an address of this host" % name)
+        try:
+            host, port = _address(url if isinstance(url, str) else "")
+        except LocalModelRefused:
+            host, port = "", None
+        if port is None or not is_local_host(host):
+            problems.append("engines.%s.url must be an address of this host, with a port" % name)
     env = engines.get("ollama", {}).get("server_env", {})
     for key in ("OLLAMA_MAX_LOADED_MODELS", "OLLAMA_NUM_PARALLEL"):
         if env.get(key) != "1":
@@ -204,6 +223,15 @@ def validate_config(config: dict[str, Any]) -> list[str]:
     if engines["lm-studio"]["required_settings"].get(JIT_SETTING) is not True:
         problems.append(f"engines.lm-studio.required_settings must require {JIT_SETTING}: true")
     return problems
+
+
+def _address(url: str) -> tuple[str, int | None]:
+    """Host and port of an engine or request address. The address is not repeated: it may carry credentials."""
+    try:
+        parts = urllib.parse.urlsplit(url if "://" in url else "http://" + url)
+        return parts.hostname or "", parts.port
+    except ValueError:
+        raise LocalModelRefused("an engine address cannot be read, so nothing is sent") from None
 
 
 def normalize(engine: str, model: str) -> str:
@@ -239,7 +267,7 @@ def needs_gate(url: str, model: str) -> bool:
     tag = model.rsplit("/", 1)[-1].partition(":")[2]
     if tag == "cloud" or tag.endswith("-cloud"):
         return False
-    host = urllib.parse.urlsplit(url if "://" in url else "http://" + url).hostname
+    host, _ = _address(url)
     return bool(host) and is_local_host(host)
 
 
@@ -316,12 +344,14 @@ class Approvals:
 
     @contextmanager
     def _changing(self) -> Iterator[None]:
-        """One change at a time, from reading the file to replacing it."""
+        """One change at a time, from reading the file to replacing it. A change that cannot run is a refusal."""
         try:
             with file_lock.locked(self.path.with_name(self.path.name + ".lock"), APPROVAL_LOCK_SECONDS):
                 yield
         except file_lock.LockTimeout:
             raise LocalModelRefused("another approval change has not finished; nothing changed") from None
+        except OSError as exc:
+            raise LocalModelRefused(f"the approvals cannot be changed ({type(exc).__name__})") from exc
 
     def _write(self, rows: list[dict[str, Any]]) -> None:
         # A temporary file of this write's own, created private (0600), then one atomic rename.
@@ -337,7 +367,7 @@ class Approvals:
     def grant(self, engine: str, model: str, minutes: int) -> None:
         with self._changing():
             kept = [row for row in self._rows() if row["expires"] > time.time()
-                    and not (row["engine"] == engine and row["model"] == model)]
+                    and not (row["engine"] == engine and normalize(engine, row["model"]) == normalize(engine, model))]
             self._write([*kept, {"engine": engine, "model": model, "expires": time.time() + minutes * 60}])
 
     def revoke(self) -> None:
@@ -360,11 +390,17 @@ class Gate:
         """Shared for a request using the loaded model; exclusive for anything that changes what is loaded."""
         path = Path(os.path.expanduser(self.config["lock_file"]))
         timeout = float(self.config["lock_timeout_s"]) if wait else 0.0
-        try:
-            with file_lock.locked(path, timeout, shared=shared):
-                yield
+        held = file_lock.locked(path, timeout, shared=shared)
+        try:  # only taking the lock is translated: what the request inside raises stays the request's own error
+            held.__enter__()
         except file_lock.LockTimeout:
             raise LocalModelRefused("another load or request has held the gate too long") from None
+        except OSError as exc:
+            raise LocalModelRefused(f"the gate lock cannot be used ({type(exc).__name__})") from exc
+        try:
+            yield
+        finally:
+            held.__exit__(None, None, None)
 
     def _preflight(self, engine: str) -> Decision | None:
         problems = validate_config(self.config)
@@ -413,8 +449,8 @@ class Gate:
         if early is not None:
             yield early
             return
-        target = urllib.parse.urlsplit(url if "://" in url else "http://" + url).port
-        managed = urllib.parse.urlsplit(self.config["engines"][engine]["url"]).port
+        target = _address(url)[1]
+        managed = _address(self.config["engines"][engine]["url"])[1]
         if target != managed:
             raise LocalModelRefused(
                 f"{url} is not the managed endpoint of {engine} (port {managed}); the gate loads nowhere else")
@@ -442,6 +478,8 @@ class Gate:
             with self._lock(shared=True, wait=wait):
                 decision = self._settle(engine, model)
                 if decision.action == "already_loaded":
+                    # restarted just after the expiry was read, so the model outlasts the request's journey
+                    self.engines.hold(engine, model, self.config["idle_unload"])
                     yield loaded or decision
                     return
             if decision.action == "load":
@@ -558,16 +596,37 @@ def _seconds_until(stamp: Any) -> float | None:
     return (when - datetime.now(timezone.utc)).total_seconds()
 
 
-def _model_rows(listing: Any, *name_keys: str) -> list[dict[str, Any]] | None:
-    """The engine's model rows, or None for any reply the gate cannot read with certainty."""
-    rows = listing.get("models") if isinstance(listing, dict) else None
-    if not isinstance(rows, list):
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _byte_count(value: Any) -> int | None:
+    return value if type(value) is int and value > 0 else None
+
+
+def _model_rows(listing: Any, engine: str) -> list[Row] | None:
+    """The engine's models as typed rows, or None for any reply the gate cannot read with certainty.
+
+    Ollama names a model under ``name`` or ``model``. LM Studio names it under ``key`` and must say which copies
+    are loaded: silence about that is not the same as an empty list.
+    """
+    entries = listing.get("models") if isinstance(listing, dict) else None
+    if not isinstance(entries, list):
         return None
-    for row in rows:
-        if not isinstance(row, dict) or not any(isinstance(row.get(key), str) and row[key] for key in name_keys):
+    rows: list[Row] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
             return None
-        if not isinstance(row.get("loaded_instances", []), list):
-            return None
+        if engine == "ollama":
+            name = _text(entry.get("name")) or _text(entry.get("model"))
+            if name is None:
+                return None
+            rows.append(Row(name, _byte_count(entry.get("size")), entry.get("expires_at")))
+        else:
+            name, instances = _text(entry.get("key")), entry.get("loaded_instances")
+            if name is None or not isinstance(instances, list):
+                return None
+            rows.append(Row(name, _byte_count(entry.get("size_bytes")), instances=tuple(instances)))
     return rows
 
 
@@ -626,6 +685,7 @@ class SystemEngines:
 
     def snapshot(self) -> Snapshot:
         loaded: list[Loaded] = []
+        resident: list[Row] = []
         unknown: list[str] = []
         strays: list[str] = []
         down: list[str] = []
@@ -641,16 +701,11 @@ class SystemEngines:
             if server_pids:
                 unknown.append("Ollama is running but did not answer")
             down.append("ollama")
-        elif (rows := _model_rows(listing, "name", "model")) is None:
+        elif (rows := _model_rows(listing, "ollama")) is None:
             unknown.append("Ollama answered in an unexpected shape")
         else:
             ollama_count = len(rows)
-            for row in rows:
-                name = row.get("name") or row["model"]
-                expires_in = _seconds_until(row.get("expires_at"))
-                if expires_in is None:
-                    unknown.append(f"Ollama did not say when {name} expires")
-                loaded.append(Loaded("ollama", name, row.get("size"), expires_in))
+            resident = rows
 
         studio = self._inventory("lm-studio", "/api/v1/models")
         studio_running = any(self._is_lmstudio(command) for _, command in processes)
@@ -658,12 +713,11 @@ class SystemEngines:
             if studio_running:
                 unknown.append("LM Studio is running but its server did not answer")
             down.append("lm-studio")
-        elif (studio_rows := _model_rows(studio, "key")) is None:
+        elif (studio_rows := _model_rows(studio, "lm-studio")) is None:
             unknown.append("LM Studio answered in an unexpected shape")
         else:
             # one entry per loaded instance: two instances of one model are two models in memory
-            loaded += [Loaded("lm-studio", row["key"], row.get("size_bytes")) for row in studio_rows
-                       for _ in row.get("loaded_instances") or []]
+            loaded += [Loaded("lm-studio", row.name, row.size) for row in studio_rows for _ in row.instances]
 
         ollama_runners = 0
         for _, command in processes:
@@ -678,10 +732,20 @@ class SystemEngines:
             strays.append(f"{ollama_runners} Ollama runner process(es) but {ollama_count} listed, a load may be in progress")
 
         available, pressure = self._memory()
+        gpu_allocated = self._gpu_allocated()
+        limits = self._limit_problems(server_pids, studio_running)
+        if listing is not None and not server_pids:
+            limits.append("the limits in the running Ollama server cannot be read: its process was not found")
+        residents: list[Loaded] = []
+        for row in resident:  # last, so that no later probe ages the time left
+            expires_in = _seconds_until(row.expires_at)
+            if expires_in is None:
+                unknown.append(f"Ollama did not say when {row.name} expires")
+            residents.append(Loaded("ollama", row.name, row.size, expires_in))
         return Snapshot(
-            loaded=tuple(loaded), unknown=tuple(unknown), stray_processes=tuple(strays),
-            gpu_allocated_bytes=self._gpu_allocated(), pressure_level=pressure, available_bytes=available,
-            limit_problems=tuple(self._limit_problems(server_pids, studio_running)), engines_down=tuple(down),
+            loaded=tuple(residents + loaded), unknown=tuple(unknown), stray_processes=tuple(strays),
+            gpu_allocated_bytes=gpu_allocated, pressure_level=pressure, available_bytes=available,
+            limit_problems=tuple(limits), engines_down=tuple(down),
         )
 
     def _memory(self) -> tuple[int | None, int | None]:
@@ -722,22 +786,25 @@ class SystemEngines:
         return problems
 
     def model_size(self, engine: str, model: str) -> int | None:
-        path, name_key, size_key = (("/api/tags", "name", "size") if engine == "ollama"
-                                    else ("/api/v1/models", "key", "size_bytes"))
-        rows = _model_rows(self._inventory(engine, path), name_key) or []
-        sizes = {normalize(engine, row[name_key]): row.get(size_key) for row in rows}
-        size = sizes.get(normalize(engine, model))
-        return size if isinstance(size, int) else None
+        path = "/api/tags" if engine == "ollama" else "/api/v1/models"
+        rows = _model_rows(self._inventory(engine, path), engine) or []
+        return {normalize(engine, row.name): row.size for row in rows}.get(normalize(engine, model))
+
+    def hold(self, engine: str, model: str, idle_unload: str) -> None:
+        """Restart Ollama's idle timer for a model it already holds. LM Studio is left alone: loading a model
+        again there adds a second copy."""
+        if engine == "ollama":
+            self.load(engine, model, idle_unload)
 
     def unload(self, engine: str, model: str) -> None:
         try:
             if engine != "ollama":
-                rows = _model_rows(self._request(engine, "/api/v1/models"), "key")
+                rows = _model_rows(self._request(engine, "/api/v1/models"), engine)
                 if rows is None:
                     raise LocalModelRefused(f"{engine} answered in an unexpected shape; {model} was not unloaded")
                 for row in rows:
-                    if normalize(engine, row["key"]) == normalize(engine, model):
-                        for instance in row.get("loaded_instances", []):
+                    if normalize(engine, row.name) == normalize(engine, model):
+                        for instance in row.instances:
                             self._request(engine, "/api/v1/models/unload", {"instance_id": instance["id"]}, 60)
                 return
             try:
@@ -795,12 +862,16 @@ async def local_slot_async(engine: str, model: str, url: str) -> AsyncIterator[D
         yield None
         return
     held = local_slot(engine, model, url)
-    entering = asyncio.get_running_loop().run_in_executor(_SLOT_THREADS, held.__enter__)
+    queued = _SLOT_THREADS.submit(held.__enter__)
+    entering = asyncio.wrap_future(queued)
     try:
         decision = await asyncio.shield(entering)
     except asyncio.CancelledError:
-        # The thread cannot be interrupted: let it finish, then give back whatever it took.
-        entering.add_done_callback(lambda done: done.exception() or held.__exit__(None, None, None))
+        # An entry still waiting for a thread is dropped. A running one cannot be interrupted: let it finish,
+        # then give back whatever it took.
+        if not queued.cancel():
+            queued.add_done_callback(lambda done: done.exception() or held.__exit__(None, None, None))
+            entering.add_done_callback(lambda done: done.cancelled() or done.exception())
         raise
     try:
         yield decision
