@@ -382,9 +382,9 @@ def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, A
                     when: datetime) -> Path:
     """Append the audit row, then publish the record. The caller holds the provider's lock.
 
-    Nothing is ever restored: a step that fails leaves the previous record where it was, and a record overtaken by
-    a revocation has no authority wherever it ends up. The audit may report a write that did not happen, never
-    miss one that did.
+    Nothing is ever restored and nothing is read back: a step that fails leaves the previous record where it was,
+    and a record overtaken by a revocation has no authority wherever it ends up, which the readers decide. The
+    audit may report a write that did not happen, never miss one that did.
     """
     policy_id = policy.get("policy_id")
 
@@ -396,13 +396,13 @@ def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, A
     refuse_if_revoked()
     path = attestation_path(name)
     _append_attestation_audit(name, policy_id, "attestation-written", who, "", when)
+    refuse_if_revoked()  # the last look: from here a revocation is the readers' to honour
     try:
         _write_private_record(path, json.dumps(record, indent=2) + "\n")
     except BaseException:
         with contextlib.suppress(OSError, ValueError):
             _append_attestation_audit(name, policy_id, "attestation-write-failed", who, "", when)
         raise
-    refuse_if_revoked()  # only so that the caller is told: readers already refuse such a record
     return path
 
 

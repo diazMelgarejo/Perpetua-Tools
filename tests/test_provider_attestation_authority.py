@@ -681,3 +681,23 @@ def test_the_record_is_written_byte_for_byte_on_every_platform(state, monkeypatc
     _write()
 
     assert opened and set(opened) == {"\n"}, "no newline translation"
+
+
+def test_nothing_is_read_back_after_the_record_is_published(state, monkeypatch) -> None:
+    real_publish, real_epoch = pl._write_private_record, pl._live_epoch
+    published = threading.Event()
+
+    def publish(path, text):
+        real_publish(path, text)
+        if path == pl.attestation_path(PROVIDER):
+            published.set()
+
+    def epoch(name):
+        if published.is_set():
+            raise PermissionError("a read after publishing would report a failure for a record that counts")
+        return real_epoch(name)
+
+    monkeypatch.setattr(pl, "_write_private_record", publish)
+    monkeypatch.setattr(pl, "_live_epoch", epoch)
+
+    assert _write().is_file() and published.is_set()
