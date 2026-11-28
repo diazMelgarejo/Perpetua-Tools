@@ -1123,3 +1123,23 @@ def test_no_lock_attempt_starts_after_the_deadline(tmp_path: Path, monkeypatch: 
             raise AssertionError("held")
 
     assert attempts and max(attempts) < 0.12 and clock[0] == pytest.approx(0.12)
+
+
+def test_a_residency_reading_that_has_aged_past_the_margin_is_not_acted_on(
+        config: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [1_000_000.0]
+    monkeypatch.setattr(gate.time, "time", lambda: clock[0])
+
+    class Slow(FakeEngines):
+        def snapshot(self):
+            reading = super().snapshot()
+            clock[0] += gate.EXPIRY_MARGIN_SECONDS + 1  # a stalled probe, or the machine slept
+            return reading
+
+    engines = Slow()
+    engines.ollama.append(QWEN)
+
+    with pytest.raises(gate.LocalModelRefused, match="too old"):
+        with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
+            raise AssertionError("sent")
+    assert engines.holds == [] and engines.loads == [], "holding an unloaded model would load it unchecked"

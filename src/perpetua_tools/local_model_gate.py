@@ -476,8 +476,12 @@ class Gate:
         waits_left = 1 if wait else 0
         while True:
             with self._lock(shared=True, wait=wait):
+                read_at = time.time()  # wall clock: it also counts time the machine spent asleep
                 decision = self._settle(engine, model)
                 if decision.action == "already_loaded":
+                    if time.time() - read_at >= EXPIRY_MARGIN_SECONDS:
+                        # the model may be gone by now, and restarting its timer would load it with no check
+                        raise LocalModelRefused(f"the reading of {engine}:{model} is too old to act on; try again")
                     # restarted just after the expiry was read, so the model outlasts the request's journey
                     self.engines.hold(engine, model, self.config["idle_unload"])
                     yield loaded or decision
