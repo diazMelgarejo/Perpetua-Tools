@@ -194,7 +194,7 @@ def test_a_refusal_during_a_retry_ends_it(tmp_path, embeds) -> None:
     asyncio.run(bus._embed_and_store(5, {"n": 1}))
 
     assert embeds["calls"] == 3
-    assert _statuses(tmp_path / "bus.db") == ["embedded", "pending", "pending", "pending", "embedded"]
+    assert _statuses(tmp_path / "bus.db") == ["embedded", "pending:1", "pending", "pending", "embedded"]
 
 
 def test_a_refused_event_starts_no_retry(tmp_path, embeds) -> None:
@@ -227,6 +227,36 @@ def test_two_processes_never_retry_the_same_event_and_an_abandoned_claim_is_take
 
     assert sorted(embeds["store"].added) == [1, 2, 3, 4, 5, 6, 7]
     assert _statuses(tmp_path / "bus.db")[6:8] == ["embedded", live]
+
+
+def test_one_event_is_retried_a_limited_number_of_times(tmp_path, embeds) -> None:
+    embeds["allowed"] = 0
+    bus = _bus_with(tmp_path, ["pending"])
+    seen: list[str] = []
+
+    for _ in range(8):
+        asyncio.run(bus._retry_pending())
+        seen.append(_statuses(tmp_path / "bus.db")[0])
+
+    assert seen == ["pending:1", "pending:2", "pending:3", "pending:4"] + ["failed"] * 4
+    assert embeds["calls"] == 5
+
+
+def test_an_event_already_retried_does_not_delay_one_never_tried(tmp_path, embeds) -> None:
+    embeds["allowed"] = 1
+    bus = _bus_with(tmp_path, ["pending:2", "pending"])
+
+    asyncio.run(bus._retry_pending())
+
+    assert embeds["store"].added == [2] and _statuses(tmp_path / "bus.db")[:2] == ["pending:3", "embedded"]
+
+
+def test_an_abandoned_claim_that_used_its_last_attempt_is_not_retried(tmp_path, embeds) -> None:
+    bus = _bus_with(tmp_path, [f"retrying:{int(time.time()) - 7200}:5"])
+
+    asyncio.run(bus._retry_pending())
+
+    assert embeds["calls"] == 0 and _statuses(tmp_path / "bus.db")[0] == "failed"
 
 
 def test_an_unreadable_old_event_is_marked_failed_and_does_not_block_the_rest(tmp_path, embeds) -> None:

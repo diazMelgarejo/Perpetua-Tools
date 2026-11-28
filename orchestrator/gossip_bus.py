@@ -47,9 +47,20 @@ def resolve_gossip_db_path(state_dir: Path | str | None = None) -> str:
 
 logger = logging.getLogger(__name__)
 
+
+def _retries_used(status: str) -> int:
+    """How many retries an event's status records."""
+    parts = status.split(":")
+    position = {"pending": 1, "retrying": 2}.get(parts[0])
+    if position is None or len(parts) <= position or not parts[position].isdigit():
+        return 0
+    return int(parts[position])
+
+
 _pending_embeds: set[asyncio.Task] = set()
 _MAX_PENDING = 500
 _RETRY_BATCH = 20  # events retried after one successful embedding
+_RETRY_ATTEMPTS = 5  # retries one event gets before it is marked failed
 _RETRY_MIN_AGE_S = 900  # longer than a first attempt can take, model load included
 
 
@@ -433,8 +444,8 @@ class GossipBus:
             except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
                 logger.debug("gossip: pending embeddings were not retried: %s", exc)
 
-    async def _embed_one(self, row_id: int, payload: dict) -> str:
-        """Embed one event, record the outcome and return it."""
+    async def _embed_one(self, row_id: int, payload: dict, if_refused: str = "pending") -> str:
+        """Embed one event, record its status and return ``embedded``, ``refused`` or ``failed``."""
         from perpetua_tools import local_model_gate
 
         try:
@@ -445,47 +456,56 @@ class GossipBus:
             embedding = await get_embedding(text)
             store = get_lance_store(dim=len(embedding))  # the vector says its own size: no second probe
             await store.add(row_id=row_id, text=text, embedding=embedding)
-            status = "embedded"
+            outcome = status = "embedded"
         except local_model_gate.LocalModelRefused:
-            status = "pending"  # another model holds the host
+            outcome, status = "refused", if_refused  # another model holds the host
         except Exception:
-            status = "failed"
+            outcome = status = "failed"
         await self._update_embed_status(row_id, status)
-        return status
+        return outcome
 
     async def _retry_pending(self) -> None:
         """Embed up to one batch of older ``pending`` events.
 
         Runs only after a success, so a gate that keeps refusing causes no retries; the first refusal ends the
-        batch. Each event is claimed before it is embedded, so two processes never take the same one, and a claim
-        whose process died is taken over once it is old. Events newer than the age limit are left to the task
-        that is still embedding them.
+        batch. One event gets a limited number of retries and is then ``failed``; those tried least go first.
+        Each event is claimed before it is embedded, so two processes never take the same one, and a claim whose
+        process died is taken over once it is old. Events newer than the age limit are left to the task that is
+        still embedding them.
+
+        Statuses: ``pending``, ``pending:<retries>``, ``retrying:<claim time>:<retries>``.
         """
         now = int(time.time())
         async with self.connect() as db:
             cursor = await db.execute(
                 "SELECT id, payload_json, embed_status FROM gossip "
                 "WHERE embed_status != 'embedded' AND ts <= ? AND (embed_status = 'pending' OR "
+                "embed_status LIKE 'pending:%' OR "
                 "(embed_status LIKE 'retrying:%' AND CAST(substr(embed_status, 10) AS INTEGER) <= ?)) "
-                "ORDER BY id LIMIT ?",
+                "ORDER BY CASE WHEN embed_status = 'pending' THEN 0 WHEN embed_status LIKE 'pending:%' "
+                "THEN CAST(substr(embed_status, 9) AS INTEGER) ELSE 1 END, id LIMIT ?",
                 (now - _RETRY_MIN_AGE_S, now - _RETRY_MIN_AGE_S, _RETRY_BATCH),
             )
             rows = await cursor.fetchall()
         for row_id, payload_json, seen in rows:
+            used = _retries_used(seen)
+            attempt = used + 1
+            taken = "failed" if used >= _RETRY_ATTEMPTS else f"retrying:{int(time.time())}:{attempt}"
             async with self.connect() as db:
                 claim = await db.execute(
                     "UPDATE gossip SET embed_status = ? WHERE id = ? AND embed_status = ?",
-                    (f"retrying:{int(time.time())}", row_id, seen),
+                    (taken, row_id, seen),
                 )
                 await db.commit()
-            if claim.rowcount != 1:
-                continue  # another process took it
+            if claim.rowcount != 1 or taken == "failed":
+                continue  # another process took it, or it has used every retry
             try:
                 payload = json.loads(payload_json)
             except ValueError:
                 await self._update_embed_status(row_id, "failed")  # it can never be embedded
                 continue
-            if await self._embed_one(row_id, payload) == "pending":
+            if_refused = "failed" if attempt >= _RETRY_ATTEMPTS else f"pending:{attempt}"
+            if await self._embed_one(row_id, payload, if_refused) == "refused":
                 return
 
     async def _update_embed_status(self, row_id: int, status: str) -> None:
