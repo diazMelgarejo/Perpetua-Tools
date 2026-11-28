@@ -133,6 +133,10 @@ _MODEL_FIELDS = (("id", str), ("name", str), ("reasoning", bool), ("input", list
                  ("max_tokens", int))
 _HEARTBEAT_FIELDS = (("every", str), ("model", str), ("target", str), ("light_context", bool),
                      ("isolated_session", bool), ("prompt", str))
+# Fields that may be left out, but must have this shape when present: (name, test, what it must be).
+_MODEL_OPTIONAL = (("cost", lambda v: isinstance(v, dict), "a mapping"),)
+_SEAT_OPTIONAL = (("subagents_allow", lambda v: isinstance(v, list) and all(isinstance(item, str) for item in v),
+                   "a list of seat names"),)
 
 
 def _values(obj: Any, parts: list[str], path: str = ""):
@@ -153,6 +157,13 @@ def _fields_problems(entry: Any, fields: tuple, path: str) -> list[str]:
         return ["%s must be a mapping" % path]
     return ["%s.%s is missing or has the wrong type" % (path, name) for name, kind in fields
             if not isinstance(entry.get(name), kind)]
+
+
+def _optional_problems(entry: Any, fields: tuple, path: str) -> list[str]:
+    if not isinstance(entry, dict):
+        return []  # already reported: the entry itself is not a mapping
+    return ["%s.%s must be %s when present" % (path, name, wanted) for name, fits, wanted in fields
+            if name in entry and not fits(entry[name])]
 
 
 def _structure_problems(data: dict[str, Any]) -> list[str]:
@@ -176,12 +187,9 @@ def _structure_problems(data: dict[str, Any]) -> list[str]:
         for index, model in enumerate(models):
             where = f"providers.{name}.models[{index}]"
             problems.extend(_fields_problems(model, _MODEL_FIELDS, where))
-            if isinstance(model, dict) and "cost" in model and not isinstance(model["cost"], dict):
-                problems.append("%s.cost must be a mapping when present" % where)
+            problems.extend(_optional_problems(model, _MODEL_OPTIONAL, where))
     for name, seat in data["seats"].items():
-        allowed = seat.get("subagents_allow", [])
-        if not isinstance(allowed, list) or not all(isinstance(target, str) for target in allowed):
-            problems.append("seats.%s.subagents_allow must be a list of seat names when present" % name)
+        problems.extend(_optional_problems(seat, _SEAT_OPTIONAL, f"seats.{name}"))
         if seat.get("heartbeat"):
             problems.extend(_fields_problems(seat["heartbeat"], _HEARTBEAT_FIELDS, f"seats.{name}.heartbeat"))
     return problems
