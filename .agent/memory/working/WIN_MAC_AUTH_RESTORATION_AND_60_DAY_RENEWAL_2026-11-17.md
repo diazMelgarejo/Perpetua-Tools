@@ -319,3 +319,25 @@ Timeline of the restoration session; the durable lessons live in
 - The analyzer pattern for future runs: samples carry scheduled_s/started_s/finished_s
   (seconds); scheduled = finished-scheduled; successful-call send = finished-started for
   outcome sent; out.json carries runtime receipt + refresh spans + error classes.
+
+
+## Addendum 13 (2026-11-26): remaining C6 gates executed where the environment allows
+
+- ADVERSARIAL SUITE RUN on Windows vs the pinned candidate: 186 passed / 2 failed. Both
+  failures are environment artifacts, dissected with proof: (a) vendored-vectors hash -
+  autocrlf=true CRLF checkout corrupts the hash-pinned file (419 CRLFs); the git blob
+  matches the oracle EXACTLY and the test passes after blob restore; (b) the nacl/phylax
+  import-graph check cannot run green in any local Windows env (PT venv carries PyNaCl for
+  the oracle; stripped env cannot import) - Mac-oracle-validated. ZERO fail-open in 186
+  trust/rollback/concurrency tests.
+- SERVING-OFF VERIFIED independently: env + fresh child unset; no grant-serving process or
+  listener (only coordination/portal listeners 8443/8002/8001/8000).
+- C7/C8 RECEIPTS captured from both actual service interpreters (PT venv 3.13.14 rc 0 with
+  crypto build evidence; uv 3.14.7 rc 0 with cffi not-installed recorded).
+- FD CAPACITY DEMONSTRATED: 7500 concurrent sockets (>= 7367 required), closed cleanly.
+- UNCHANGED-BASELINE CONTROL: operator-held - background launches of the full cell hang in
+  the agent wrapper (4 methods tried; 0 CPU, 0 output), synchronous needs ~60-90 s > the
+  30 s command cap. Operator one-liner published in the assessment (baseline worktree
+  prepared at 3004d653, the unchanged base of 73bd0e6).
+- Assessment updated (ab205a86...) in canonical-fixes + the evidence dir; delivered to the
+  Mac (live) + pull surface + gossip.
