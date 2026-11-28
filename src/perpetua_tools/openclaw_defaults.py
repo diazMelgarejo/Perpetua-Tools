@@ -174,8 +174,14 @@ def _structure_problems(data: dict[str, Any]) -> list[str]:
         problems.extend(_fields_problems(prov, _PROVIDER_FIELDS, f"providers.{name}"))
         models = prov.get("models") if isinstance(prov.get("models"), list) else []
         for index, model in enumerate(models):
-            problems.extend(_fields_problems(model, _MODEL_FIELDS, f"providers.{name}.models[{index}]"))
+            where = f"providers.{name}.models[{index}]"
+            problems.extend(_fields_problems(model, _MODEL_FIELDS, where))
+            if isinstance(model, dict) and "cost" in model and not isinstance(model["cost"], dict):
+                problems.append("%s.cost must be a mapping when present" % where)
     for name, seat in data["seats"].items():
+        allowed = seat.get("subagents_allow", [])
+        if not isinstance(allowed, list) or not all(isinstance(target, str) for target in allowed):
+            problems.append("seats.%s.subagents_allow must be a list of seat names when present" % name)
         if seat.get("heartbeat"):
             problems.extend(_fields_problems(seat["heartbeat"], _HEARTBEAT_FIELDS, f"seats.{name}.heartbeat"))
     return problems
@@ -267,6 +273,8 @@ def _provider_patch(prov: dict[str, Any]) -> dict[str, Any]:
         out["apiKey"] = _secret_ref(prov["api_key_env"])
     elif "api_key_placeholder" in prov:
         out["apiKey"] = prov["api_key_placeholder"]
+    elif "apiKey" in prov:  # validated as a reference or a local placeholder, so it can be passed on as written
+        out["apiKey"] = copy.deepcopy(prov["apiKey"])
     out["models"] = [
         {
             "id": m["id"],
@@ -367,13 +375,21 @@ def _lookup(config: Any, path: tuple[str, ...]) -> Any:
     return cur
 
 
+def _redacted(value: Any, under_key: bool) -> Any:
+    """``value`` as it may be printed: nothing under a key-like name and nothing that looks like a secret, at any depth."""
+    if under_key or (isinstance(value, str) and SECRET_VALUE.search(value)):
+        return REDACTED
+    if isinstance(value, dict):
+        return {_redacted(str(key), False): _redacted(item, bool(SECRET_KEY.search(str(key)))) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redacted(item, False) for item in value]
+    return value
+
+
 def _shown(path: str, value: Any) -> Any:
     if value == MISSING:
         return value
-    under_key = any(SECRET_KEY.search(segment) for segment in path.split("."))
-    if under_key or (isinstance(value, str) and SECRET_VALUE.search(value)):
-        return REDACTED
-    return value
+    return _redacted(value, any(SECRET_KEY.search(segment) for segment in path.split(".")))
 
 
 def _index_by_id(obj: Any) -> Any:
@@ -513,7 +529,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(render_patch(data, shape=args.shape), indent=2))
         return 0
     if args.vendor_copy:
-        sys.stdout.write(vendored_copy(data))
+        # The consumer verifies the module by hash too, so a copy stamped without it would be rejected.
+        sys.stdout.write(vendored_copy(data, module_source=_MODULE_PATH.read_text(encoding="utf-8")))
         return 0
     with open(args.check, encoding="utf-8") as fh:
         config = json.load(fh)

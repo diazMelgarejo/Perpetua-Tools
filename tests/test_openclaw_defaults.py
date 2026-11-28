@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import json
 import re
@@ -368,7 +369,7 @@ def test_a_vendor_stamp_without_an_offset_is_read_as_utc(data: dict) -> None:
     text = od.vendored_copy(data, now=datetime(2026, 11, 27))
 
     assert od.verify_vendored(text)["status"] in ("ok", "old")
-    assert od.verify_vendored(od.vendored_copy(data), now=datetime(2027, 6, 1))["status"] == "old"
+    assert od.verify_vendored(text, now=datetime(2027, 6, 1))["status"] == "old"
 
 
 @pytest.mark.parametrize(
@@ -422,3 +423,65 @@ def test_only_the_stamp_hashes_are_exempt_from_the_secret_scan(data: dict, field
     stamped["_vendor"][field] = value
 
     assert od.validate(stamped), field
+
+
+def test_an_accepted_api_key_reference_is_rendered(data: dict) -> None:
+    provider = data["providers"]["wandb"]
+    provider.pop("api_key_env", None)
+    provider["apiKey"] = {"source": "env", "provider": "default", "id": "WANDB_API_KEY"}
+    assert od.validate(data) == []
+
+    rendered = od.render_patch(data)["models"]["providers"]["wandb"]["apiKey"]
+
+    assert rendered == provider["apiKey"] and rendered is not provider["apiKey"]
+
+
+def test_the_env_name_takes_precedence_over_an_api_key_reference(data: dict) -> None:
+    data["providers"]["wandb"]["apiKey"] = "${env:OTHER_KEY}"
+
+    assert od.render_patch(data)["models"]["providers"]["wandb"]["apiKey"]["id"] == data["providers"]["wandb"]["api_key_env"]
+
+
+@pytest.mark.parametrize(
+    "mutate, needle",
+    [
+        (lambda d: d["seats"]["biafra"].__setitem__("subagents_allow", 7), "subagents_allow"),
+        (lambda d: d["seats"]["biafra"].__setitem__("subagents_allow", ["autoresearcher", 3]), "subagents_allow"),
+        (lambda d: d["providers"]["wandb"]["models"][0].__setitem__("cost", None), "cost"),
+        (lambda d: d["providers"]["wandb"]["models"][0].__setitem__("cost", [1]), "cost"),
+    ],
+)
+def test_an_optional_field_of_the_wrong_type_is_a_problem_not_a_crash(data: dict, mutate, needle: str) -> None:
+    mutate(data)
+
+    assert any(needle in problem for problem in od.validate(data))
+
+
+def test_omitted_optional_fields_stay_valid(data: dict) -> None:
+    data["seats"]["biafra"].pop("subagents_allow")
+    for model in data["providers"]["wandb"]["models"]:
+        model.pop("cost", None)
+
+    assert od.validate(data) == [] and od.render_patch(data)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [["sk-" + "a" * 40], {"nested": ["x", "sk-" + "a" * 40]}, [{"apiKey": "plain-looking-value"}], {"token": "plain-looking-value"}],
+    ids=["list", "deep", "key-in-list", "key-in-mapping"],
+)
+def test_drift_never_prints_a_credential_held_inside_a_container(data: dict, value) -> None:
+    config = od.render_patch(data)
+    config["agents"]["defaults"]["model"]["fallbacks"] = value
+
+    shown = json.dumps(od.drift(data, config))
+
+    assert "sk-" + "a" * 40 not in shown and "plain-looking-value" not in shown and od.REDACTED in shown
+
+
+def test_the_vendor_copy_command_prints_a_copy_a_consumer_accepts(capsys: pytest.CaptureFixture[str]) -> None:
+    assert od.main(["--vendor-copy"]) == 0
+
+    stamp = json.loads(capsys.readouterr().out)["_vendor"]
+
+    assert stamp["module_sha256"] == hashlib.sha256(Path(od.__file__).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
