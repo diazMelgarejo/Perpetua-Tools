@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import tempfile
+import uuid
 import urllib.request
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -70,6 +71,18 @@ def attestation_audit_path(provider: str) -> Path:
 def attestation_lock_path(provider: str) -> Path:
     """Return the lock that serialises changes to the provider's attestation."""
     return state_dir() / "provider-attestation-locks" / f"{provider}.lock"
+
+
+def attestation_revocation_path(provider: str) -> Path:
+    """Return the mark a revocation changes, so that a write it overtook can tell."""
+    return state_dir() / "provider-attestation-locks" / f"{provider}.revoked"
+
+
+def _revocation_mark(provider: str) -> bytes | None:
+    try:
+        return attestation_revocation_path(provider).read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def _file_lock_module() -> Any:
@@ -302,18 +315,20 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
         raise ValueError("refused: " + "; ".join(refused))
     record: dict[str, Any] = {"provider": name, "attested_at": when.isoformat(), "attested_by": who}
     record.update(dict.fromkeys(required, True))
+    mark = _revocation_mark(name)  # read before waiting for the lock: any later revocation wins
     with _attestation_lock(name) as held:
         if not held:
             raise ValueError("refused: another attestation change is in progress; nothing changed")
-        return _install_record(name, policy, record, who, when)
+        return _install_record(name, policy, record, who, when, mark)
 
 
 def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, Any], who: str,
-                    when: datetime) -> Path:
+                    when: datetime, mark: bytes | None) -> Path:
     """Write the record and its audit row, restoring the previous record if the audit fails.
 
-    The caller holds the provider's lock, so nothing can revoke or replace the record between the read of the
-    previous bytes and the rollback.
+    The caller holds the provider's lock, which keeps other writes out. A revocation that gives up waiting for
+    the lock still removes the record, so after the last write or restore the revocation mark is compared with
+    ``mark``: if it moved, no record stays.
     """
     path = attestation_path(name)
     prev_bytes: bytes | None = None
@@ -331,9 +346,15 @@ def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, A
         else:
             try:
                 _write_private_record(path, prev_bytes.decode("utf-8"))
+                if _revocation_mark(name) != mark:
+                    path.unlink(missing_ok=True)
             except BaseException:
                 path.unlink(missing_ok=True)
         raise
+    if _revocation_mark(name) != mark:
+        path.unlink(missing_ok=True)
+        _append_attestation_audit(name, policy.get("policy_id"), "attestation-write-revoked", who, "", when)
+        raise ValueError("refused: the attestation was revoked while it was being written")
     return path
 
 
@@ -350,6 +371,11 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
     when = _as_aware(now)
 
     def remove() -> bool:
+        unmarked: OSError | None = None
+        try:  # the mark moves before the record goes, so a write in flight sees it whatever the order
+            _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n")
+        except OSError as exc:
+            unmarked = exc
         try:
             attestation_path(name).unlink()
             removed = True
@@ -357,6 +383,8 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
             removed = False
         outcome = "attestation-revoked" if removed else "attestation-revoke-missing"
         _append_attestation_audit(name, None, outcome, who, reason, when)
+        if unmarked is not None:
+            raise unmarked
         return removed
 
     with _attestation_lock(name) as held:

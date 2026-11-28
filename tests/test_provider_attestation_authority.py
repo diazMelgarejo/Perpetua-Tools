@@ -483,3 +483,63 @@ def test_the_cli_attests_for_a_policy_given_as_a_file(state, monkeypatch, tmp_pa
 
     assert pl.main(["attest", str(custom), *CLI_ARGS[2:]]) == 0
     assert pl.attestation_path("house-provider").is_file()
+
+
+def _revoke_while_the_writer_holds_the_record(monkeypatch, *, audit_fails: bool) -> list[str]:
+    """Inside the writer's audit step, a revocation gives up on the lock, removes the record and says so."""
+    real = pl._append_attestation_audit
+    told: list[str] = []
+    armed = [True]
+
+    def audit(provider, policy_id, outcome, *rest):
+        if outcome == "attestation-written" and armed and armed.pop():
+            monkeypatch.setattr(pl, "ATTESTATION_LOCK_SECONDS", 0)
+            try:
+                pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+            except RuntimeError as exc:
+                told.append(str(exc))
+            if audit_fails:
+                raise OSError("audit log disk write failure")
+        return real(provider, policy_id, outcome, *rest)
+
+    monkeypatch.setattr(pl, "_append_attestation_audit", audit)
+    return told
+
+
+def test_a_rollback_never_restores_a_record_revoked_past_the_lock(state, monkeypatch) -> None:
+    _write()
+    told = _revoke_while_the_writer_holds_the_record(monkeypatch, audit_fails=True)
+
+    with pytest.raises(OSError):
+        _write(now=NOW + timedelta(days=1))
+
+    assert told and not pl.attestation_path(PROVIDER).exists()
+
+
+def test_a_write_overtaken_by_a_revocation_leaves_no_record(state, monkeypatch) -> None:
+    told = _revoke_while_the_writer_holds_the_record(monkeypatch, audit_fails=False)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write()
+
+    assert told and not pl.attestation_path(PROVIDER).exists()
+
+
+def test_a_write_after_a_revocation_succeeds(state) -> None:
+    _write()
+    pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
+
+    assert _write(now=NOW + timedelta(hours=1)).is_file()
+
+
+def test_a_revocation_removes_the_record_even_if_it_cannot_leave_its_mark(state, monkeypatch) -> None:
+    _write()
+
+    def boom(*args, **kwargs):
+        raise OSError("no space")
+
+    monkeypatch.setattr(pl, "_write_private_record", boom)
+    with pytest.raises(OSError):
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    assert not pl.attestation_path(PROVIDER).exists()
