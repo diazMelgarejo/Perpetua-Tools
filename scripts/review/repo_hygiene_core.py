@@ -185,7 +185,35 @@ SECRET_PATTERN_EXCEPTIONS = {
     "tests/test_control_plane_security.py",
     "tests/test_repo_hygiene.py",
 }
-SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+class PhoneNumberPattern:
+    """A channel-prefixed or +E.164 number of 10 to 15 digits, solid or grouped in any way.
+
+    The pattern only finds candidates; the digits are counted in code. A candidate longer than a number is still
+    reported when its first unbroken group is a whole number, so a list of numbers cannot pass. The reserved
+    fictional 555-01xx range and a date that starts an added diff line pass. Bare digits are caught only by the
+    ``private_phone`` entries of the local literal registry. Offers ``search`` like a compiled pattern.
+    """
+
+    _CANDIDATE = re.compile(
+        r"(?:\b(?:whatsapp|tel|sms|signal|imessage):\+?|(?<![\w)\]])\+)"
+        r"(?P<number>\d(?:[ .()-]{0,3}\d)*)",
+        re.IGNORECASE,
+    )
+    _FICTION = re.compile(r"1[ .-]?\(?\d{3}\)?[ .-]?555[ .-]?01\d\d(?!\d)")
+    _DATE = re.compile(r"\d{4}-\d\d-\d\d")
+
+    def search(self, text: str) -> re.Match[str] | None:
+        for found in self._CANDIDATE.finditer(text):
+            number = found["number"]
+            if self._FICTION.match(number) or self._DATE.match(number):
+                continue
+            groups = re.findall(r"\d+", number)
+            if any(10 <= digits <= 15 for digits in (sum(map(len, groups)), len(groups[0]))):
+                return found
+        return None
+
+
+SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str] | PhoneNumberPattern, str], ...] = (
     (
         "google_api_key",
         re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
@@ -221,23 +249,7 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         re.compile(r"-----BEGIN (RSA |EC |OPENSSH |PRIVATE )?PRIVATE KEY-----"),
         "Private key block",
     ),
-    (
-        # A channel-prefixed or +E.164 number, solid or spaced in any grouping, 10 to 15 digits. The reserved
-        # fictional 555-01xx range passes. Bare digits are caught only by the private_phone entries of the local
-        # literal registry.
-        "phone_number",
-        re.compile(
-            r"(?:\b(?:whatsapp|tel|sms|signal|imessage):\+?|(?<![\w)\]])\+)"
-            r"(?!1[ .-]?\(?\d{3}\)?[ .-]?555[ .-]?01\d\d(?!\d))"
-            r"(?:\d{10,15}(?!\d)"
-            r"|(?=(?:\d[ .()-]{0,3}){9}\d)"  # spaced: at least ten digits
-            r"(?!(?:\d[ .()-]{0,3}){15}\d)"  # and at most fifteen
-            r"(?!\d{4}-\d\d-\d\d)"  # but not a date at the start of an added line
-            r"[1-9]\d{0,13}[ .-]\(?\d)",  # a first group (country code, joined or not), then another group
-            re.IGNORECASE,
-        ),
-        "phone number",
-    ),
+    ("phone_number", PhoneNumberPattern(), "phone number"),
 )
 SECRET_PLACEHOLDER_MARKERS = (
     "${env:",
