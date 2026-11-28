@@ -485,7 +485,8 @@ class GossipBus:
         Runs only after a success, so a gate that keeps refusing causes no retries; the first refusal ends the
         batch. One event gets a limited number of retries and is then ``failed``; those tried least go first.
         Every attempt, the first included, claims its event before embedding, so two never work on one, and a
-        claim is taken over only once it is old: its owner died. Unowned events newer than the age limit wait.
+        claim is taken over only once it is old (its owner died), judged by when it was claimed and never by the
+        event's own time. Unowned events newer than the age limit wait.
 
         Statuses: ``pending``, ``pending:<retries>``, ``retrying:<claim time>:<retries>`` (``0``: first attempt).
         """
@@ -493,8 +494,8 @@ class GossipBus:
         async with self.connect() as db:
             cursor = await db.execute(
                 "SELECT id, payload_json, embed_status FROM gossip "
-                "WHERE embed_status != 'embedded' AND ts <= ? AND (embed_status = 'pending' OR "
-                "embed_status LIKE 'pending:%' OR "
+                "WHERE embed_status != 'embedded' AND ("
+                "((embed_status = 'pending' OR embed_status LIKE 'pending:%') AND ts <= ?) OR "
                 "(embed_status LIKE 'retrying:%' AND CAST(substr(embed_status, 10) AS INTEGER) <= ?)) "
                 "ORDER BY CASE WHEN embed_status = 'pending' THEN 0 WHEN embed_status LIKE 'pending:%' "
                 "THEN CAST(substr(embed_status, 9) AS INTEGER) ELSE 1 END, id LIMIT ?",

@@ -419,3 +419,19 @@ def test_the_default_store_is_built_off_the_event_loop(monkeypatch: pytest.Monke
     asyncio.run(memory_node.retrieve_context("q", gossip_bus=_Bus(), use_gbrain=False))
 
     assert threads == [False]
+
+
+def test_an_expired_claim_is_taken_over_however_recent_the_event_says_it_is(tmp_path, embeds) -> None:
+    bus = _bus_with(tmp_path, [f"retrying:{int(time.time()) - 7200}:0"], age_s=-7200)  # a forwarded, future stamp
+
+    asyncio.run(bus._retry_pending())
+
+    assert _statuses(tmp_path / "bus.db")[0] == "embedded"
+
+
+def test_a_recent_unowned_event_still_waits(tmp_path, embeds) -> None:
+    bus = _bus_with(tmp_path, ["pending"], age_s=0)
+
+    asyncio.run(bus._retry_pending())
+
+    assert embeds["calls"] == 0 and _statuses(tmp_path / "bus.db")[0] == "pending"
