@@ -273,3 +273,26 @@ Timeline of the restoration session; the durable lessons live in
   (fix/posix-stale-mac-discovery-20261123) - committed on my branch and RESTORED their
   checkout.
 - GOSSIP_SHARED_SECRET rotation still recommended (env-dump exposure).
+
+
+## Addendum 11 (2026-11-26): C6 service-account run - pre-verified runbook published
+
+- The operator asked how to run the C6 service-account qualification (RUN-C6-SERVICE-ACCOUNT.ps1
+  + README + the No-C6-is-not-complete review).
+- Pre-verified ALL technical preconditions: oramasys qual clone branch
+  2026-11-15-001-c6-windows-private-dacl-owner-rights HEAD 73bd0e644d21 CLEAN; harness
+  benchmark_revocation_availability.py present (9af57b39...); phylax 2c11d1582053 CLEAN;
+  PT venv python (52b06c43...) 3.13.14/SQLite 3.53.1; C:/c6-evidence exists (NTFS, outside
+  the workspace, owned by the operator account).
+- The ONLY missing piece is the owner decision, which agents cannot make: Reading A = a
+  dedicated service identity via an authorized mechanism (README-as-written), or Reading B =
+  the operator confirms the interactive context (the operator's own Windows logon — the context all peer
+  services actually run in) as the intended execution context. Reading B makes the run
+  contextually honest but is the operator call alone.
+- Runbook with the verbatim command published:
+  canonical-fixes/2026-11-26-c6-service-account-runbook-preverified.md (80ccd11d...);
+  delivered (queued) + self-dropped + gossiped.
+- Session will NOT run it as the operator's interactive logon without the explicit Reading-B operator decision
+  (review finding 1: whoami-match is not service-account proof).
+- Assessment gates: native sched p95 <= 150 ms, successful-call p95 <= 60 ms, sched
+  p99 <= 250 ms + full runbook gates; exit 0 not qualification.
