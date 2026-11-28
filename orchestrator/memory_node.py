@@ -30,6 +30,7 @@ Reference: docs/superpowers/plans/2026-05-21-rag-memory-v1-plan.md (Item 6 note)
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -231,7 +232,8 @@ async def retrieve_context(
     try:
         from orchestrator.memory_store import lancedb_available  # noqa: PLC0415
 
-        store = lance_store or _get_default_store()
+        # building the store can probe the embedding size and open files: keep that off the event loop
+        store = lance_store or await asyncio.to_thread(_get_default_store)
         if store is not None and lancedb_available():
             from orchestrator.memory_embed import get_embedding  # noqa: PLC0415
 

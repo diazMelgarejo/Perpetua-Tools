@@ -83,17 +83,14 @@ async def test_memory_search_still_answers_from_keywords_when_the_host_is_busy(
 async def test_an_event_skipped_because_the_host_is_busy_stays_pending(
     host_is_busy, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    recorded: list[str] = []
     bus = GossipBus(str(tmp_path / "bus.db"))
-
-    async def record(row_id: int, status: str) -> None:
-        recorded.append(status)
-
-    monkeypatch.setattr(bus, "_update_embed_status", record)
+    await bus._ensure_initialized()
+    with sqlite3.connect(tmp_path / "bus.db") as db:  # the event exists before its embedding is scheduled
+        db.execute("INSERT INTO gossip (event_uuid, ts, event_type, payload_json) VALUES ('u1', 1, 'note', '{}')")
 
     await bus._embed_and_store(1, {"text": "x"})
 
-    assert recorded == ["pending"], "a busy host is not a failed embedding"
+    assert _statuses(tmp_path / "bus.db") == ["pending"], "a busy host is not a failed embedding"
 
 
 def test_every_file_that_talks_to_a_model_endpoint_goes_through_the_gate() -> None:
@@ -356,3 +353,69 @@ def test_no_caller_asks_the_gate_without_holding_it() -> None:
     loose = [line for line in listed
              if "local_model_gate.py" not in line and not re.search(r":\s*(async )?with ", line)]
     assert listed and loose == []
+
+
+# ------------------------------------------------------------------- one owner per embedding attempt
+
+
+def test_a_first_attempt_is_claimed_so_a_retry_sweep_cannot_take_it(tmp_path, embeds, monkeypatch) -> None:
+    bus = _bus_with(tmp_path, [])
+    with sqlite3.connect(tmp_path / "bus.db") as db:
+        db.execute("UPDATE gossip SET ts = ? WHERE id = 1", (time.time() - 7200,))  # an old, forwarded event
+    seen: list[str] = []
+
+    async def embed(text: str) -> list[float]:
+        seen.append(_statuses(tmp_path / "bus.db")[0])
+        if len(seen) == 1:
+            await bus._retry_pending()
+        return [0.0] * 7
+
+    monkeypatch.setattr("orchestrator.memory_embed.get_embedding", embed)
+
+    asyncio.run(bus._embed_and_store(1, {"n": 1}))
+
+    assert len(seen) == 1, "nothing else embedded the event while it was owned"
+    claim, claimed_at, attempt = seen[0].split(":")
+    assert (claim, attempt) == ("retrying", "0") and abs(int(claimed_at) - time.time()) < 60
+    assert _statuses(tmp_path / "bus.db") == ["embedded"]
+
+
+@pytest.mark.parametrize("status", ["retrying:{now}:0", "retrying:{now}:2", "embedded", "failed"])
+def test_an_event_that_is_owned_or_finished_is_not_embedded_again(tmp_path, embeds, status: str) -> None:
+    status = status.format(now=int(time.time()))
+    bus = _bus_with(tmp_path, [status])
+
+    asyncio.run(bus._embed_and_store(1, {"n": 1}))
+
+    assert embeds["calls"] == 0 and _statuses(tmp_path / "bus.db")[0] == status
+
+
+def test_a_first_attempt_whose_owner_died_is_taken_over_after_the_lease(tmp_path, embeds) -> None:
+    bus = _bus_with(tmp_path, [f"retrying:{int(time.time()) - 7200}:0"])
+
+    asyncio.run(bus._retry_pending())
+
+    assert _statuses(tmp_path / "bus.db")[0] == "embedded"
+
+
+def test_the_default_store_is_built_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from orchestrator import memory_node
+
+    threads: list[bool] = []
+    monkeypatch.setattr(memory_node, "_get_default_store",
+                        lambda: threads.append(threading.current_thread() is threading.main_thread()))
+
+    class _Bus:
+        async def search(self, query, limit):
+            return []
+
+    async def ready(_bus):
+        return None
+
+    monkeypatch.setattr(memory_node, "ensure_gossip_db_ready", ready)
+
+    asyncio.run(memory_node.retrieve_context("q", gossip_bus=_Bus(), use_gbrain=False))
+
+    assert threads == [False]

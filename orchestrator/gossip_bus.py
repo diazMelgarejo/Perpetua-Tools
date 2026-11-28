@@ -437,12 +437,27 @@ class GossipBus:
             return []
 
     async def _embed_and_store(self, row_id: int, payload: dict) -> None:
-        """Embed an event. A success also retries a bounded batch of events the gate refused earlier."""
-        if await self._embed_one(row_id, payload) == "embedded":
+        """Embed a new event if nobody else owns it. A success also retries a bounded batch of events the gate
+        refused earlier."""
+        try:
+            owned = await self._claim(row_id, "pending", f"retrying:{int(time.time())}:0")
+        except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
+            logger.debug("gossip: event %s was not claimed for embedding: %s", row_id, exc)
+            return
+        if owned and await self._embed_one(row_id, payload) == "embedded":
             try:
                 await self._retry_pending()
             except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
                 logger.debug("gossip: pending embeddings were not retried: %s", exc)
+
+    async def _claim(self, row_id: int, seen: str, claim: str) -> bool:
+        """Take an event by compare-and-set: True only for the one caller that saw ``seen`` and wrote ``claim``."""
+        async with self.connect() as db:
+            taken = await db.execute(
+                "UPDATE gossip SET embed_status = ? WHERE id = ? AND embed_status = ?", (claim, row_id, seen),
+            )
+            await db.commit()
+        return taken.rowcount == 1
 
     async def _embed_one(self, row_id: int, payload: dict, if_refused: str = "pending") -> str:
         """Embed one event, record its status and return ``embedded``, ``refused`` or ``failed``."""
@@ -469,11 +484,10 @@ class GossipBus:
 
         Runs only after a success, so a gate that keeps refusing causes no retries; the first refusal ends the
         batch. One event gets a limited number of retries and is then ``failed``; those tried least go first.
-        Each event is claimed before it is embedded, so two processes never take the same one, and a claim whose
-        process died is taken over once it is old. Events newer than the age limit are left to the task that is
-        still embedding them.
+        Every attempt, the first included, claims its event before embedding, so two never work on one, and a
+        claim is taken over only once it is old: its owner died. Unowned events newer than the age limit wait.
 
-        Statuses: ``pending``, ``pending:<retries>``, ``retrying:<claim time>:<retries>``.
+        Statuses: ``pending``, ``pending:<retries>``, ``retrying:<claim time>:<retries>`` (``0``: first attempt).
         """
         now = int(time.time())
         async with self.connect() as db:
@@ -491,13 +505,7 @@ class GossipBus:
             used = _retries_used(seen)
             attempt = used + 1
             taken = "failed" if used >= _RETRY_ATTEMPTS else f"retrying:{int(time.time())}:{attempt}"
-            async with self.connect() as db:
-                claim = await db.execute(
-                    "UPDATE gossip SET embed_status = ? WHERE id = ? AND embed_status = ?",
-                    (taken, row_id, seen),
-                )
-                await db.commit()
-            if claim.rowcount != 1 or taken == "failed":
+            if not await self._claim(row_id, seen, taken) or taken == "failed":
                 continue  # another process took it, or it has used every retry
             try:
                 payload = json.loads(payload_json)
