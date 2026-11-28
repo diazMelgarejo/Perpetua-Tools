@@ -868,6 +868,10 @@ def test_scan_tracked_secrets_blocks_real_looking_phone_numbers(tmp_path):
         "listed.md": "tel:" + digits + " " + digits,
         "trailing.md": "+" + digits + " 2026",
         "double.md": "Call +" + "44" + "  (7700)  " + "900123",
+        # A year or a short suffix written after a grouped number does not hide it.
+        "then_year.md": "+" + " ".join(["44", "7700", "900123", "2026"]),
+        "channel_then_year.md": "whatsapp:+" + " ".join(["44", "7700", "900123", "2026"]),
+        "then_suffix.md": "+" + " ".join(["44", "7700", "900123", "12", "345"]),
     }
     allowed = {
         "env.json": '{"allowFrom": ["${env:OPENCLAW_OWNER_ID}"]}',

@@ -189,7 +189,9 @@ class PhoneNumberPattern:
     """A channel-prefixed or +E.164 number of 10 to 15 digits, solid or grouped in any way.
 
     The pattern only finds candidates; the digits are counted in code. A candidate longer than a number is still
-    reported when its first unbroken group is a whole number, so a list of numbers cannot pass. The reserved
+    reported when its first unbroken group is a whole number, so a list of numbers cannot pass, or when it is a
+    number followed by years or groups of up to three digits. (A longer unrelated suffix still hides a grouped
+    number: no rule can tell it from one long run.) The reserved
     fictional 555-01xx range and a date that starts an added diff line pass. Bare digits are caught only by the
     ``private_phone`` entries of the local literal registry. Offers ``search`` like a compiled pattern.
     """
@@ -201,6 +203,7 @@ class PhoneNumberPattern:
     )
     _FICTION = re.compile(r"1[ .-]?\(?\d{3}\)?[ .-]?555[ .-]?01\d\d(?!\d)")
     _DATE = re.compile(r"\d{4}-\d\d-\d\d")
+    _SUFFIX = re.compile(r"(?:19|20)\d\d|\d{1,3}")  # a year or a short extension after a number
 
     def search(self, text: str) -> re.Match[str] | None:
         for found in self._CANDIDATE.finditer(text):
@@ -208,7 +211,10 @@ class PhoneNumberPattern:
             if self._FICTION.match(number) or self._DATE.match(number):
                 continue
             groups = re.findall(r"\d+", number)
-            if any(10 <= digits <= 15 for digits in (sum(map(len, groups)), len(groups[0]))):
+            kept = list(groups)
+            while len(kept) > 1 and sum(map(len, kept)) > 15 and self._SUFFIX.fullmatch(kept[-1]):
+                kept.pop()
+            if any(10 <= digits <= 15 for digits in (sum(map(len, kept)), len(groups[0]))):
                 return found
         return None
 
