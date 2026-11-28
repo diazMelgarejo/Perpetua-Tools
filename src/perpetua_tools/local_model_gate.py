@@ -50,7 +50,8 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Iterator
 
@@ -60,6 +61,9 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "local-model-gate.json"
 SCHEMA_VERSION = 1
 JIT_SETTING = "developer.unloadPreviousJITModelOnLoad"
 APPROVAL_LOCK_SECONDS = 30
+# A resident model due to be unloaded sooner than this could be gone when the request arrives, and the request
+# would then load it again with no check and no approval.
+EXPIRY_MARGIN_SECONDS = 30
 # Threads that wait for the gate. They are kept apart from the default executor, which the request holding the gate
 # may itself need (name resolution, for one).
 _SLOT_THREADS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="local-model-slot")
@@ -93,6 +97,8 @@ class Loaded:
     engine: str
     model: str
     size: int | None = None
+    # seconds until the engine unloads it by itself, where the engine says; not part of what identifies the model
+    expires_in: float | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -253,6 +259,8 @@ def decide(config: dict[str, Any], engine: str, model: str, snapshot: Snapshot, 
     if snapshot.loaded:
         held = snapshot.loaded[0]
         if held.engine == engine and normalize(engine, held.model) == normalize(engine, model):
+            if held.expires_in is not None and held.expires_in < EXPIRY_MARGIN_SECONDS:
+                return refuse(f"the engine is about to unload {engine}:{model}; try again once it has")
             return Decision("already_loaded", f"{engine}:{model} is the one loaded model")
         name = f"{held.engine}:{held.model}"
         return Decision("busy", f"another model is loaded ({name}) and the gate does not unload it on its own", name)
@@ -537,6 +545,19 @@ class Gate:
 # --------------------------------------------------------------------------------------------- real host
 
 
+def _seconds_until(stamp: Any) -> float | None:
+    """Seconds from now to an engine's timestamp, or None when it cannot be read."""
+    if not isinstance(stamp, str):
+        return None
+    try:
+        when = datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        return None
+    return (when - datetime.now(timezone.utc)).total_seconds()
+
+
 def _model_rows(listing: Any, *name_keys: str) -> list[dict[str, Any]] | None:
     """The engine's model rows, or None for any reply the gate cannot read with certainty."""
     rows = listing.get("models") if isinstance(listing, dict) else None
@@ -624,7 +645,12 @@ class SystemEngines:
             unknown.append("Ollama answered in an unexpected shape")
         else:
             ollama_count = len(rows)
-            loaded += [Loaded("ollama", row.get("name") or row["model"], row.get("size")) for row in rows]
+            for row in rows:
+                name = row.get("name") or row["model"]
+                expires_in = _seconds_until(row.get("expires_at"))
+                if expires_in is None:
+                    unknown.append(f"Ollama did not say when {name} expires")
+                loaded.append(Loaded("ollama", name, row.get("size"), expires_in))
 
         studio = self._inventory("lm-studio", "/api/v1/models")
         studio_running = any(self._is_lmstudio(command) for _, command in processes)

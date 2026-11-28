@@ -27,6 +27,7 @@ EMBED = "bge-m3"
 LOOPBACK_V4 = ".".join(("127", "0", "0", "1"))
 LOOPBACK_V6 = ":" * 2 + "1"
 JIT_SETTING = "developer.unloadPreviousJITModelOnLoad"
+LATER = "2318-02-20T10:00:00.123456789+00:00"  # how Ollama writes an expiry, far ahead
 
 
 @pytest.fixture()
@@ -348,7 +349,7 @@ def probes(
 
     def inventory(engine: str, path: str):
         if engine == "ollama":
-            return None if ps_models is None else {"models": [{"name": name} for name in ps_models]}
+            return None if ps_models is None else {"models": [{"name": name, "expires_at": LATER} for name in ps_models]}
         return studio
 
     monkeypatch.setattr(system, "_run", run)
@@ -867,3 +868,37 @@ def test_the_file_lock_works_without_fcntl(tmp_path: Path, monkeypatch: pytest.M
             with file_lock.locked(tmp_path / "x.lock", 0):
                 raise AssertionError("two holders")
     assert held == set() and calls[0] == (1, 1)
+
+
+# ------------------------------------------------------- a model the engine is about to unload is not resident
+
+
+@pytest.mark.parametrize("expires_in, action", [(5.0, "refuse"), (-1.0, "refuse"), (300.0, "already_loaded"),
+                                                (None, "already_loaded")])
+def test_a_model_about_to_expire_takes_no_request(config: dict, expires_in, action: str) -> None:
+    snapshot = gate.Snapshot(loaded=(gate.Loaded("ollama", QWEN, GIB, expires_in),))
+
+    decision = gate.decide(config, "ollama", QWEN, snapshot, None)
+
+    assert decision.action == action
+    assert action != "refuse" or "unload" in decision.reason
+
+
+@pytest.mark.parametrize(
+    "expires_at, soon, readable",
+    [(LATER, False, True), ("2001-01-01T00:00:00Z", True, True), (None, False, False), ("tomorrow", False, False)],
+)
+def test_the_expiry_ollama_reports_is_read_and_an_unreadable_one_is_unknown(
+    config: dict, monkeypatch: pytest.MonkeyPatch, expires_at, soon: bool, readable: bool
+) -> None:
+    system = gate.SystemEngines(config)
+    row = {"name": QWEN} if expires_at is None else {"name": QWEN, "expires_at": expires_at}
+    monkeypatch.setattr(system, "_run", lambda *command: None)
+    monkeypatch.setattr(system, "_inventory",
+                        lambda engine, path: {"models": [row]} if engine == "ollama" else None)
+
+    snap = system.snapshot()
+
+    assert any("expire" in reason for reason in snap.unknown) is not readable
+    if readable:
+        assert (snap.loaded[0].expires_in < gate.EXPIRY_MARGIN_SECONDS) is soon
