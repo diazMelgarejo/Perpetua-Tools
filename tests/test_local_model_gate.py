@@ -843,6 +843,7 @@ def test_a_revoke_cannot_be_undone_by_a_grant_already_in_progress(
     grant.join(5)
     revoke.join(5)
 
+    assert not grant.is_alive() and not revoke.is_alive(), "both changes finished"
     assert approvals.allows("ollama", QWEN) is False and approvals.allows("ollama", EMBED) is False
 
 
