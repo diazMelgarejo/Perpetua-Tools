@@ -25,7 +25,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_PATH = Path(__file__).resolve().parents[2] / "config" / "openclaw-defaults.json"
+DATA_NAME = "openclaw-defaults.json"
+_MODULE_PATH = Path(__file__).resolve()
+# A vendored copy ships the data beside the module; this repository keeps it in config/.
+_BESIDE = _MODULE_PATH.with_name(DATA_NAME)
+DEFAULT_PATH = _BESIDE if _BESIDE.is_file() else _MODULE_PATH.parents[2] / "config" / DATA_NAME
 SCHEMA_VERSION = 1
 REQUIRED_DENY = ("exec", "process", "browser", "canvas", "nodes", "cron", "gateway")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -35,6 +39,8 @@ KEY_FIELDS = ("apiKey", "api_key_env", "api_key_placeholder")  # each has its ow
 LOCAL_PLACEHOLDERS = ("ollama-local", "lm-studio")  # what a local engine takes where it needs no credential
 ENV_REFERENCE = re.compile(r"^\$\{(?:env:)?[A-Z][A-Z0-9_]*\}$")
 PROVIDER_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")  # the name of a secret provider, not a secret
+STAMP_HASHES = ("source_sha256", "module_sha256")  # written by vendored_copy; hashes, not credentials
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 REDACTED = "<redacted>"
 MISSING = "<missing>"
 
@@ -103,9 +109,19 @@ def _secret_problems(obj: Any, path: str = "") -> list[str]:
     return problems
 
 
+def _without_stamp_hashes(data: dict[str, Any]) -> dict[str, Any]:
+    """The data without the well-formed hashes of a vendor stamp; every other stamp field is still scanned."""
+    stamp = data.get("_vendor")
+    if not isinstance(stamp, dict):
+        return data
+    kept = {key: value for key, value in stamp.items()
+            if not (key in STAMP_HASHES and isinstance(value, str) and SHA256_HEX.match(value))}
+    return {**data, "_vendor": kept}
+
+
 # Everything the renderer and the checks below read: dotted path and the type it is read as. ``*`` is every entry.
 _STRUCTURE: tuple[tuple[str, Any], ...] = (
-    ("chain.default", list), ("human_gated_models", list), ("thinking.default", str), ("plugins", dict),
+    ("updated", str), ("chain.default", list), ("human_gated_models", list), ("thinking.default", str), ("plugins", dict),
     ("model_aliases", dict), ("model_aliases.*.alias", str), ("manual_only", dict), ("manual_only.*", dict),
     ("baseline.update.channel", str), ("baseline.update.check_on_start", bool), ("baseline.update.auto", bool),
     ("env.shell_import.enabled", bool), ("env.shell_import.timeout_ms", int),
@@ -146,6 +162,12 @@ def _structure_problems(data: dict[str, Any]) -> list[str]:
                 if not isinstance(value, kind)]
     if problems:
         return problems
+    problems = ["%s[%d] must be a model name" % (label, index)
+                for label, routes in (("chain.default", data["chain"]["default"]),
+                                      ("human_gated_models", data["human_gated_models"]))
+                for index, route in enumerate(routes) if not isinstance(route, str)]
+    if problems:
+        return problems
     for name, prov in data["providers"].items():
         if prov.get("builtin"):
             continue
@@ -161,6 +183,8 @@ def _structure_problems(data: dict[str, Any]) -> list[str]:
 
 def validate(data: dict[str, Any]) -> list[str]:
     """Return a list of problems; an empty list means the defaults satisfy every invariant."""
+    if not isinstance(data, dict):
+        return ["the defaults must be a mapping"]
     problems: list[str] = []
     if data.get("schema_version") != SCHEMA_VERSION:
         problems.append("schema_version must be %d" % SCHEMA_VERSION)
@@ -171,7 +195,7 @@ def validate(data: dict[str, Any]) -> list[str]:
         return problems
 
     # secrets: names only. Checked before the structure, so a credential is reported whatever else is wrong.
-    problems.extend(_secret_problems(data))
+    problems.extend(_secret_problems(_without_stamp_hashes(data)))
     shape = _structure_problems(data)
     if shape:
         return problems + shape

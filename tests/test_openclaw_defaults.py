@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -368,3 +369,56 @@ def test_a_vendor_stamp_without_an_offset_is_read_as_utc(data: dict) -> None:
 
     assert od.verify_vendored(text)["status"] in ("ok", "old")
     assert od.verify_vendored(od.vendored_copy(data), now=datetime(2027, 6, 1))["status"] == "old"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda d: d.pop("updated"),
+        lambda d: d["chain"]["default"].append(7),
+        lambda d: d["human_gated_models"].append({"model": "x"}),
+    ],
+    ids=["no-updated-date", "non-text-route", "non-text-gated-model"],
+)
+def test_validation_rejects_what_would_crash_the_renderer_or_the_stamp(data: dict, mutate) -> None:
+    mutate(data)
+
+    assert od.validate(data)
+
+
+def test_defaults_that_are_not_a_mapping_are_a_problem_not_a_crash() -> None:
+    assert od.validate(["not", "a", "mapping"])
+
+
+def _copied_module(folder: Path):
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "openclaw_defaults.py"
+    target.write_text(Path(od.__file__).read_text(encoding="utf-8"), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("openclaw_defaults_copied", target)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_vendored_copy_reads_the_data_file_beside_it(tmp_path: Path) -> None:
+    folder = tmp_path / "config" / "vendored" / "openclaw-defaults"
+    folder.mkdir(parents=True)
+    (folder / "openclaw-defaults.json").write_text(od.vendored_copy(od.load(DATA_PATH)), encoding="utf-8")
+
+    module = _copied_module(folder)
+
+    assert module.DEFAULT_PATH == (folder / "openclaw-defaults.json").resolve()
+    assert module.validate(module.load()) == []
+
+
+def test_the_live_layout_still_reads_the_config_folder() -> None:
+    assert od.DEFAULT_PATH == DATA_PATH.resolve()
+
+
+@pytest.mark.parametrize("field, value", [("note", "sk-" + "a" * 40), ("source_sha256", "sk-" + "a" * 40), ("extra", "b" * 64)])
+def test_only_the_stamp_hashes_are_exempt_from_the_secret_scan(data: dict, field: str, value: str) -> None:
+    stamped = json.loads(od.vendored_copy(data, module_source="x"))
+    assert od.validate(stamped) == []
+    stamped["_vendor"][field] = value
+
+    assert od.validate(stamped), field
