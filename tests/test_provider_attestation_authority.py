@@ -139,7 +139,7 @@ def test_the_record_schema_is_the_cli_schema(state, monkeypatch) -> None:
     cli_text = pl.attestation_path(PROVIDER).read_text()
     cli = json.loads(cli_text)
     expected = ["provider", "attested_at", "attested_by",
-                "plan_is_free", "payg_inactive", "allowance_remaining", "epoch"]
+                "plan_is_free", "payg_inactive", "allowance_remaining", "epoch", "revocation"]
     assert list(shared) == expected and list(cli) == expected
     assert shared.keys() == cli.keys()
     assert {k: v for k, v in shared.items() if k != "attested_at"} == \
@@ -701,3 +701,41 @@ def test_nothing_is_read_back_after_the_record_is_published(state, monkeypatch) 
     monkeypatch.setattr(pl, "_live_epoch", epoch)
 
     assert _write().is_file() and published.is_set()
+
+
+@pytest.mark.parametrize("pause_before", ["_issue_epoch", "_authenticate_proof"])
+def test_a_revocation_during_a_write_wins_even_before_any_epoch_exists(state, monkeypatch, pause_before: str) -> None:
+    real = getattr(pl, pause_before)
+    armed = [True]
+
+    def revoke_first(*args, **kwargs):
+        if armed and armed.pop():
+            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pl, pause_before, revoke_first)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write()
+    assert pl.load_attestation(PROVIDER) is None
+
+    assert _write(now=NOW + timedelta(hours=1)).is_file(), "a write started after the revocation succeeds"
+    assert pl.load_attestation(PROVIDER)["attested_by"] == "operator"
+
+
+def test_a_revocation_that_cannot_leave_its_mark_still_ends_the_epoch(state, monkeypatch) -> None:
+    _write()
+    kept = pl.attestation_path(PROVIDER).read_bytes()
+    real = pl._write_private_record
+
+    def full(path, text):
+        if path == pl.attestation_revocation_path(PROVIDER):
+            raise OSError("no space")
+        return real(path, text)
+
+    monkeypatch.setattr(pl, "_write_private_record", full)
+    with pytest.raises(OSError, match="no space"):
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    pl.attestation_path(PROVIDER).write_bytes(kept)
+    assert pl.load_attestation(PROVIDER) is None

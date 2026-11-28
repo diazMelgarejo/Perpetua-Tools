@@ -79,6 +79,30 @@ def attestation_epoch_path(provider: str) -> Path:
     return state_dir() / "provider-attestation-locks" / f"{provider}.epoch"
 
 
+def attestation_revocation_path(provider: str) -> Path:
+    """Return the mark that every revocation changes. A record has authority only while it names the current one."""
+    return state_dir() / "provider-attestation-locks" / f"{provider}.revoked"
+
+
+def _revocation_mark(provider: str) -> str | None:
+    """The current revocation mark, or None before the first revocation. Other read failures are the caller's."""
+    try:
+        return attestation_revocation_path(provider).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+
+
+def _is_live(provider: str, record: Mapping[str, Any]) -> bool:
+    """True while no revocation has happened since the record's write began.
+
+    Two independent facts, because either alone can be defeated. The mark is read before anything else a writer
+    does, so a revocation at any later moment changes it, even before an epoch exists. The epoch is a file a
+    revocation deletes, which still works when nothing can be written.
+    """
+    epoch = _live_epoch(provider)
+    return bool(epoch) and record.get("epoch") == epoch and record.get("revocation") == _revocation_mark(provider)
+
+
 def _live_epoch(provider: str) -> str | None:
     """The live epoch, or None when there is none. Any other read failure is the caller's to refuse."""
     try:
@@ -118,8 +142,8 @@ def _issue_epoch(provider: str) -> str:
 def load_attestation(provider: str) -> Any:
     """The record that carries authority now: None when there is none, ``{}`` when that cannot be read.
 
-    A record names the epoch it was written in and is dead once that epoch is gone, whatever is on disk. A record
-    written before epochs names none and is honoured, as before, until it is replaced or revoked.
+    A record names the epoch and revocation mark it was written under and is dead once either changes, whatever is
+    on disk. A record written before epochs names none and is honoured, as before, until replaced or revoked.
     """
     try:
         record = json.loads(attestation_path(provider).read_text(encoding="utf-8"))
@@ -130,10 +154,10 @@ def load_attestation(provider: str) -> Any:
     if not isinstance(record, dict) or "epoch" not in record:
         return record if isinstance(record, dict) else {}
     try:
-        live = _live_epoch(provider)
+        live = _is_live(provider, record)
     except (OSError, UnicodeDecodeError):
         return {}
-    return record if live and record["epoch"] == live else None
+    return record if live else None
 
 
 def _file_lock_module() -> Any:
@@ -359,7 +383,8 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     when = _as_aware(now)
     policy = load_policy(provider)
     name = _provider_id(policy["provider"])
-    epoch = _issue_epoch(name)  # before anything slow: every later revocation ends it
+    mark = _revocation_mark(name)  # first of all: every later revocation changes it
+    epoch = _issue_epoch(name)
     _verify_human_presence(presence_proof, when, provider=name, verifier=verify_proof)
     who = _attest_actor(attested_by, "attested_by")
     if not isinstance(facts, Mapping):
@@ -372,6 +397,7 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     record: dict[str, Any] = {"provider": name, "attested_at": when.isoformat(), "attested_by": who}
     record.update(dict.fromkeys(required, True))
     record["epoch"] = epoch
+    record["revocation"] = mark
     with _attestation_lock(name) as held:
         if not held:
             raise ValueError("refused: another attestation change is in progress; nothing changed")
@@ -389,7 +415,7 @@ def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, A
     policy_id = policy.get("policy_id")
 
     def refuse_if_revoked() -> None:
-        if _live_epoch(name) != record["epoch"]:
+        if not _is_live(name, record):
             _append_attestation_audit(name, policy_id, "attestation-write-revoked", who, "", when)
             raise ValueError("refused: the attestation was revoked while it was being written")
 
@@ -419,7 +445,12 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
     when = _as_aware(now)
 
     unfenced: OSError | None = None
-    try:  # first, and without waiting for any writer: every record naming this epoch is dead from here
+    # Both fences first, without waiting for any writer: from either one, every earlier record is dead.
+    try:
+        _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n")
+    except OSError as exc:
+        unfenced = exc
+    try:
         attestation_epoch_path(name).unlink()
     except FileNotFoundError:
         pass
