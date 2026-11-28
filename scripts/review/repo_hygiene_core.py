@@ -232,7 +232,8 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
             r"(?:\d{10,15}(?!\d)"
             r"|(?=(?:\d[ .()-]{0,3}){9}\d)"  # spaced: at least ten digits
             r"(?!(?:\d[ .()-]{0,3}){15}\d)"  # and at most fifteen
-            r"[1-9]\d{0,2}[ .-]\(?\d)",  # a country code, then the first separated group
+            r"(?!\d{4}-\d\d-\d\d)"  # but not a date at the start of an added line
+            r"[1-9]\d{0,13}[ .-]\(?\d)",  # a first group (country code, joined or not), then another group
             re.IGNORECASE,
         ),
         "phone number",

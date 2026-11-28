@@ -862,6 +862,8 @@ def test_scan_tracked_secrets_blocks_real_looking_phone_numbers(tmp_path):
         "pairs.md": "tel +" + " ".join(["33", "1", "99", "00", "12", "34"]),
         "trunk.md": "+" + "44 (0)" + " ".join(["7700", "900123"]),
         "channel_spaced.md": "whatsapp:+" + "-".join(["44", "7700", "900123"]),
+        "joined.md": "Call +" + "447700" + " " + "900123",
+        "channel_joined.md": "whatsapp:+" + "447700" + " " + "900123",
     }
     allowed = {
         "env.json": '{"allowFrom": ["${env:OPENCLAW_OWNER_ID}"]}',
@@ -871,6 +873,7 @@ def test_scan_tracked_secrets_blocks_real_looking_phone_numbers(tmp_path):
         "telegram.md": "telegram:123456789",
         "fiction_spaced.md": "+" + " ".join(["1", "(202)", "555-0143"]),
         "dated.diff": "+" + "2026-11-28 notes",
+        "stamped.diff": "+" + "2026-11-28 10:00 started",
         "sizes.md": "up +100 200 more, then +1 000 000 rows",
         "overlong.md": "+" + " ".join(["12", "3456", "7890", "1234", "5678"]),
     }
