@@ -5,6 +5,7 @@ Offline and browser-free: state lives in a temporary OPENCLAW_STATE_DIR and no f
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
@@ -168,6 +169,9 @@ def test_the_cli_writes_through_the_one_authority(state, monkeypatch) -> None:
 
 
 def test_the_record_is_created_mode_600(state) -> None:
+    if os.name != "posix":
+        # Windows reports POSIX bits that say nothing about who can read: there the profile's access list protects it.
+        pytest.skip("POSIX mode bits")
     path = _write()
     assert oct(path.stat().st_mode & 0o777) == "0o600"
     assert [p.name for p in path.parent.iterdir() if p.name.endswith(".tmp")] == []
@@ -663,3 +667,17 @@ def test_the_cli_reports_a_writer_refusal_without_a_traceback(state, monkeypatch
     assert pl.main(CLI_ARGS) == 2
     printed = capsys.readouterr()
     assert "another attestation change" in printed.err and "attestation written" not in printed.out
+
+
+def test_the_record_is_written_byte_for_byte_on_every_platform(state, monkeypatch) -> None:
+    opened: list[object] = []
+    real = pl.os.fdopen
+
+    def fdopen(fd, mode="r", *args, **kwargs):
+        opened.append(kwargs.get("newline"))
+        return real(fd, mode, *args, **kwargs)
+
+    monkeypatch.setattr(pl.os, "fdopen", fdopen)
+    _write()
+
+    assert opened and set(opened) == {"\n"}, "no newline translation"

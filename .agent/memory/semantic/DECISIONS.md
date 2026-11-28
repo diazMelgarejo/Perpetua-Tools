@@ -1354,3 +1354,21 @@ is still open.
 
 **Also changed by the PR 526 review:** the policy now lives at `src/perpetua_tools/local-model-gate.json`, so an
 installed package carries it, and a request is sent while the gate is held, so a swap cannot happen under it.
+
+## 2026-11-29: Attestation authority is decided by the reader, and the model gate holds what it promises
+
+**Decision:** (1) A provider attestation record names an epoch and counts only while that epoch is live; a
+revocation deletes the epoch first and never waits for a writer. The audit row is appended before the record is
+published. Nothing is rolled back or restored. (2) Records written before epochs stay valid until replaced or
+revoked. (3) Opening a local-model slot restarts Ollama's idle timer, at the cost of one extra request. (4) The gate
+refuses to load while it cannot identify the answering Ollama server process. (5) A dispatch claim is released only
+when the worker states that nothing was sent.
+
+**Rationale:** repeated review findings had one cause each: authority inferred from a file being present, so every
+failure path had to restore it; inputs read in several places with different checks; and a promise (the model stays)
+that nothing enforced.
+
+**Open:** whether the shared attestation function stops accepting a typed phrase waits for the operator; direct engine
+callers and LM Studio idle unload remain outside the gate; Windows nodes have no probes.
+
+**Approved by:** operator, 2026-11-29 (points 2 to 4 and the design).
