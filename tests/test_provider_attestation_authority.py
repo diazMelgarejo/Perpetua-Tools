@@ -48,6 +48,7 @@ def _write(**over) -> Path:
             "proof_type": "operator_attestation",
             "raw_proof": "test_proof_blob",
             "device_id": "operator-workstation",
+            "expires_at": (NOW + timedelta(days=7)).isoformat(),
         },
         "verify_proof": lambda **proof: True,  # stands for a trusted verifier that accepts this credential
     }
@@ -137,7 +138,7 @@ def test_the_record_schema_is_the_cli_schema(state, monkeypatch) -> None:
     cli_text = pl.attestation_path(PROVIDER).read_text()
     cli = json.loads(cli_text)
     expected = ["provider", "attested_at", "attested_by",
-                "plan_is_free", "payg_inactive", "allowance_remaining"]
+                "plan_is_free", "payg_inactive", "allowance_remaining", "epoch"]
     assert list(shared) == expected and list(cli) == expected
     assert shared.keys() == cli.keys()
     assert {k: v for k, v in shared.items() if k != "attested_at"} == \
@@ -199,11 +200,13 @@ def test_a_failed_write_leaves_no_partial_record_and_no_audit_row(state, monkeyp
     with pytest.raises(OSError):
         _write()
     assert not pl.attestation_path(PROVIDER).exists()
-    assert list(pl.attestation_path(PROVIDER).parent.iterdir()) == []
+    folder = pl.attestation_path(PROVIDER).parent
+    assert not folder.exists() or list(folder.iterdir()) == []
+    assert list(pl.attestation_epoch_path(PROVIDER).parent.glob(".*.tmp")) == []
     assert not pl.attestation_audit_path(PROVIDER).exists()
 
 
-def test_a_failed_rewrite_keeps_the_previous_record_intact(state, monkeypatch) -> None:
+def test_a_failed_rewrite_keeps_the_previous_record_intact(state, monkeypatch) -> None:  # the audit says what happened
     _write()
     before = pl.attestation_path(PROVIDER).read_bytes()
 
@@ -214,7 +217,8 @@ def test_a_failed_rewrite_keeps_the_previous_record_intact(state, monkeypatch) -
     with pytest.raises(OSError):
         _write(now=NOW + timedelta(days=1))
     assert pl.attestation_path(PROVIDER).read_bytes() == before
-    assert len(_rows(pl.attestation_audit_path(PROVIDER))) == 1
+    assert [row["outcome"] for row in _rows(pl.attestation_audit_path(PROVIDER))] == [
+        "attestation-written", "attestation-written", "attestation-write-failed"]
 
 
 def test_audit_failure_rolls_back_written_record(state, monkeypatch) -> None:
@@ -370,7 +374,8 @@ AUTHORITY_TYPES = ["webauthn_touch_id", "webauthn_security_key", "operator_attes
 
 
 def _claim(proof_type: str) -> dict:
-    return {"proof_type": proof_type, "raw_proof": "x", "device_id": "d"}
+    return {"proof_type": proof_type, "raw_proof": "x", "device_id": "d",
+            "expires_at": (NOW + timedelta(days=7)).isoformat()}
 
 
 @pytest.mark.parametrize("proof_type", AUTHORITY_TYPES)
@@ -411,18 +416,26 @@ def test_the_verifier_is_told_what_the_proof_is_for(state) -> None:
 
 
 def _fail_the_write_while(monkeypatch, other) -> threading.Thread:
-    """Make the next write's audit fail, after starting ``other`` inside the window before the rollback."""
+    """Fail the next write's audit once ``other`` has finished or has reached the provider's lock."""
     real = pl._append_attestation_audit
-    thread = threading.Thread(target=other)
+    reached = threading.Event()
+    thread = threading.Thread(target=lambda: (other(), reached.set()))
     armed = [True]
+    real_try = file_lock._try_lock
+
+    def traced(handle, shared):
+        if threading.current_thread() is thread:
+            reached.set()
+        return real_try(handle, shared)
 
     def audit(provider, policy_id, outcome, *rest):
         if outcome == "attestation-written" and armed and armed.pop():
             thread.start()
-            thread.join(0.3)
+            assert reached.wait(5), "the competing change never got that far"
             raise OSError("audit log disk write failure")
         return real(provider, policy_id, outcome, *rest)
 
+    monkeypatch.setattr(file_lock, "_try_lock", traced)
     monkeypatch.setattr(pl, "_append_attestation_audit", audit)
     return thread
 
@@ -449,17 +462,16 @@ def test_a_failed_write_does_not_overwrite_a_later_successful_one(state, monkeyp
     assert _record()["attested_by"] == "second"
 
 
-def test_a_write_is_refused_and_a_revoke_still_removes_while_the_record_is_locked(state, monkeypatch) -> None:
+def test_a_write_is_refused_and_a_revoke_does_not_wait_while_the_record_is_locked(state, monkeypatch) -> None:
     _write()
     monkeypatch.setattr(pl, "ATTESTATION_LOCK_SECONDS", 0)
 
     with file_lock.locked(pl.attestation_lock_path(PROVIDER), 0):
         with pytest.raises(ValueError, match="another attestation change"):
             _write(now=NOW + timedelta(days=1))
-        with pytest.raises(RuntimeError, match="revoked"):
-            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+        assert pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW) is True
 
-    assert not pl.attestation_path(PROVIDER).exists()
+    assert pl.load_attestation(PROVIDER) is None
     assert _rows(pl.attestation_audit_path(PROVIDER))[-1]["outcome"] == "attestation-revoked"
 
 
@@ -485,44 +497,66 @@ def test_the_cli_attests_for_a_policy_given_as_a_file(state, monkeypatch, tmp_pa
     assert pl.attestation_path("house-provider").is_file()
 
 
-def _revoke_while_the_writer_holds_the_record(monkeypatch, *, audit_fails: bool) -> list[str]:
-    """Inside the writer's audit step, a revocation gives up on the lock, removes the record and says so."""
+# --- the reader decides: a record has authority only while it names the live epoch --------------
+
+
+def _revoke_during(monkeypatch, step: str) -> None:
+    """Revoke while the writer is at ``step``: checking the proof, or appending its audit row."""
     real = pl._append_attestation_audit
-    told: list[str] = []
     armed = [True]
 
+    def revoke_once() -> None:
+        if armed and armed.pop():
+            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
     def audit(provider, policy_id, outcome, *rest):
-        if outcome == "attestation-written" and armed and armed.pop():
-            monkeypatch.setattr(pl, "ATTESTATION_LOCK_SECONDS", 0)
-            try:
-                pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
-            except RuntimeError as exc:
-                told.append(str(exc))
-            if audit_fails:
-                raise OSError("audit log disk write failure")
-        return real(provider, policy_id, outcome, *rest)
+        result = real(provider, policy_id, outcome, *rest)
+        if outcome == "attestation-written" and step == "audit":
+            revoke_once()
+        return result
 
     monkeypatch.setattr(pl, "_append_attestation_audit", audit)
-    return told
+    if step == "proof":
+        monkeypatch.setattr(pl, "_authenticate_proof", lambda *a, **k: revoke_once())
 
 
-def test_a_rollback_never_restores_a_record_revoked_past_the_lock(state, monkeypatch) -> None:
-    _write()
-    told = _revoke_while_the_writer_holds_the_record(monkeypatch, audit_fails=True)
-
-    with pytest.raises(OSError):
-        _write(now=NOW + timedelta(days=1))
-
-    assert told and not pl.attestation_path(PROVIDER).exists()
-
-
-def test_a_write_overtaken_by_a_revocation_leaves_no_record(state, monkeypatch) -> None:
-    told = _revoke_while_the_writer_holds_the_record(monkeypatch, audit_fails=False)
+@pytest.mark.parametrize("step", ["proof", "audit"])
+def test_a_write_overtaken_by_a_revocation_never_carries_authority(state, monkeypatch, step: str) -> None:
+    _revoke_during(monkeypatch, step)
 
     with pytest.raises(ValueError, match="revoked while"):
         _write()
 
-    assert told and not pl.attestation_path(PROVIDER).exists()
+    assert pl.load_attestation(PROVIDER) is None
+    if step == "proof":
+        assert not pl.attestation_path(PROVIDER).exists(), "refused before anything was published"
+
+
+def test_a_record_that_reappears_after_a_revocation_has_no_authority(state, policy) -> None:
+    _write()
+    kept = pl.attestation_path(PROVIDER).read_bytes()
+    pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
+    pl.attestation_path(PROVIDER).write_bytes(kept)
+
+    assert pl.load_attestation(PROVIDER) is None
+    _write(now=NOW + timedelta(hours=1))
+    pl.attestation_path(PROVIDER).write_bytes(kept)
+    assert pl.load_attestation(PROVIDER) is None, "a newer epoch does not revive an older record"
+
+
+def test_the_audit_row_exists_before_the_record_can_be_read(state, monkeypatch) -> None:
+    seen: list[bool] = []
+    real = pl._write_private_record
+
+    def publish(path, text):
+        if path == pl.attestation_path(PROVIDER):
+            seen.append(pl.attestation_audit_path(PROVIDER).is_file())
+        return real(path, text)
+
+    monkeypatch.setattr(pl, "_write_private_record", publish)
+    _write()
+
+    assert seen == [True]
 
 
 def test_a_write_after_a_revocation_succeeds(state) -> None:
@@ -530,16 +564,102 @@ def test_a_write_after_a_revocation_succeeds(state) -> None:
     pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
 
     assert _write(now=NOW + timedelta(hours=1)).is_file()
+    assert pl.load_attestation(PROVIDER)["attested_by"] == "operator"
 
 
-def test_a_revocation_removes_the_record_even_if_it_cannot_leave_its_mark(state, monkeypatch) -> None:
+def test_a_revocation_removes_the_record_even_if_it_cannot_end_the_epoch(state, monkeypatch) -> None:
     _write()
+    real = Path.unlink
 
-    def boom(*args, **kwargs):
-        raise OSError("no space")
+    def unlink(self, *args, **kwargs):
+        if self == pl.attestation_epoch_path(PROVIDER):
+            raise PermissionError("denied")
+        return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(pl, "_write_private_record", boom)
-    with pytest.raises(OSError):
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with pytest.raises(PermissionError):
         pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
 
     assert not pl.attestation_path(PROVIDER).exists()
+
+
+def test_an_epoch_that_cannot_be_read_refuses(state, policy, monkeypatch) -> None:
+    _write()
+
+    def unreadable(_name):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(pl, "_live_epoch", unreadable)
+
+    assert pl.load_attestation(PROVIDER) == {}
+    assert pl.attestation_status(policy, pl.load_attestation(PROVIDER), NOW)["ok"] is False
+
+
+def test_a_record_written_before_epochs_is_honoured_until_replaced_or_revoked(state, policy) -> None:
+    path = pl.attestation_path(PROVIDER)
+    path.parent.mkdir(parents=True)
+    legacy = {"provider": PROVIDER, "attested_at": NOW.isoformat(), "attested_by": "operator", **FACTS}
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    assert pl.load_attestation(PROVIDER) == legacy
+
+    with pytest.raises(ValueError):
+        _write(verify_proof=lambda **proof: False)
+    assert pl.load_attestation(PROVIDER) == legacy, "a refused write changes nothing"
+
+    pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
+    assert pl.load_attestation(PROVIDER) is None
+
+
+@pytest.mark.parametrize(
+    "expires_at, needle",
+    [(None, "requires expires_at"), (NOW.isoformat(), "has expired"),
+     ((NOW + timedelta(days=1)).replace(tzinfo=None).isoformat(), "invalid expires_at")],
+    ids=["missing", "this-instant", "no-zone"],
+)
+def test_a_proof_needs_a_zoned_expiry_in_the_future(state, expires_at, needle: str) -> None:
+    proof = _claim("operator_attestation")
+    proof.pop("expires_at")
+    if expires_at is not None:
+        proof["expires_at"] = expires_at
+
+    with pytest.raises(ValueError, match=needle):
+        _write(presence_proof=proof)
+
+
+def _policy_file(tmp_path: Path, fields: list[str]) -> Path:
+    document = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+    document["provider"] = "house-provider"
+    document["operator_attestation"]["fields"] = fields
+    custom = tmp_path / "house.json"
+    custom.write_text(json.dumps(document), encoding="utf-8")
+    return custom
+
+
+def test_the_cli_attests_exactly_the_facts_the_policy_lists(state, monkeypatch, tmp_path: Path) -> None:
+    _interactive(monkeypatch)
+
+    code = pl.main(["attest", str(_policy_file(tmp_path, ["payg_inactive"])), "--payg-inactive", "--by", "operator"])
+
+    record = json.loads(pl.attestation_path("house-provider").read_text(encoding="utf-8"))
+    assert code == 0 and record["payg_inactive"] is True and "plan_is_free" not in record
+
+
+def test_the_cli_refuses_a_fact_it_cannot_ask_for(state, monkeypatch, tmp_path: Path, capsys) -> None:
+    _interactive(monkeypatch)
+
+    code = pl.main(["attest", str(_policy_file(tmp_path, ["a_new_fact"])), "--by", "operator"])
+
+    assert code == 2 and "a_new_fact" in capsys.readouterr().err
+
+
+def test_the_cli_reports_a_writer_refusal_without_a_traceback(state, monkeypatch, capsys) -> None:
+    _interactive(monkeypatch)
+
+    def refuse(*args, **kwargs):
+        raise ValueError("refused: another attestation change is in progress; nothing changed")
+
+    monkeypatch.setattr(pl, "write_attestation_record", refuse)
+
+    assert pl.main(CLI_ARGS) == 2
+    printed = capsys.readouterr()
+    assert "another attestation change" in printed.err and "attestation written" not in printed.out

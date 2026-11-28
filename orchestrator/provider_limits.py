@@ -16,6 +16,7 @@ the authority the portal relays to: it makes no network call and knows nothing a
 from __future__ import annotations
 
 import argparse
+import contextlib
 import html
 import importlib.util
 import json
@@ -73,16 +74,66 @@ def attestation_lock_path(provider: str) -> Path:
     return state_dir() / "provider-attestation-locks" / f"{provider}.lock"
 
 
-def attestation_revocation_path(provider: str) -> Path:
-    """Return the mark a revocation changes, so that a write it overtook can tell."""
-    return state_dir() / "provider-attestation-locks" / f"{provider}.revoked"
+def attestation_epoch_path(provider: str) -> Path:
+    """Return the file naming the live epoch. A record has authority only while it names it."""
+    return state_dir() / "provider-attestation-locks" / f"{provider}.epoch"
 
 
-def _revocation_mark(provider: str) -> bytes | None:
+def _live_epoch(provider: str) -> str | None:
+    """The live epoch, or None when there is none. Any other read failure is the caller's to refuse."""
     try:
-        return attestation_revocation_path(provider).read_bytes()
+        return attestation_epoch_path(provider).read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         return None
+
+
+def _issue_epoch(provider: str) -> str:
+    """Return the live epoch, creating one if there is none. A revocation ends it by deleting the file."""
+    current = _live_epoch(provider)
+    if current:
+        return current
+    path = attestation_epoch_path(provider)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, staged = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(uuid.uuid4().hex + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(staged, path)  # complete before it has the name, and never over another writer's epoch
+        except FileExistsError:
+            pass
+        except OSError:  # no hard links here: a partly read epoch only makes a record that is refused
+            with contextlib.suppress(FileExistsError), open(path, "x", encoding="utf-8") as handle:
+                handle.write(Path(staged).read_text(encoding="utf-8"))
+    finally:
+        Path(staged).unlink(missing_ok=True)
+    epoch = _live_epoch(provider)
+    if not epoch:
+        raise ValueError("refused: the attestation was revoked while it was being written")
+    return epoch
+
+
+def load_attestation(provider: str) -> Any:
+    """The record that carries authority now: None when there is none, ``{}`` when that cannot be read.
+
+    A record names the epoch it was written in and is dead once that epoch is gone, whatever is on disk. A record
+    written before epochs names none and is honoured, as before, until it is replaced or revoked.
+    """
+    try:
+        record = json.loads(attestation_path(provider).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(record, dict) or "epoch" not in record:
+        return record if isinstance(record, dict) else {}
+    try:
+        live = _live_epoch(provider)
+    except (OSError, UnicodeDecodeError):
+        return {}
+    return record if live and record["epoch"] == live else None
 
 
 def _file_lock_module() -> Any:
@@ -227,6 +278,20 @@ def _authenticate_proof(verifier: ProofVerifier | None, **proof: str) -> None:
         raise ValueError("refused: the authority proof was not verified")
 
 
+def _require_live_expiry(value: Any, now: datetime) -> None:
+    """An authority proof must say when it ends, with a time zone, and that moment must still be ahead."""
+    if not value:
+        raise ValueError("refused: authority proof requires expires_at")
+    try:
+        expires = datetime.fromisoformat(str(value))
+    except ValueError as exc:
+        raise ValueError("refused: invalid expires_at in authority proof") from exc
+    if expires.tzinfo is None:
+        raise ValueError("refused: invalid expires_at in authority proof: it names no time zone")
+    if expires <= now:
+        raise ValueError("refused: authority proof has expired")
+
+
 def _verify_human_presence(presence_proof: Any, now: datetime, provider: str = "",
                            verifier: ProofVerifier | None = None) -> str:
     """Validate human presence proof, returning the confirmed proof type label.
@@ -234,7 +299,7 @@ def _verify_human_presence(presence_proof: Any, now: datetime, provider: str = "
     Strictly refuses automated attestation. Allowed proofs:
     1. Interactive terminal typing: exact match of ATTEST_PHRASE on an interactive terminal (_is_interactive()).
     2. AuthorityProof mapping: valid proof_type ('webauthn_touch_id', 'webauthn_security_key',
-       'operator_attestation'), non-empty raw_proof and device_id, unexpired expires_at, and a trusted
+       'operator_attestation'), non-empty raw_proof and device_id, a zoned expires_at still ahead, and a trusted
        ``verifier`` that accepts raw_proof for that device and provider. Without a verifier it is refused.
 
     Prohibited sources ('hold_to_confirm', 'dialog_click', 'client_checkbox') and missing or
@@ -270,17 +335,7 @@ def _verify_human_presence(presence_proof: Any, now: datetime, provider: str = "
                 raise ValueError("refused: authority proof requires non-empty raw_proof")
             if not (isinstance(dev, str) and dev.strip()):
                 raise ValueError("refused: authority proof requires non-empty device_id")
-            exp = presence_proof.get("expires_at") or presence_proof.get("expiresAt")
-            if exp:
-                try:
-                    exp_dt = datetime.fromisoformat(str(exp))
-                    exp_dt = exp_dt.replace(tzinfo=timezone.utc) if exp_dt.tzinfo is None else exp_dt.astimezone(timezone.utc)
-                    if exp_dt < now.astimezone(timezone.utc):
-                        raise ValueError("refused: authority proof has expired")
-                except ValueError as exc:
-                    if "expired" in str(exc):
-                        raise
-                    raise ValueError("refused: invalid expires_at in authority proof") from exc
+            _require_live_expiry(presence_proof.get("expires_at") or presence_proof.get("expiresAt"), now)
             _authenticate_proof(verifier, proof_type=ptype, raw_proof=raw, device_id=dev, provider=provider)
             return ptype
         raise ValueError(f"refused: unsupported presence proof type '{ptype}'")
@@ -297,13 +352,14 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     proof of human presence (interactive terminal confirmation, or an AuthorityProof that ``verify_proof``
     accepts); automated attestation without presence proof is strictly refused. Refuses unless the provider has a valid
     policy, the attestor is named, and every fact that policy requires is exactly ``True``; an unknown
-    fact is refused too, so a caller cannot attest more than the policy asks. The record keeps the schema
-    the CLI always wrote, is created 0600 through one rename (no reader and no crash ever sees a partial
-    file), and is followed by one audit row.
+    fact is refused too, so a caller cannot attest more than the policy asks. One audit row is appended, then the
+    record is created 0600 through one rename (no reader and no crash ever sees a partial file). It names the epoch
+    that was live when the call began, so a revocation made at any point afterwards leaves it without authority.
     """
     when = _as_aware(now)
     policy = load_policy(provider)
     name = _provider_id(policy["provider"])
+    epoch = _issue_epoch(name)  # before anything slow: every later revocation ends it
     _verify_human_presence(presence_proof, when, provider=name, verifier=verify_proof)
     who = _attest_actor(attested_by, "attested_by")
     if not isinstance(facts, Mapping):
@@ -315,46 +371,38 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
         raise ValueError("refused: " + "; ".join(refused))
     record: dict[str, Any] = {"provider": name, "attested_at": when.isoformat(), "attested_by": who}
     record.update(dict.fromkeys(required, True))
-    mark = _revocation_mark(name)  # read before waiting for the lock: any later revocation wins
+    record["epoch"] = epoch
     with _attestation_lock(name) as held:
         if not held:
             raise ValueError("refused: another attestation change is in progress; nothing changed")
-        return _install_record(name, policy, record, who, when, mark)
+        return _install_record(name, policy, record, who, when)
 
 
 def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, Any], who: str,
-                    when: datetime, mark: bytes | None) -> Path:
-    """Write the record and its audit row, restoring the previous record if the audit fails.
+                    when: datetime) -> Path:
+    """Append the audit row, then publish the record. The caller holds the provider's lock.
 
-    The caller holds the provider's lock, which keeps other writes out. A revocation that gives up waiting for
-    the lock still removes the record, so after the last write or restore the revocation mark is compared with
-    ``mark``: if it moved, no record stays.
+    Nothing is ever restored: a step that fails leaves the previous record where it was, and a record overtaken by
+    a revocation has no authority wherever it ends up. The audit may report a write that did not happen, never
+    miss one that did.
     """
-    path = attestation_path(name)
-    prev_bytes: bytes | None = None
-    try:
-        prev_bytes = path.read_bytes()
-    except FileNotFoundError:
-        prev_bytes = None
+    policy_id = policy.get("policy_id")
 
-    _write_private_record(path, json.dumps(record, indent=2) + "\n")
+    def refuse_if_revoked() -> None:
+        if _live_epoch(name) != record["epoch"]:
+            _append_attestation_audit(name, policy_id, "attestation-write-revoked", who, "", when)
+            raise ValueError("refused: the attestation was revoked while it was being written")
+
+    refuse_if_revoked()
+    path = attestation_path(name)
+    _append_attestation_audit(name, policy_id, "attestation-written", who, "", when)
     try:
-        _append_attestation_audit(name, policy.get("policy_id"), "attestation-written", who, "", when)
+        _write_private_record(path, json.dumps(record, indent=2) + "\n")
     except BaseException:
-        if prev_bytes is None:
-            path.unlink(missing_ok=True)
-        else:
-            try:
-                _write_private_record(path, prev_bytes.decode("utf-8"))
-                if _revocation_mark(name) != mark:
-                    path.unlink(missing_ok=True)
-            except BaseException:
-                path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError, ValueError):
+            _append_attestation_audit(name, policy_id, "attestation-write-failed", who, "", when)
         raise
-    if _revocation_mark(name) != mark:
-        path.unlink(missing_ok=True)
-        _append_attestation_audit(name, policy.get("policy_id"), "attestation-write-revoked", who, "", when)
-        raise ValueError("refused: the attestation was revoked while it was being written")
+    refuse_if_revoked()  # only so that the caller is told: readers already refuse such a record
     return path
 
 
@@ -370,28 +418,22 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
     who = _attest_actor(revoked_by, "revoked_by")
     when = _as_aware(now)
 
-    def remove() -> bool:
-        unmarked: OSError | None = None
-        try:  # the mark moves before the record goes, so a write in flight sees it whatever the order
-            _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n")
-        except OSError as exc:
-            unmarked = exc
-        try:
-            attestation_path(name).unlink()
-            removed = True
-        except FileNotFoundError:
-            removed = False
-        outcome = "attestation-revoked" if removed else "attestation-revoke-missing"
-        _append_attestation_audit(name, None, outcome, who, reason, when)
-        if unmarked is not None:
-            raise unmarked
-        return removed
-
-    with _attestation_lock(name) as held:
-        removed = remove()  # withdrawing authority is never blocked, lock or no lock
-    if not held:
-        raise RuntimeError("revoked while another change held the record; check its status and revoke again "
-                           "if it is back")
+    unfenced: OSError | None = None
+    try:  # first, and without waiting for any writer: every record naming this epoch is dead from here
+        attestation_epoch_path(name).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        unfenced = exc
+    try:
+        attestation_path(name).unlink()
+        removed = True
+    except FileNotFoundError:
+        removed = False
+    outcome = "attestation-revoked" if removed else "attestation-revoke-missing"
+    _append_attestation_audit(name, None, outcome, who, reason, when)
+    if unfenced is not None:
+        raise unfenced
     return removed
 
 
@@ -586,12 +628,21 @@ def _is_interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
+# The command-line flag that states each fact a policy may list.
+_FACT_FLAGS = {"plan_is_free": "plan_free", "payg_inactive": "payg_inactive",
+               "allowance_remaining": "allowance_remaining"}
+
+
 def _attest(args: argparse.Namespace) -> int:
     """Require an interactive confirmation before writing an operator attestation."""
-    load_policy(args.provider)  # refuse a bad policy before asking anyone anything
+    policy = load_policy(args.provider)  # refuse a bad policy before asking anyone anything
+    fields = list(policy["operator_attestation"]["fields"])
     problems = []
-    for flag in ("plan_free", "payg_inactive", "allowance_remaining"):
-        if not getattr(args, flag):
+    for field in fields:
+        flag = _FACT_FLAGS.get(field)
+        if flag is None:
+            problems.append(f"{field} has no command-line flag, so it cannot be attested here")
+        elif not getattr(args, flag):
             problems.append(f"--{flag.replace('_', '-')} is required")
     if not (args.by and args.by.strip()):
         problems.append("--by is required")
@@ -605,11 +656,13 @@ def _attest(args: argparse.Namespace) -> int:
     if typed != ATTEST_PHRASE:
         print("refused: the typed confirmation did not match", file=sys.stderr)
         return 2
-    facts = {"plan_is_free": args.plan_free, "payg_inactive": args.payg_inactive,
-             "allowance_remaining": args.allowance_remaining}
-    # the argument as given: a provider id, or the path of the policy file that was just loaded
-    path = write_attestation_record(args.provider, args.by, facts, datetime.now(timezone.utc),
-                                   presence_proof=typed)
+    try:
+        # the argument as given: a provider id, or the path of the policy file that was just loaded
+        path = write_attestation_record(args.provider, args.by, dict.fromkeys(fields, True),
+                                        datetime.now(timezone.utc), presence_proof=typed)
+    except ValueError as exc:  # the writer's refusals say why, without any proof or credential
+        print(str(exc), file=sys.stderr)
+        return 2
     print(f"attestation written: {path}")
     return 0
 
