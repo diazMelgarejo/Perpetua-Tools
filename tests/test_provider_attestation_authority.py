@@ -763,3 +763,47 @@ def test_a_revocation_that_cannot_leave_its_mark_still_ends_the_epoch(state, mon
 
     pl.attestation_path(PROVIDER).write_bytes(kept)
     assert pl.load_attestation(PROVIDER) is None
+
+
+def test_a_failed_mark_write_before_any_epoch_still_defeats_an_in_flight_writer(state, monkeypatch) -> None:
+    """Atomic mark write fails and no epoch exists yet: the best-effort mark still fences the writer."""
+    real_issue = pl._issue_epoch
+    real_write = pl._write_private_record
+    armed = [True]
+
+    def pause_before_epoch(name: str) -> str:
+        if armed and armed.pop():
+            def fail_mark(path, text):
+                if path == pl.attestation_revocation_path(PROVIDER):
+                    raise OSError("no space")
+                return real_write(path, text)
+
+            monkeypatch.setattr(pl, "_write_private_record", fail_mark)
+            with pytest.raises(OSError, match="no space"):
+                pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+            monkeypatch.setattr(pl, "_write_private_record", real_write)
+        return real_issue(name)
+
+    monkeypatch.setattr(pl, "_issue_epoch", pause_before_epoch)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write()
+    assert pl.load_attestation(PROVIDER) is None
+
+
+def test_a_revocation_during_load_policy_still_defeats_the_writer(state, monkeypatch) -> None:
+    """The mark is sampled before load_policy, so a revocation during that call still wins."""
+    real_load = pl.load_policy
+    armed = [True]
+
+    def revoke_during_load(path_or_id):
+        if armed and armed.pop():
+            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+        return real_load(path_or_id)
+
+    monkeypatch.setattr(pl, "load_policy", revoke_during_load)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write()
+    assert pl.load_attestation(PROVIDER) is None
+

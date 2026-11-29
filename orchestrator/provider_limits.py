@@ -381,9 +381,16 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     that was live when the call began, so a revocation made at any point afterwards leaves it without authority.
     """
     when = _as_aware(now)
+    # Read the mark before anything slow (including load_policy) whenever the caller already named the provider.
+    # A path-shaped argument still loads the policy first, then samples the mark under the policy's id.
+    mark: str | None = None
+    named = isinstance(provider, str) and _AUDIT_ID.fullmatch(provider) is not None
+    if named:
+        mark = _revocation_mark(provider)
     policy = load_policy(provider)
     name = _provider_id(policy["provider"])
-    mark = _revocation_mark(name)  # first of all: every later revocation changes it
+    if not named or name != provider:
+        mark = _revocation_mark(name)
     epoch = _issue_epoch(name)
     _verify_human_presence(presence_proof, when, provider=name, verifier=verify_proof)
     who = _attest_actor(attested_by, "attested_by")
@@ -447,10 +454,20 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
 
     failures: list[OSError] = []
     # Both fences first, without waiting for any writer: from either one, every earlier record is dead.
+    mark_path = attestation_revocation_path(name)
+    mark_text = uuid.uuid4().hex + "\n"
     try:
-        _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n")
+        _write_private_record(mark_path, mark_text)
     except OSError as exc:
         failures.append(exc)
+        # Best-effort non-atomic mark so a writer that already sampled the old mark still loses, even when
+        # the atomic write failed and no epoch existed yet to delete.
+        try:
+            mark_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(mark_path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(uuid.uuid4().hex + "\n")
+        except OSError:
+            pass
     try:
         attestation_epoch_path(name).unlink()
     except FileNotFoundError:
