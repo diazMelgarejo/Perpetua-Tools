@@ -739,3 +739,30 @@ def test_a_revocation_that_cannot_leave_its_mark_still_ends_the_epoch(state, mon
 
     pl.attestation_path(PROVIDER).write_bytes(kept)
     assert pl.load_attestation(PROVIDER) is None
+
+
+def test_a_writer_holding_a_live_epoch_is_fenced_when_the_epoch_cannot_be_deleted(state, monkeypatch) -> None:
+    _write()
+    real_check, real_unlink = pl._authenticate_proof, Path.unlink
+    armed = [True]
+
+    def stuck(path, *args, **kwargs):
+        if path == pl.attestation_epoch_path(PROVIDER):
+            raise OSError("cannot delete")
+        return real_unlink(path, *args, **kwargs)
+
+    def revoke_first(*args, **kwargs):
+        if armed and armed.pop():  # the writer already holds the live epoch
+            monkeypatch.setattr(Path, "unlink", stuck)
+            with pytest.raises(OSError, match="cannot delete"):
+                pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+            monkeypatch.setattr(Path, "unlink", real_unlink)
+        return real_check(*args, **kwargs)
+
+    monkeypatch.setattr(pl, "_authenticate_proof", revoke_first)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write(now=NOW + timedelta(minutes=1))
+
+    assert pl.attestation_epoch_path(PROVIDER).is_file(), "the epoch really did survive"
+    assert pl.load_attestation(PROVIDER) is None
