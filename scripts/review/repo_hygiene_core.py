@@ -204,11 +204,23 @@ class PhoneNumberPattern:
     _FICTION = re.compile(r"1[ .-]?\(?\d{3}\)?[ .-]?555[ .-]?01\d\d(?!\d)")
     _DATE = re.compile(r"\d{4}-\d\d-\d\d")
     _SUFFIX = re.compile(r"(?:19|20)\d\d|\d{1,3}")  # a year or a short extension after a number
+    _DATE_CLOCK_REST = re.compile(r" \d{1,2}")
 
     def search(self, text: str) -> re.Match[str] | None:
         for found in self._CANDIDATE.finditer(text):
             number = found["number"]
-            if self._FICTION.match(number) or self._DATE.match(number):
+            if self._FICTION.match(number):
+                continue
+            dated = self._DATE.match(number)
+            if (
+                dated is not None
+                and found.start() == 0
+                and text.startswith("+")
+                and (
+                    dated.end() == len(number)
+                    or self._DATE_CLOCK_REST.fullmatch(number[dated.end() :]) is not None
+                )
+            ):
                 continue
             groups = re.findall(r"\d+", number)
             kept = list(groups)
@@ -824,10 +836,12 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
         except UnicodeDecodeError:
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
-            if _line_has_secret_placeholder(line):
-                continue
             for kind, pattern, label in SECRET_PATTERNS:
-                if pattern.search(line):
+                if isinstance(pattern, PhoneNumberPattern):
+                    detected = pattern.search(line) is not None
+                else:
+                    detected = any(not _line_has_secret_placeholder(match.group()) for match in pattern.finditer(line))
+                if detected:
                     errors.append(
                         f"tracked secret pattern ({kind}): {rel}:{line_no} — {label}; "
                         "use ${env:VAR} placeholders or move to .env"
