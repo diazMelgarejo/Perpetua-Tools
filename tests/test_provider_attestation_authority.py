@@ -68,6 +68,7 @@ def _rows(path: Path) -> list[dict]:
 def _interactive(monkeypatch, answer: str | None = None) -> None:
     """Stand in for a person at a terminal typing the phrase."""
     monkeypatch.setattr(pl.human_gate, "is_interactive", lambda: True)
+    monkeypatch.setattr(pl.human_gate, "device_owner_required", lambda: False)  # tests/test_human_gate.py covers it
     monkeypatch.setattr("builtins.input", lambda prompt="": pl.human_gate.PHRASE if answer is None else answer)
 
 

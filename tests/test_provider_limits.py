@@ -298,6 +298,7 @@ def test_a_full_size_only_row_is_accepted(tmp_path: Path) -> None:
 
 def _interactive(monkeypatch, answer: str, tty: bool = True) -> None:
     monkeypatch.setattr(pl.human_gate, "is_interactive", lambda: tty)
+    monkeypatch.setattr(pl.human_gate, "device_owner_required", lambda: False)  # tests/test_human_gate.py covers it
     monkeypatch.setattr("builtins.input", lambda prompt="": answer)
 
 

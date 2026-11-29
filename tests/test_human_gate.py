@@ -23,6 +23,12 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def not_a_mac(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Terminal tests run the same everywhere; tests of the device step choose macOS themselves."""
+    monkeypatch.setattr(hg.sys, "platform", "linux")
+
+
 def _terminal(monkeypatch: pytest.MonkeyPatch, answer: str, *, interactive: bool = True) -> list[str]:
     """Stand in for the operator's terminal; return what was asked."""
     asked: list[str] = []
@@ -125,13 +131,13 @@ def test_a_revocation_while_the_prompt_waits_wins(monkeypatch) -> None:
     assert pl.load_attestation(PROVIDER) is None
 
 
-# --- the pop-up: the gate raises its own text box; nothing can be installed or passed in to answer it ---
+# --- on a Mac the operator proves it is them: Touch ID or the account password ---------------------
 
 
-class Popup:
-    """Stand in for macOS: record the command and answer as the operator would. Nothing is ever shown."""
+class Mac:
+    """Stand in for macOS authentication: record the command and answer as the system would. Nothing is shown."""
 
-    def __init__(self, monkeypatch, answer: str = hg.PHRASE + "\n", code: int = 0, error: Exception | None = None,
+    def __init__(self, monkeypatch, answer: str = "approved\n", code: int = 0, error: Exception | None = None,
                  platform: str = "darwin") -> None:
         self.calls: list[tuple[list[str], dict]] = []
 
@@ -161,47 +167,50 @@ def test_nothing_can_be_installed_to_answer_for_the_operator() -> None:
 
 
 @pytest.mark.usefixtures("state")
-def test_typing_the_phrase_in_the_popup_approves_and_the_terminal_is_not_asked(monkeypatch) -> None:
+def test_the_popup_approves_with_device_authentication_and_the_terminal_is_not_asked(monkeypatch) -> None:
     asked = _terminal(monkeypatch, hg.PHRASE)
-    popup = Popup(monkeypatch)
+    mac = Mac(monkeypatch)
 
     assert _by_popup().is_file()
 
-    assert asked == [] and len(popup.calls) == 1
+    assert asked == [] and len(mac.calls) == 1
     assert pl.load_attestation(PROVIDER)["attested_by"] == "operator"
 
 
 @pytest.mark.usefixtures("state")
-def test_the_popup_is_the_system_one_showing_the_exact_change(monkeypatch) -> None:
-    monkeypatch.setenv("DYLD_INSERT_LIBRARIES", "/nowhere/x.dylib")
-    popup = Popup(monkeypatch)
+def test_the_system_prompt_is_the_device_owner_one_and_names_the_exact_change(monkeypatch) -> None:
+    for name in ("DEVELOPER_DIR", "DYLD_INSERT_LIBRARIES", "SDKROOT"):
+        monkeypatch.setenv(name, "/nowhere")
+    mac = Mac(monkeypatch)
 
     _by_popup()
 
-    command, kwargs = popup.calls[0]
-    assert command[:2] == ["/usr/bin/osascript", "-"] and len(command) == 3
+    command, kwargs = mac.calls[0]
+    assert command[:2] == ["/usr/bin/swift", "-"] and len(command) == 3
     for shown in (PROVIDER, "attested by: operator", *(f"{name}: true" for name in FACTS), hg.PHRASE):
         assert shown in command[2]
-    assert 'default answer ""' in kwargs["input"] and 'default button "Cancel"' in kwargs["input"]
-    assert set(kwargs["env"]) == {"PATH", "HOME"} and kwargs["timeout"] > hg.POPUP_SECONDS
+    assert "\n" not in command[2]
+    assert "evaluatePolicy(.deviceOwnerAuthentication" in kwargs["input"]
+    assert set(kwargs["env"]) == {"PATH", "HOME"}, "nothing in the caller's environment picks the compiler"
+    assert kwargs["timeout"] > hg.PROMPT_SECONDS
 
 
 @pytest.mark.usefixtures("state")
 @pytest.mark.parametrize(
     "answer, code, error, why",
     [
-        ("wrong\n", 0, None, "did not match"),
-        ("\n", 0, None, "did not match"),
-        (hg.PHRASE + " \n", 0, None, "did not match"),
-        (hg.PHRASE + "\n\n", 0, None, "did not match"),
-        (hg.PHRASE + "\n", 1, None, "cancelled"),
-        ("", 0, subprocess.TimeoutExpired("osascript", 130), "could not be shown"),
-        ("", 0, FileNotFoundError("osascript"), "could not be shown"),
+        ("approved\n", 1, None, "not given"),
+        ("", 0, None, "not given"),
+        ("approved", 0, None, "not given"),
+        ("approved\nnot really\n", 0, None, "not given"),
+        ("", 3, None, "not given"),
+        ("", 0, subprocess.TimeoutExpired("swift", 210), "could not be shown"),
+        ("", 0, FileNotFoundError("swift"), "could not be shown"),
     ],
-    ids=["wrong", "empty", "trailing-space", "extra-line", "cancelled", "timed-out", "missing"],
+    ids=["refused", "silent", "no-newline", "extra-output", "unavailable", "timed-out", "missing"],
 )
-def test_any_other_popup_outcome_writes_nothing(monkeypatch, answer, code, error, why) -> None:
-    Popup(monkeypatch, answer, code, error)
+def test_any_other_authentication_outcome_writes_nothing(monkeypatch, answer, code, error, why) -> None:
+    Mac(monkeypatch, answer, code, error)
 
     with pytest.raises(hg.HumanGateRefused, match=why):
         _by_popup()
@@ -210,17 +219,51 @@ def test_any_other_popup_outcome_writes_nothing(monkeypatch, answer, code, error
 
 
 @pytest.mark.usefixtures("state")
+def test_on_a_mac_the_terminal_needs_the_phrase_and_then_the_device_owner(monkeypatch) -> None:
+    asked = _terminal(monkeypatch, hg.PHRASE)
+    mac = Mac(monkeypatch)
+
+    assert _write().is_file()
+
+    assert len(asked) == 1 and len(mac.calls) == 1 and PROVIDER in mac.calls[0][0][2]
+
+
+@pytest.mark.usefixtures("state")
+def test_on_a_mac_the_phrase_alone_is_not_enough(monkeypatch) -> None:
+    _terminal(monkeypatch, hg.PHRASE)
+    Mac(monkeypatch, "", 1)
+
+    with pytest.raises(hg.HumanGateRefused, match="not given"):
+        _write()
+
+    assert _nothing_written()
+
+
+@pytest.mark.usefixtures("state")
+def test_a_wrong_phrase_never_reaches_the_device_prompt(monkeypatch) -> None:
+    _terminal(monkeypatch, "wrong")
+    mac = Mac(monkeypatch)
+
+    with pytest.raises(hg.HumanGateRefused, match="did not match"):
+        _write()
+
+    assert mac.calls == []
+
+
+@pytest.mark.usefixtures("state")
 @pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_without_macos_there_is_no_popup_and_nothing_is_run(monkeypatch, platform: str) -> None:
-    popup = Popup(monkeypatch, platform=platform)
+def test_elsewhere_there_is_no_popup_and_the_terminal_needs_only_the_phrase(monkeypatch, platform: str) -> None:
+    _terminal(monkeypatch, hg.PHRASE)
+    mac = Mac(monkeypatch, platform=platform)
 
     with pytest.raises(hg.HumanGateRefused, match="only on macOS"):
         _by_popup()
+    assert _nothing_written()
 
-    assert popup.calls == [] and _nothing_written()
+    assert _write().is_file() and mac.calls == []
 
 
-def test_a_test_run_can_never_raise_a_real_popup(monkeypatch) -> None:
+def test_a_test_run_can_never_raise_a_real_prompt(monkeypatch) -> None:
     ran: list = []
     monkeypatch.setattr(hg.subprocess, "run", lambda *a, **k: ran.append(a))
     monkeypatch.setattr(hg.sys, "platform", "darwin")
@@ -235,17 +278,17 @@ def test_a_test_run_can_never_raise_a_real_popup(monkeypatch) -> None:
 @pytest.mark.parametrize("confirm_by", ["", "portal", "none", None, True])
 def test_only_the_two_built_in_confirmations_exist(monkeypatch, confirm_by: object) -> None:
     asked = _terminal(monkeypatch, hg.PHRASE)
-    popup = Popup(monkeypatch)
+    mac = Mac(monkeypatch)
 
     with pytest.raises(ValueError, match="confirm_by"):
         pl.write_attestation_record(PROVIDER, "operator", FACTS, NOW, confirm_by=confirm_by)  # type: ignore[arg-type]
 
-    assert asked == [] and popup.calls == [] and _nothing_written()
+    assert asked == [] and mac.calls == [] and _nothing_written()
 
 
 @pytest.mark.usefixtures("state")
-def test_a_revocation_while_the_popup_is_open_wins(monkeypatch) -> None:
-    popup = Popup(monkeypatch)
+def test_a_revocation_while_the_prompt_is_open_wins(monkeypatch) -> None:
+    mac = Mac(monkeypatch)
     answer = hg.subprocess.run
 
     def revoke_then_answer(command, **kwargs):
@@ -257,7 +300,7 @@ def test_a_revocation_while_the_popup_is_open_wins(monkeypatch) -> None:
     with pytest.raises(ValueError, match="revoked while"):
         _by_popup()
 
-    assert len(popup.calls) == 1 and pl.load_attestation(PROVIDER) is None
+    assert len(mac.calls) == 1 and pl.load_attestation(PROVIDER) is None
 
 
 # --- what is shown is what is approved ------------------------------------------------------------
@@ -280,13 +323,13 @@ def test_a_name_that_could_redraw_the_screen_is_refused_before_anyone_is_asked(m
 
 @pytest.mark.usefixtures("state")
 @pytest.mark.parametrize("who", SPOOFS, ids=SPOOF_IDS)
-def test_a_spoofable_change_never_reaches_the_popup(monkeypatch, who: str) -> None:
-    popup = Popup(monkeypatch)
+def test_a_spoofable_change_never_reaches_the_prompt(monkeypatch, who: str) -> None:
+    mac = Mac(monkeypatch)
 
     with pytest.raises(hg.HumanGateRefused, match="plain"):
         _by_popup(attested_by=who)
 
-    assert popup.calls == [] and _nothing_written()
+    assert mac.calls == [] and _nothing_written()
 
 
 @pytest.mark.parametrize("gate_call", [
@@ -295,12 +338,12 @@ def test_a_spoofable_change_never_reaches_the_popup(monkeypatch, who: str) -> No
 ], ids=["terminal", "popup"])
 def test_the_gate_itself_refuses_a_line_that_is_not_plain(monkeypatch, gate_call) -> None:
     monkeypatch.setattr(hg, "is_interactive", lambda: True)
-    popup = Popup(monkeypatch)
+    mac = Mac(monkeypatch)
 
     with pytest.raises(hg.HumanGateRefused, match="plain"):
         gate_call()
 
-    assert popup.calls == []
+    assert mac.calls == []
 
 
 @pytest.mark.usefixtures("state")

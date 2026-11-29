@@ -1402,3 +1402,17 @@ type it; code running as the operator can replace the functions or write the sta
 Mac that runs the code, and does not exist on other systems. Proof tied to a person stays with Phylax.
 
 **Approved by:** operator, 2026-11-29 (fix the self-approving hook, following the pop-up pattern).
+
+## 2026-11-29: on a Mac the operator authenticates with Touch ID or the account password
+
+**Decision:** supersedes the text-box pop-up in the entry above. A typed phrase does not show who typed it. The
+gate now asks macOS to authenticate the account owner (Touch ID, or the password) at a prompt naming the phrase
+and the change. The portal pop-up is that prompt. At the terminal the phrase is still typed and, on a Mac, the same
+prompt follows, because otherwise an agent would simply use the terminal. Off macOS nothing changes: terminal and
+phrase only. Security keys, phones, Windows Hello and GitHub ceremonies belong to Phylax.
+
+**Limit:** the prompt appears on the Mac running the code. Code running as the operator can still replace these
+functions or write the state files.
+
+**Approved by:** operator, 2026-11-29 (the pop-up should require Touch ID or the password); applying it to the
+terminal path on macOS was the implementing agent's decision, reported to the operator.

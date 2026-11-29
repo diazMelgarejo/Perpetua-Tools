@@ -10,7 +10,8 @@ re-verified live. Loading a policy never authorizes spend.
     python3 -m orchestrator.provider_limits status wandb-inference
 
 ``write_attestation_record`` is the one way to write the attestation, and it confirms with the operator through
-``human_gate``: the phrase typed at an interactive terminal, or into a macOS pop-up that a portal asks for.
+``human_gate``: the phrase at an interactive terminal (on a Mac followed by Touch ID or the password), or the
+macOS authentication prompt that a portal asks for.
 ``revoke_attestation`` withdraws it and audits that. This module knows nothing about a browser.
 """
 from __future__ import annotations
@@ -295,9 +296,9 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
 
     The one way to write the record. It refuses unless the provider has a valid policy, the attestor is named, and
     every fact that policy requires is exactly ``True`` (an unknown fact is refused too, so a caller cannot attest
-    more than the policy asks). Then the human gate confirms that exact change: at the operator's terminal, or with
-    ``confirm_by="popup"`` (what a portal asks for) in a pop-up on this Mac. Either way the operator types the
-    phrase; no caller supplies it, a proof or a verifier. One audit row is appended and the record is created 0600 through one rename (no
+    more than the policy asks). Then the human gate confirms that exact change: at the operator's terminal (the
+    phrase, and on a Mac then Touch ID or the password), or with ``confirm_by="popup"`` (what a portal asks for) by
+    the macOS authentication prompt alone. No caller supplies a phrase, a proof or a verifier. One audit row is appended and the record is created 0600 through one rename (no
     reader and no crash ever sees a partial file). It names the epoch that was live before the operator was asked,
     so a revocation made at any point afterwards leaves it without authority.
     """
