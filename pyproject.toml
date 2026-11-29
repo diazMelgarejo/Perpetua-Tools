@@ -155,6 +155,10 @@ exclude = ["tests*", "vendor*", ".state*"]
 # The one-model gate reads its policy from beside the module, so a wheel install must carry it.
 perpetua_tools = ["local-model-gate.json"]
 
+# The same import roots pytest uses, so the editor resolves them too.
+[tool.pyright]
+extraPaths = ["src", "."]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/tests"]
 python_files = ["test_*.py"]
