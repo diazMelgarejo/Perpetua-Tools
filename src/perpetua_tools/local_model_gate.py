@@ -271,6 +271,16 @@ def needs_gate(url: str, model: str) -> bool:
     return bool(host) and is_local_host(host)
 
 
+def hold_keep_alive(config: dict[str, Any]) -> str:
+    """How long a held model must stay loaded while a request still holds the gate.
+
+    The engine's own idle unload is shorter than the gate lock, so a hold that only restarted the idle
+    window could expire before a slow dispatch finished; the request would then load the model with no
+    check. The hold therefore lasts at least as long as ``lock_timeout_s``.
+    """
+    return f"{int(config['lock_timeout_s'])}s"
+
+
 def decide(config: dict[str, Any], engine: str, model: str, snapshot: Snapshot, size: int | None) -> Decision:
     """The rule as a pure function: already_loaded, load or refuse."""
 
@@ -482,8 +492,9 @@ class Gate:
                     if time.time() - read_at >= EXPIRY_MARGIN_SECONDS:
                         # the model may be gone by now, and restarting its timer would load it with no check
                         raise LocalModelRefused(f"the reading of {engine}:{model} is too old to act on; try again")
-                    # restarted just after the expiry was read, so the model outlasts the request's journey
-                    self.engines.hold(engine, model, self.config["idle_unload"])
+                    # Hold must outlast the gate lock: a shorter keep_alive lets a slow dispatch unload the
+                    # model, and the request that follows would then load it with no check.
+                    self.engines.hold(engine, model, hold_keep_alive(self.config))
                     yield loaded or decision
                     return
             if decision.action == "load":
@@ -811,10 +822,22 @@ class SystemEngines:
         return {normalize(engine, row.name): row.size for row in rows}.get(normalize(engine, model))
 
     def hold(self, engine: str, model: str, idle_unload: str) -> None:
-        """Restart Ollama's idle timer for a model it already holds. LM Studio is left alone: loading a model
-        again there adds a second copy."""
-        if engine == "ollama":
-            self.load(engine, model, idle_unload)
+        """Restart Ollama's idle timer for a model it already holds.
+
+        Refuses if that model is gone: the keep-alive call is the same load API, and would put the model
+        back without the gate's fit check, approval check, or ``_load_and_verify``. LM Studio is left alone:
+        loading a model again there adds a second copy.
+        """
+        if engine != "ollama":
+            return
+        listing = self._inventory("ollama", "/api/ps")
+        rows = _model_rows(listing, "ollama") if listing is not None else None
+        if rows is None:
+            raise LocalModelRefused("Ollama did not say what is loaded; nothing was held")
+        wanted = normalize(engine, model)
+        if not any(normalize(engine, row.name) == wanted for row in rows):
+            raise LocalModelRefused(f"{engine}:{model} is no longer loaded; nothing was held")
+        self.load(engine, model, idle_unload)
 
     def unload(self, engine: str, model: str) -> None:
         try:

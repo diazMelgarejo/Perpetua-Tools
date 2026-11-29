@@ -75,6 +75,11 @@ class FakeEngines:
             (self.ollama if engine == "ollama" else self.lmstudio).remove(model)
 
     def hold(self, engine: str, model: str, idle_unload: str) -> None:
+        # Same refusal as SystemEngines.hold: restarting a timer must not become an unchecked load.
+        if engine == "ollama":
+            wanted = gate.normalize(engine, model)
+            if not any(gate.normalize(engine, name) == wanted for name in self.ollama):
+                raise gate.LocalModelRefused(f"{engine}:{model} is no longer loaded; nothing was held")
         self.holds.append((engine, model, idle_unload))
 
     def load(self, engine: str, model: str, idle_unload: str) -> None:
@@ -1116,9 +1121,10 @@ def test_the_idle_timer_is_restarted_under_the_gate_before_a_request(config: dic
         engines.holds.append((engine, model, idle_unload))
 
     engines.hold = hold
+    expected = ("ollama", QWEN, gate.hold_keep_alive(config))
     if use == "slot":
         with g.slot("ollama", QWEN, ENGINE_URL):
-            assert engines.holds == [("ollama", QWEN, config["idle_unload"])], "restarted before the request"
+            assert engines.holds == [expected], "restarted before the request, for at least the lock"
     else:
         g.ensure("ollama", QWEN)
 
@@ -1143,6 +1149,10 @@ def test_only_ollama_is_asked_to_restart_a_timer(config, monkeypatch, engine: st
     system = gate.SystemEngines(config)
     calls: list[tuple] = []
     monkeypatch.setattr(system, "load", lambda *args: calls.append(args))
+    monkeypatch.setattr(
+        system, "_inventory",
+        lambda eng, path: {"models": [{"name": QWEN, "expires_at": LATER}]} if eng == "ollama" else None,
+    )
 
     system.hold(engine, QWEN, "5m")
 
@@ -1215,3 +1225,46 @@ def test_a_residency_reading_that_has_aged_past_the_margin_is_not_acted_on(
         with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
             raise AssertionError("sent")
     assert engines.holds == [] and engines.loads == [], "holding an unloaded model would load it unchecked"
+
+
+def test_an_unload_between_the_decision_and_hold_is_refused(config: dict, tmp_path: Path) -> None:
+    class UnloadsBeforeHold(FakeEngines):
+        def hold(self, engine: str, model: str, idle_unload: str) -> None:
+            self.ollama.clear()  # the engine's idle unload won the race
+            super().hold(engine, model, idle_unload)
+
+    engines = UnloadsBeforeHold()
+    engines.ollama.append(QWEN)
+
+    with pytest.raises(gate.LocalModelRefused, match="no longer loaded"):
+        with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
+            raise AssertionError("sent")
+    assert engines.holds == [] and engines.loads == [], "hold must not load a model the decision did not check"
+
+
+def test_a_hold_keeps_the_model_for_at_least_the_gate_lock(config: dict, tmp_path: Path) -> None:
+    engines = FakeEngines()
+    engines.ollama.append(QWEN)
+
+    with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
+        pass
+
+    assert engines.holds == [("ollama", QWEN, gate.hold_keep_alive(config))]
+    assert int(config["lock_timeout_s"]) >= 60
+
+
+@pytest.mark.parametrize("listing, match", [
+    (None, "did not say what is loaded"),
+    ({"models": []}, "no longer loaded"),
+    ({"models": [{"name": "other:latest", "expires_at": LATER}]}, "no longer loaded"),
+])
+def test_system_hold_refuses_when_the_model_is_not_resident(config, monkeypatch, listing, match: str) -> None:
+    system = gate.SystemEngines(config)
+    monkeypatch.setattr(system, "_inventory", lambda engine, path: listing)
+    loads: list[tuple] = []
+    monkeypatch.setattr(system, "load", lambda *args: loads.append(args))
+
+    with pytest.raises(gate.LocalModelRefused, match=match):
+        system.hold("ollama", QWEN, "5m")
+
+    assert loads == []
