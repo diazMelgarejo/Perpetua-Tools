@@ -437,34 +437,40 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
 
     Revoking never loads the policy, so authority can always be withdrawn, even for a provider whose
     policy changed or was deleted. Removing a record that is not there is a clean no-op and is
-    audited as ``attestation-revoke-missing``. Returns True when a record was removed. If audit
-    recording fails, revocation remains fail-closed (unlinked) and the error is re-raised.
+    audited as ``attestation-revoke-missing``. Returns True when a record was removed. Mark, epoch,
+    record and audit each report their own outcome: a later failure cannot hide an earlier one, and
+    revocation stays fail-closed (record unlinked) even when audit recording fails.
     """
     name = _provider_id(provider)
     who = _attest_actor(revoked_by, "revoked_by")
     when = _as_aware(now)
 
-    unfenced: OSError | None = None
+    failures: list[OSError] = []
     # Both fences first, without waiting for any writer: from either one, every earlier record is dead.
     try:
         _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n")
     except OSError as exc:
-        unfenced = exc
+        failures.append(exc)
     try:
         attestation_epoch_path(name).unlink()
     except FileNotFoundError:
         pass
     except OSError as exc:
-        unfenced = exc
+        failures.append(exc)
     try:
         attestation_path(name).unlink()
         removed = True
     except FileNotFoundError:
         removed = False
     outcome = "attestation-revoked" if removed else "attestation-revoke-missing"
-    _append_attestation_audit(name, None, outcome, who, reason, when)
-    if unfenced is not None:
-        raise unfenced
+    try:
+        _append_attestation_audit(name, None, outcome, who, reason, when)
+    except OSError as exc:
+        failures.append(exc)
+    if len(failures) == 1:
+        raise failures[0]
+    if failures:
+        raise ExceptionGroup("attestation revocation reported multiple step failures", failures)
     return removed
 
 

@@ -587,6 +587,30 @@ def test_a_revocation_removes_the_record_even_if_it_cannot_end_the_epoch(state, 
     assert not pl.attestation_path(PROVIDER).exists()
 
 
+def test_a_revocation_reports_epoch_and_audit_failures_separately(state, monkeypatch) -> None:
+    """An audit failure must not hide an earlier epoch-deletion failure."""
+    _write()
+    real = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == pl.attestation_epoch_path(PROVIDER):
+            raise PermissionError("epoch denied")
+        return real(self, *args, **kwargs)
+
+    def boom_audit(*args, **kwargs):
+        raise OSError("audit disk error")
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(pl, "append_audit", boom_audit)
+
+    with pytest.raises(ExceptionGroup) as caught:
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    assert not pl.attestation_path(PROVIDER).exists()
+    messages = {str(exc) for exc in caught.value.exceptions}
+    assert "epoch denied" in messages and "audit disk error" in messages
+
+
 def test_an_epoch_that_cannot_be_read_refuses(state, policy, monkeypatch) -> None:
     _write()
 
