@@ -1416,3 +1416,14 @@ functions or write the state files.
 
 **Approved by:** operator, 2026-11-29 (the pop-up should require Touch ID or the password); applying it to the
 terminal path on macOS was the implementing agent's decision, reported to the operator.
+
+## 2026-11-29: the authentication prompt names the system and reads clearly
+
+**Decision:** the gate builds its prompt program into a private temporary folder as "Perpetua Tools", so macOS shows
+that name instead of the compiler's, and removes it after the question. The text is one sentence quoting the phrase,
+then the exact change, one line each.
+
+**Limit:** a program file now exists for the length of the question. Code running as the operator could swap it,
+which is no more than it can already do to the functions themselves.
+
+**Approved by:** operator, 2026-11-29 (fix both wording problems seen on screen).

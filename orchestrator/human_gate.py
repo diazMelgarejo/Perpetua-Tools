@@ -24,13 +24,17 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 
 PHRASE = "I read the provider Billing page myself"
 PROMPT_SECONDS = 120
 _MAX_LINE = 512
-_SWIFT = "/usr/bin/swift"  # by absolute path, with a minimal environment, so no caller picks what authenticates
-# Read from standard input, so there is no script file to edit. The text to show arrives as an argument.
+_SWIFTC = "/usr/bin/swiftc"  # by absolute path, with a minimal environment, so no caller picks what authenticates
+_PROGRAM = "Perpetua Tools"  # macOS names the prompt after the program file
+_BUILD_SECONDS = 90
+# Compiled from standard input into a private folder for each question and removed after it, so no program waits on
+# disk to be replaced. The text to show arrives as an argument.
 _AUTHENTICATE = f"""import Foundation
 import LocalAuthentication
 
@@ -103,14 +107,22 @@ def _authenticate_owner(change: Sequence[str]) -> None:
         raise HumanGateRefused("refused: the authentication pop-up exists only on macOS; confirm at the terminal")
     if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("PYTEST_VERSION"):
         raise HumanGateRefused("refused: a test is running, so nobody is asked to authenticate")
-    # macOS shows "... is trying to <reason>".
-    reason = f"approve paid spending. {PHRASE}. " + "; ".join(change)
+    # macOS shows '"Perpetua Tools" is trying to <reason>.'
+    reason = f'approve paid spending and confirm: "{PHRASE}"\n\n' + "\n".join(change)
+    environment = {"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~")}
     try:
-        done = subprocess.run(
-            [_SWIFT, "-", reason], input=_AUTHENTICATE, capture_output=True, text=True, check=False,
-            timeout=PROMPT_SECONDS + 90,  # the script is compiled before the prompt appears
-            env={"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~")},
-        )
+        with tempfile.TemporaryDirectory(prefix="pt-approval-") as folder:  # readable by this account only
+            program = os.path.join(folder, _PROGRAM)
+            built = subprocess.run(
+                [_SWIFTC, "-o", program, "-"], input=_AUTHENTICATE, capture_output=True, text=True, check=False,
+                timeout=_BUILD_SECONDS, env=environment,
+            )
+            if built.returncode != 0:
+                raise HumanGateRefused("refused: the authentication prompt could not be shown")
+            done = subprocess.run(
+                [program, reason], capture_output=True, text=True, check=False, timeout=PROMPT_SECONDS + 30,
+                env=environment,
+            )
     except (OSError, subprocess.SubprocessError):
         raise HumanGateRefused("refused: the authentication prompt could not be shown") from None
     if done.returncode != 0 or done.stdout != "approved\n":

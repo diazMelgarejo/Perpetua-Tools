@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import builtins
 import inspect
+import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -135,16 +136,20 @@ def test_a_revocation_while_the_prompt_waits_wins(monkeypatch) -> None:
 
 
 class Mac:
-    """Stand in for macOS authentication: record the command and answer as the system would. Nothing is shown."""
+    """Stand in for macOS: the compiler and the program it builds. Nothing is compiled and nothing is shown."""
 
     def __init__(self, monkeypatch, answer: str = "approved\n", code: int = 0, error: Exception | None = None,
-                 platform: str = "darwin") -> None:
-        self.calls: list[tuple[list[str], dict]] = []
+                 platform: str = "darwin", build_code: int = 0) -> None:
+        self.builds: list[tuple[list[str], dict]] = []
+        self.calls: list[tuple[list[str], dict]] = []  # the prompts
 
         def run(command, **kwargs):
-            self.calls.append((command, kwargs))
+            building = command[0] == "/usr/bin/swiftc"
+            (self.builds if building else self.calls).append((command, kwargs))
             if error:
                 raise error
+            if building:
+                return subprocess.CompletedProcess(command, build_code, stdout="", stderr="")
             return subprocess.CompletedProcess(command, code, stdout=answer, stderr="")
 
         monkeypatch.setattr(hg.subprocess, "run", run)  # before the guard below is lifted
@@ -178,21 +183,62 @@ def test_the_popup_approves_with_device_authentication_and_the_terminal_is_not_a
 
 
 @pytest.mark.usefixtures("state")
-def test_the_system_prompt_is_the_device_owner_one_and_names_the_exact_change(monkeypatch) -> None:
+def test_the_system_prompt_is_the_device_owner_one_from_a_program_with_a_readable_name(monkeypatch) -> None:
     for name in ("DEVELOPER_DIR", "DYLD_INSERT_LIBRARIES", "SDKROOT"):
         monkeypatch.setenv(name, "/nowhere")
     mac = Mac(monkeypatch)
 
     _by_popup()
 
-    command, kwargs = mac.calls[0]
-    assert command[:2] == ["/usr/bin/swift", "-"] and len(command) == 3
-    for shown in (PROVIDER, "attested by: operator", *(f"{name}: true" for name in FACTS), hg.PHRASE):
-        assert shown in command[2]
-    assert "\n" not in command[2]
-    assert "evaluatePolicy(.deviceOwnerAuthentication" in kwargs["input"]
-    assert set(kwargs["env"]) == {"PATH", "HOME"}, "nothing in the caller's environment picks the compiler"
-    assert kwargs["timeout"] > hg.PROMPT_SECONDS
+    build, building = mac.builds[0]
+    prompt, prompting = mac.calls[0]
+    program = prompt[0]
+    assert os.path.basename(program) == "Perpetua Tools", "macOS names the prompt after the program"
+    assert build == ["/usr/bin/swiftc", "-o", program, "-"]
+    assert "evaluatePolicy(.deviceOwnerAuthentication" in building["input"]
+    for kwargs in (building, prompting):
+        assert set(kwargs["env"]) == {"PATH", "HOME"}, "nothing in the caller's environment picks the compiler"
+    assert prompting["timeout"] > hg.PROMPT_SECONDS
+    assert not os.path.exists(os.path.dirname(program)), "the program does not outlive the question"
+
+
+@pytest.mark.usefixtures("state")
+def test_the_prompt_reads_as_a_sentence_followed_by_the_exact_change_line_by_line(monkeypatch) -> None:
+    mac = Mac(monkeypatch)
+
+    _by_popup()
+
+    reason = mac.calls[0][0][1]
+    sentence, _, change = reason.partition("\n\n")
+    assert sentence == f'approve paid spending and confirm: "{hg.PHRASE}"'
+    assert change.split("\n") == [f"Attesting {PROVIDER}", "attested by: operator", *(f"{name}: true" for name in FACTS)]
+
+
+@pytest.mark.usefixtures("state")
+def test_the_program_is_built_in_a_folder_only_the_operator_can_open(monkeypatch) -> None:
+    mac = Mac(monkeypatch)
+    run, modes = hg.subprocess.run, []
+
+    def looking(command, **kwargs):
+        if command[0] == "/usr/bin/swiftc":
+            modes.append(os.stat(os.path.dirname(command[2])).st_mode & 0o777)
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(hg.subprocess, "run", looking)
+
+    _by_popup()
+
+    assert len(mac.builds) == 1 and (os.name != "posix" or modes == [0o700])
+
+
+@pytest.mark.usefixtures("state")
+def test_a_prompt_that_cannot_be_built_writes_nothing_and_asks_nobody(monkeypatch) -> None:
+    mac = Mac(monkeypatch, build_code=1)
+
+    with pytest.raises(hg.HumanGateRefused, match="could not be shown"):
+        _by_popup()
+
+    assert mac.calls == [] and _nothing_written()
 
 
 @pytest.mark.usefixtures("state")
@@ -204,8 +250,8 @@ def test_the_system_prompt_is_the_device_owner_one_and_names_the_exact_change(mo
         ("approved", 0, None, "not given"),
         ("approved\nnot really\n", 0, None, "not given"),
         ("", 3, None, "not given"),
-        ("", 0, subprocess.TimeoutExpired("swift", 210), "could not be shown"),
-        ("", 0, FileNotFoundError("swift"), "could not be shown"),
+        ("", 0, subprocess.TimeoutExpired("swiftc", 210), "could not be shown"),
+        ("", 0, FileNotFoundError("swiftc"), "could not be shown"),
     ],
     ids=["refused", "silent", "no-newline", "extra-output", "unavailable", "timed-out", "missing"],
 )
@@ -225,7 +271,7 @@ def test_on_a_mac_the_terminal_needs_the_phrase_and_then_the_device_owner(monkey
 
     assert _write().is_file()
 
-    assert len(asked) == 1 and len(mac.calls) == 1 and PROVIDER in mac.calls[0][0][2]
+    assert len(asked) == 1 and len(mac.calls) == 1 and PROVIDER in mac.calls[0][0][1]
 
 
 @pytest.mark.usefixtures("state")
