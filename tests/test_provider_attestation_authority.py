@@ -477,6 +477,30 @@ def test_a_revocation_removes_the_record_even_if_it_cannot_end_the_epoch(state, 
     assert not pl.attestation_path(PROVIDER).exists()
 
 
+def test_a_revocation_reports_epoch_and_audit_failures_separately(state, monkeypatch) -> None:
+    """An audit failure must not hide an earlier epoch-deletion failure."""
+    _write()
+    real = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == pl.attestation_epoch_path(PROVIDER):
+            raise PermissionError("epoch denied")
+        return real(self, *args, **kwargs)
+
+    def boom_audit(*args, **kwargs):
+        raise OSError("audit disk error")
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(pl, "append_audit", boom_audit)
+
+    with pytest.raises(ExceptionGroup) as caught:
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    assert not pl.attestation_path(PROVIDER).exists()
+    messages = {str(exc) for exc in caught.value.exceptions}
+    assert "epoch denied" in messages and "audit disk error" in messages
+
+
 def test_an_epoch_that_cannot_be_read_refuses(state, policy, monkeypatch) -> None:
     _write()
 
@@ -599,6 +623,54 @@ def test_a_revocation_during_a_write_wins_even_before_any_epoch_exists(state, mo
     assert pl.load_attestation(PROVIDER)["attested_by"] == "operator"
 
 
+def test_when_the_epoch_cannot_be_deleted_the_mark_still_kills_an_in_flight_write_at_the_reader(
+    state, monkeypatch,
+) -> None:
+    """Case (2): epoch unlink fails; a record published after that revoke still has no authority at the reader."""
+    ready = threading.Event()
+    go = threading.Event()
+    real = pl._write_private_record
+
+    def publish(path, text):
+        if path == pl.attestation_path(PROVIDER):
+            ready.set()
+            assert go.wait(timeout=5), "revocation never finished"
+        return real(path, text)
+
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == pl.attestation_epoch_path(PROVIDER):
+            raise PermissionError("denied")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(pl, "_write_private_record", publish)
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    errors: list[BaseException] = []
+
+    def revoker() -> None:
+        assert ready.wait(timeout=5), "writer never reached publish"
+        try:
+            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+        except BaseException as exc:  # noqa: BLE001 — collect the fence error for the main thread
+            errors.append(exc)
+        finally:
+            go.set()
+
+    thread = threading.Thread(target=revoker)
+    thread.start()
+    path = _write()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert len(errors) == 1 and isinstance(errors[0], PermissionError)
+
+    assert path.is_file() and pl.attestation_epoch_path(PROVIDER).is_file()
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert "epoch" in on_disk and "revocation" in on_disk
+    assert pl.load_attestation(PROVIDER) is None
+
+
 def test_a_revocation_that_cannot_leave_its_mark_still_ends_the_epoch(state, monkeypatch) -> None:
     _write()
     kept = pl.attestation_path(PROVIDER).read_bytes()
@@ -664,9 +736,10 @@ def test_a_failed_revocation_reports_every_step_and_hides_none(state, monkeypatc
 
     monkeypatch.setattr(pl, "append_audit", boom)
 
-    with pytest.raises(OSError, match="cannot delete epoch") as caught:
+    with pytest.raises(ExceptionGroup) as caught:
         pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
 
+    assert [str(error) for error in caught.value.exceptions] == ["cannot delete epoch", "audit disk error"]
     notes = " ".join(caught.value.__notes__)
     for outcome in ("mark=done", "epoch=failed (OSError)", "record=done", "audit=failed (OSError)"):
         assert outcome in notes
@@ -683,3 +756,47 @@ def test_a_record_that_cannot_be_removed_is_still_fenced_and_audited(state, monk
     assert "record=failed (OSError)" in " ".join(caught.value.__notes__)
     assert _rows(pl.attestation_audit_path(PROVIDER))[-1]["outcome"] == "attestation-revoke-failed"
     assert pl.attestation_path(PROVIDER).exists() and pl.load_attestation(PROVIDER) is None
+
+
+def test_a_failed_mark_write_before_any_epoch_still_defeats_an_in_flight_writer(state, monkeypatch) -> None:
+    """Atomic mark write fails and no epoch exists yet: the best-effort mark still fences the writer."""
+    real_issue = pl._issue_epoch
+    real_write = pl._write_private_record
+    armed = [True]
+
+    def pause_before_epoch(name: str) -> str:
+        if armed and armed.pop():
+            def fail_mark(path, text):
+                if path == pl.attestation_revocation_path(PROVIDER):
+                    raise OSError("no space")
+                return real_write(path, text)
+
+            monkeypatch.setattr(pl, "_write_private_record", fail_mark)
+            with pytest.raises(OSError, match="no space"):
+                pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+            monkeypatch.setattr(pl, "_write_private_record", real_write)
+        return real_issue(name)
+
+    monkeypatch.setattr(pl, "_issue_epoch", pause_before_epoch)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write()
+    assert pl.load_attestation(PROVIDER) is None
+
+
+def test_a_revocation_during_load_policy_still_defeats_the_writer(state, monkeypatch) -> None:
+    """The mark is sampled before load_policy, so a revocation during that call still wins."""
+    real_load = pl.load_policy
+    armed = [True]
+
+    def revoke_during_load(path_or_id):
+        if armed and armed.pop():
+            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+        return real_load(path_or_id)
+
+    monkeypatch.setattr(pl, "load_policy", revoke_during_load)
+
+    with pytest.raises(ValueError, match="revoked while"):
+        _write()
+    assert pl.load_attestation(PROVIDER) is None
+

@@ -286,9 +286,12 @@ def _append_attestation_audit(provider: str, policy_id: Any, outcome: str, actor
 def attestation_change(provider: str, attested_by: str) -> list[str]:
     """The exact change an operator approves. A portal shows these lines and binds its evidence to them."""
     policy = load_policy(provider)
-    name, who = _provider_id(policy["provider"]), _attest_actor(attested_by, "attested_by")
-    return [f"Attesting {name}", f"attested by: {who}",
-            *(f"{field}: true" for field in policy["operator_attestation"]["fields"])]
+    return _change_lines(_provider_id(policy["provider"]), _attest_actor(attested_by, "attested_by"),
+                         policy["operator_attestation"]["fields"])
+
+
+def _change_lines(name: str, who: str, fields: list[str]) -> list[str]:
+    return [f"Attesting {name}", f"attested by: {who}", *(f"{field}: true" for field in fields)]
 
 
 def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str, Any], now: datetime, *,
@@ -304,8 +307,16 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     so a revocation made at any point afterwards leaves it without authority.
     """
     when = _as_aware(now)
+    # Read the mark before anything slow (including load_policy) whenever the caller already named the provider.
+    # A path-shaped argument still loads the policy first, then samples the mark under the policy's id.
+    mark: str | None = None
+    named = isinstance(provider, str) and _AUDIT_ID.fullmatch(provider) is not None
+    if named:
+        mark = _revocation_mark(provider)
     policy = load_policy(provider)
     name = _provider_id(policy["provider"])
+    if not named or name != provider:
+        mark = _revocation_mark(name)
     who = _attest_actor(attested_by, "attested_by")
     if not isinstance(facts, Mapping):
         raise ValueError("facts must map the policy's attestation fields to True")
@@ -314,9 +325,8 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     refused += [f"{field} is not a policy fact" for field in sorted(set(facts) - set(required))]
     if refused:
         raise ValueError("refused: " + "; ".join(refused))
-    mark = _revocation_mark(name)  # before the operator is asked: every later revocation changes it
-    epoch = _issue_epoch(name)
-    change = attestation_change(provider, who)
+    epoch = _issue_epoch(name)  # before the operator is asked: every later revocation ends it
+    change = _change_lines(name, who, required)
     if portal_evidence is None:
         human_gate.confirm_at_terminal(change)
     else:
@@ -364,9 +374,10 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
 
     Revoking never loads the policy, so authority can always be withdrawn, even for a provider whose
     policy changed or was deleted. Removing a record that is not there is a clean no-op and is
-    audited as ``attestation-revoke-missing``. Returns True when a record was removed. Every step is
-    attempted whatever happened before it. If any failed, the first error is raised with a note giving
-    the outcome of each, so a later error never hides an earlier one.
+    audited as ``attestation-revoke-missing``. Returns True when a record was removed. Mark, epoch, record
+    and audit are all attempted whatever happened before them, so revocation stays fail-closed and a later
+    failure cannot hide an earlier one: one failure is raised as it is, several as an ``ExceptionGroup``,
+    each with a note giving the outcome of every step.
     """
     name = _provider_id(provider)
     who = _attest_actor(revoked_by, "revoked_by")
@@ -386,17 +397,31 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
             outcomes[step] = f"failed ({type(exc).__name__})"
             errors.append(exc)
 
+    def leave_mark() -> None:
+        path, text = attestation_revocation_path(name), uuid.uuid4().hex + "\n"
+        try:
+            _write_private_record(path, text)
+        except OSError:
+            # Best-effort non-atomic mark, so a writer that already read the old one still loses even when no
+            # epoch exists yet to delete. A reader that sees it half written finds no match, which refuses.
+            with contextlib.suppress(OSError):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(text)
+            raise
+
     # Both fences first, without waiting for any writer: from either one, every earlier record is dead.
-    attempt("mark", lambda: _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n"),
-            may_be_absent=False)
+    attempt("mark", leave_mark, may_be_absent=False)
     attempt("epoch", lambda: attestation_epoch_path(name).unlink())
     attempt("record", lambda: attestation_path(name).unlink())
     outcome = {"done": "attestation-revoked", "absent": "attestation-revoke-missing"}.get(
         outcomes["record"], "attestation-revoke-failed")
     attempt("audit", lambda: _append_attestation_audit(name, None, outcome, who, reason, when), may_be_absent=False)
     if errors:
-        errors[0].add_note("revocation outcomes: " + ", ".join(f"{step}={result}" for step, result in outcomes.items()))
-        raise errors[0]
+        failure = errors[0] if len(errors) == 1 else ExceptionGroup(
+            "attestation revocation reported multiple step failures", errors)
+        failure.add_note("revocation outcomes: " + ", ".join(f"{step}={result}" for step, result in outcomes.items()))
+        raise failure
     return outcomes["record"] == "done"
 
 

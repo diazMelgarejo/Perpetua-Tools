@@ -33,11 +33,13 @@ DEFAULT_PATH = _BESIDE if _BESIDE.is_file() else _MODULE_PATH.parents[2] / "conf
 SCHEMA_VERSION = 1
 REQUIRED_DENY = ("exec", "process", "browser", "canvas", "nodes", "cron", "gateway")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
-# Shapes that are a credential wherever they appear. The prefixes need a boundary: "task-..." is not "sk-...".
+# Shapes that are a credential wherever they appear: long ``sk-`` and hex tokens, and the Google ``AIza`` shape
+# (same family as repo hygiene), even glued to other text. The other prefixes need a boundary: "task-..." is not
+# a long "sk-..." key.
 SECRET_VALUE = re.compile(
-    r"(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}"
-    r"|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|(?:hf|gsk)_[A-Za-z0-9]{20,})"
-    r"|[0-9a-f]{40,}")
+    r"sk-[A-Za-z0-9]{20,}|[0-9a-f]{40,}|AIza[0-9A-Za-z_-]{20,}"
+    r"|(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|(?:hf|gsk)_[A-Za-z0-9]{20,})")
 _LONG_TOKEN = re.compile(r"[A-Za-z0-9_-]{24,}")
 SECRET_KEY = re.compile(r"api_?key|token|secret|password|credential", re.I)
 KEY_FIELDS = ("apiKey", "api_key_env", "api_key_placeholder")  # each has its own rule in _key_field_problem

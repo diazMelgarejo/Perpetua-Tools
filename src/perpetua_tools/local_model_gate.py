@@ -271,6 +271,16 @@ def needs_gate(url: str, model: str) -> bool:
     return bool(host) and is_local_host(host)
 
 
+def hold_keep_alive(config: dict[str, Any]) -> str:
+    """How long a held model must stay loaded while a request still holds the gate.
+
+    The engine's own idle unload is shorter than the gate lock, so a hold that only restarted the idle
+    window could expire before a slow dispatch finished; the request would then load the model with no
+    check. The hold therefore lasts at least as long as ``lock_timeout_s``.
+    """
+    return f"{int(config['lock_timeout_s'])}s"
+
+
 def decide(config: dict[str, Any], engine: str, model: str, snapshot: Snapshot, size: int | None) -> Decision:
     """The rule as a pure function: already_loaded, load or refuse."""
 
@@ -482,8 +492,9 @@ class Gate:
                     if time.time() - read_at >= EXPIRY_MARGIN_SECONDS:
                         # the model may be gone by now, and restarting its timer would load it with no check
                         raise LocalModelRefused(f"the reading of {engine}:{model} is too old to act on; try again")
-                    # restarted just after the expiry was read, so the model outlasts the request's journey
-                    self.engines.hold(engine, model, self.config["idle_unload"])
+                    # Hold must outlast the gate lock: a shorter keep_alive lets a slow dispatch unload the
+                    # model, and the request that follows would then load it with no check.
+                    self.engines.hold(engine, model, hold_keep_alive(self.config))
                     yield loaded or decision
                     return
             if decision.action == "load":
@@ -679,14 +690,6 @@ class SystemEngines:
         rows = (line.strip().partition(" ") for line in out.splitlines())
         return [(int(pid), command.strip()) for pid, _, command in rows if pid.isdigit()]
 
-    def _listeners(self, engine: str) -> set[int] | None:
-        """The processes listening on the engine's configured port, or None when that cannot be told."""
-        port = _address(self._url(engine))[1]
-        if port is None:
-            return None
-        out = self._run("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t")
-        return None if out is None else {int(line) for line in out.split() if line.isdigit()}
-
     @staticmethod
     def _is_ollama_server(command: str) -> bool:
         return bool(re.search(r"(^|/)ollama serve\b", command))
@@ -694,6 +697,13 @@ class SystemEngines:
     @staticmethod
     def _is_lmstudio(command: str) -> bool:
         return "LM Studio.app/" in command or "/.lmstudio/" in command or "llmster" in command
+
+    def _listener_pids(self, port: int | None) -> set[int] | None:
+        """The processes listening on TCP ``port``, or None when that cannot be told."""
+        if port is None:
+            return None
+        out = self._run("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t")
+        return None if out is None else {int(line) for line in out.split() if line.isdigit()}
 
     def snapshot(self) -> Snapshot:
         loaded: list[Loaded] = []
@@ -745,12 +755,14 @@ class SystemEngines:
 
         available, pressure = self._memory()
         gpu_allocated = self._gpu_allocated()
-        limits = self._limit_problems(server_pids, studio_running)
-        if listing is not None:
-            serving = self._listeners("ollama")
-            if not serving or not serving <= set(server_pids):  # a server elsewhere cannot vouch for this one
-                limits.append("the limits in the running Ollama server cannot be read: "
-                              "the process serving the configured address was not identified")
+        # The limits are read from the process answering the configured address: a server elsewhere neither vouches
+        # for it nor counts against it. When it cannot be told apart, every server is read and nothing is vouched.
+        serving = self._listener_pids(_address(self._url("ollama"))[1])
+        identified = bool(serving) and serving <= set(server_pids)
+        limits = self._limit_problems(sorted(serving) if identified else server_pids, studio_running)
+        if listing is not None and not identified:
+            limits.append("the limits in the running Ollama server cannot be read: "
+                          "the process serving the configured address was not identified")
         residents: list[Loaded] = []
         for row in resident:  # last, so that no later probe ages the time left
             expires_in = _seconds_until(row.expires_at)
@@ -806,10 +818,22 @@ class SystemEngines:
         return {normalize(engine, row.name): row.size for row in rows}.get(normalize(engine, model))
 
     def hold(self, engine: str, model: str, idle_unload: str) -> None:
-        """Restart Ollama's idle timer for a model it already holds. LM Studio is left alone: loading a model
-        again there adds a second copy."""
-        if engine == "ollama":
-            self.load(engine, model, idle_unload)
+        """Restart Ollama's idle timer for a model it already holds.
+
+        Refuses if that model is gone: the keep-alive call is the same load API, and would put the model
+        back without the gate's fit check, approval check, or ``_load_and_verify``. LM Studio is left alone:
+        loading a model again there adds a second copy.
+        """
+        if engine != "ollama":
+            return
+        listing = self._inventory("ollama", "/api/ps")
+        rows = _model_rows(listing, "ollama") if listing is not None else None
+        if rows is None:
+            raise LocalModelRefused("Ollama did not say what is loaded; nothing was held")
+        wanted = normalize(engine, model)
+        if not any(normalize(engine, row.name) == wanted for row in rows):
+            raise LocalModelRefused(f"{engine}:{model} is no longer loaded; nothing was held")
+        self.load(engine, model, idle_unload)
 
     def unload(self, engine: str, model: str) -> None:
         try:

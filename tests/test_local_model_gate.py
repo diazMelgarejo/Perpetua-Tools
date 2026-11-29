@@ -75,6 +75,11 @@ class FakeEngines:
             (self.ollama if engine == "ollama" else self.lmstudio).remove(model)
 
     def hold(self, engine: str, model: str, idle_unload: str) -> None:
+        # Same refusal as SystemEngines.hold: restarting a timer must not become an unchecked load.
+        if engine == "ollama":
+            wanted = gate.normalize(engine, model)
+            if not any(gate.normalize(engine, name) == wanted for name in self.ollama):
+                raise gate.LocalModelRefused(f"{engine}:{model} is no longer loaded; nothing was held")
         self.holds.append((engine, model, idle_unload))
 
     def load(self, engine: str, model: str, idle_unload: str) -> None:
@@ -345,8 +350,9 @@ def probes(
             return "".join(f"{100 + i} {line}\n" for i, line in enumerate(processes))
         if command[:2] == ("ps", "eww"):
             return f"{OLLAMA_APP} serve API_KEY={SECRET} {env}"
-        if command[0] == "lsof":  # the servers in the process list are the ones listening
-            return "".join(f"{100 + i}\n" for i, line in enumerate(processes) if line.endswith(" serve"))
+        if command[0] == "lsof":  # every ollama serve in the fixture listens on the configured port
+            return "".join(
+                f"{100 + i}\n" for i, line in enumerate(processes) if gate.SystemEngines._is_ollama_server(line))
         if command[:2] == ("sysctl", "-n"):
             return str(16 * GIB) if command[2] == "hw.memsize" else "1\n"
         if command[0] == "memory_pressure":
@@ -989,12 +995,35 @@ def test_the_latest_approval_governs_every_spelling_of_one_model(tmp_path: Path)
     assert sorted((r["engine"], r["model"]) for r in rows) == [("lm-studio", "bge-m3"), ("ollama", "bge-m3:latest")]
 
 
-def _system(config: dict, monkeypatch: pytest.MonkeyPatch, replies: dict, processes: str,
-            listening: str | None = None):
+def _system(
+    config: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: dict,
+    processes: str,
+    *,
+    listeners: str | None | bool = True,
+):
+    """``listeners``: True derives the pids from ``processes``; False leaves lsof unavailable; a string is raw output."""
     system = gate.SystemEngines(config)
+
+    def run(*command: str) -> str | None:
+        if command[:2] == ("ps", "-axo"):
+            return processes
+        if command and command[0] == "lsof":
+            if listeners is False:
+                return None
+            if listeners is True:
+                rows = []
+                for line in processes.splitlines():
+                    pid, _, command_text = line.strip().partition(" ")
+                    if pid.isdigit() and gate.SystemEngines._is_ollama_server(command_text.strip()):
+                        rows.append(pid)
+                return "\n".join(rows) + ("\n" if rows else "")
+            return listeners
+        return None
+
     monkeypatch.setattr(system, "_inventory", lambda engine, path: replies.get((engine, path)))
-    answers = {("ps", "-axo"): processes, ("lsof", "-nP"): listening}
-    monkeypatch.setattr(system, "_run", lambda *command: answers.get(command[:2]))
+    monkeypatch.setattr(system, "_run", run)
     return system
 
 
@@ -1029,6 +1058,46 @@ def test_limits_are_unknown_when_the_answering_server_cannot_be_identified(confi
     assert any("in the running Ollama server" in problem for problem in problems)
 
 
+def test_limits_ignore_an_ollama_serve_that_is_not_on_the_configured_port(config, monkeypatch) -> None:
+    replies = {("ollama", "/api/ps"): {"models": []}}
+    # PID 41 serves elsewhere; nothing listens on the managed port.
+    problems = _system(
+        config, monkeypatch, replies, SERVER, listeners="99\n"
+    ).snapshot().limit_problems
+
+    assert any("in the running Ollama server" in problem for problem in problems)
+
+
+def test_limits_bind_to_the_ollama_process_listening_on_the_configured_port(
+    config, monkeypatch
+) -> None:
+    replies = {("ollama", "/api/ps"): {"models": []}}
+    env = " ".join(f"{key}={value}" for key, value in config["engines"]["ollama"]["server_env"].items())
+    processes = "\n".join(
+        [
+            "  41 /usr/local/bin/ollama serve",  # other port — must not satisfy the check
+            "  42 /usr/local/bin/ollama serve",  # managed port
+        ]
+    )
+
+    def run(*command: str) -> str | None:
+        if command[:2] == ("ps", "-axo"):
+            return processes
+        if command and command[0] == "lsof":
+            return "42\n"
+        if command[:2] == ("ps", "eww") and command[-1] == "42":
+            return f"/usr/local/bin/ollama serve {env}"
+        if command[:2] == ("ps", "eww"):
+            return "/usr/local/bin/ollama serve OLLAMA_MAX_LOADED_MODELS=9 OLLAMA_NUM_PARALLEL=9"
+        return None
+
+    system = gate.SystemEngines(config)
+    monkeypatch.setattr(system, "_inventory", lambda engine, path: replies.get((engine, path)))
+    monkeypatch.setattr(system, "_run", run)
+
+    assert system.snapshot().limit_problems == ()
+
+
 # ------------------------------------------------------------- a model stays while a request travels to it
 
 
@@ -1048,9 +1117,10 @@ def test_the_idle_timer_is_restarted_under_the_gate_before_a_request(config: dic
         engines.holds.append((engine, model, idle_unload))
 
     engines.hold = hold
+    expected = ("ollama", QWEN, gate.hold_keep_alive(config))
     if use == "slot":
         with g.slot("ollama", QWEN, ENGINE_URL):
-            assert engines.holds == [("ollama", QWEN, config["idle_unload"])], "restarted before the request"
+            assert engines.holds == [expected], "restarted before the request, for at least the lock"
     else:
         g.ensure("ollama", QWEN)
 
@@ -1075,6 +1145,10 @@ def test_only_ollama_is_asked_to_restart_a_timer(config, monkeypatch, engine: st
     system = gate.SystemEngines(config)
     calls: list[tuple] = []
     monkeypatch.setattr(system, "load", lambda *args: calls.append(args))
+    monkeypatch.setattr(
+        system, "_inventory",
+        lambda eng, path: {"models": [{"name": QWEN, "expires_at": LATER}]} if eng == "ollama" else None,
+    )
 
     system.hold(engine, QWEN, "5m")
 
@@ -1149,9 +1223,9 @@ def test_a_residency_reading_that_has_aged_past_the_margin_is_not_acted_on(
     assert engines.holds == [] and engines.loads == [], "holding an unloaded model would load it unchecked"
 
 
-def _serving_problems(config, monkeypatch, processes: str, listening: str | None) -> list[str]:
+def _serving_problems(config, monkeypatch, processes: str, listening: str | bool) -> list[str]:
     replies = {("ollama", "/api/ps"): {"models": []}}
-    found = _system(config, monkeypatch, replies, processes, listening).snapshot().limit_problems
+    found = _system(config, monkeypatch, replies, processes, listeners=listening).snapshot().limit_problems
     return [problem for problem in found if "serving the configured address" in problem]
 
 
@@ -1161,7 +1235,7 @@ def test_a_verified_server_on_the_configured_port_satisfies_the_identity_check(c
 
 @pytest.mark.parametrize(
     "listening",
-    [None, "", "99\n", "41\n99\n"],
+    [False, "", "99\n", "41\n99\n"],
     ids=["cannot-tell", "nobody", "another-process", "shared-with-another-process"],
 )
 def test_a_server_elsewhere_cannot_vouch_for_the_one_that_answers(config, monkeypatch, listening) -> None:
@@ -1171,10 +1245,53 @@ def test_a_server_elsewhere_cannot_vouch_for_the_one_that_answers(config, monkey
 def test_the_listener_is_looked_up_on_the_configured_port(config, monkeypatch) -> None:
     config["engines"]["ollama"]["url"] = "http://localhost:11999"
     asked: list[tuple[str, ...]] = []
-    system = _system(config, monkeypatch, {("ollama", "/api/ps"): {"models": []}}, SERVER, "41\n")
+    system = _system(config, monkeypatch, {("ollama", "/api/ps"): {"models": []}}, SERVER, listeners="41\n")
     answer = system._run
     monkeypatch.setattr(system, "_run", lambda *command: asked.append(command) or answer(*command))
 
     system.snapshot()
 
     assert ("lsof", "-nP", "-iTCP:11999", "-sTCP:LISTEN", "-t") in asked
+
+
+def test_an_unload_between_the_decision_and_hold_is_refused(config: dict, tmp_path: Path) -> None:
+    class UnloadsBeforeHold(FakeEngines):
+        def hold(self, engine: str, model: str, idle_unload: str) -> None:
+            self.ollama.clear()  # the engine's idle unload won the race
+            super().hold(engine, model, idle_unload)
+
+    engines = UnloadsBeforeHold()
+    engines.ollama.append(QWEN)
+
+    with pytest.raises(gate.LocalModelRefused, match="no longer loaded"):
+        with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
+            raise AssertionError("sent")
+    assert engines.holds == [] and engines.loads == [], "hold must not load a model the decision did not check"
+
+
+def test_a_hold_keeps_the_model_for_at_least_the_gate_lock(config: dict, tmp_path: Path) -> None:
+    engines = FakeEngines()
+    engines.ollama.append(QWEN)
+
+    with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
+        pass
+
+    assert engines.holds == [("ollama", QWEN, gate.hold_keep_alive(config))]
+    assert int(config["lock_timeout_s"]) >= 60
+
+
+@pytest.mark.parametrize("listing, match", [
+    (None, "did not say what is loaded"),
+    ({"models": []}, "no longer loaded"),
+    ({"models": [{"name": "other:latest", "expires_at": LATER}]}, "no longer loaded"),
+])
+def test_system_hold_refuses_when_the_model_is_not_resident(config, monkeypatch, listing, match: str) -> None:
+    system = gate.SystemEngines(config)
+    monkeypatch.setattr(system, "_inventory", lambda engine, path: listing)
+    loads: list[tuple] = []
+    monkeypatch.setattr(system, "load", lambda *args: loads.append(args))
+
+    with pytest.raises(gate.LocalModelRefused, match=match):
+        system.hold("ollama", QWEN, "5m")
+
+    assert loads == []
