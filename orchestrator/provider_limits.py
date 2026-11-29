@@ -291,7 +291,9 @@ def attestation_change(provider: str, attested_by: str) -> list[str]:
 
 
 def _change_lines(name: str, who: str, fields: list[str]) -> list[str]:
-    return [f"Attesting {name}", f"attested by: {who}", *(f"{field}: true" for field in fields)]
+    lines = [f"Attesting {name}", f"attested by: {who}", *(f"{field}: true" for field in fields)]
+    human_gate.require_plain(lines)
+    return lines
 
 
 def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str, Any], now: datetime, *,

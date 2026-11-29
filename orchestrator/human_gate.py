@@ -29,6 +29,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 PHRASE = "I read the provider Billing page myself"
+_MAX_LINE = 512
 # Called with change= (the lines shown), digest= (their hash) and evidence=. Only exactly True approves.
 PortalVerifier = Callable[..., object]
 _portal_verifier: PortalVerifier | None = None
@@ -43,8 +44,16 @@ def is_interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
+def require_plain(change: Sequence[str]) -> None:
+    """Refuse lines that could show the operator something other than what is approved: line breaks, terminal
+    escapes, direction overrides and other unprintable characters, or a line too long to read."""
+    if any(not line.isprintable() or len(line) > _MAX_LINE for line in change):
+        raise HumanGateRefused("refused: the change must be shown as short plain lines")
+
+
 def confirm_at_terminal(change: Sequence[str]) -> None:
     """Show the change and return only if the operator types the phrase for it. Nothing is returned to reuse."""
+    require_plain(change)
     if not is_interactive():
         raise HumanGateRefused("refused: this change is confirmed only at an interactive terminal")
     for line in change:
@@ -72,6 +81,7 @@ def change_digest(change: Sequence[str]) -> str:
 
 def confirm_from_portal(change: Sequence[str], evidence: str, used: Path) -> None:
     """Return only if the installed verifier accepts this unused evidence for exactly this change."""
+    require_plain(change)
     if _portal_verifier is None:
         raise HumanGateRefused("refused: no portal verifier is installed; confirm at the terminal")
     if not isinstance(evidence, str) or not evidence.strip():

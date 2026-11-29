@@ -235,3 +235,53 @@ def test_a_revocation_while_the_verifier_runs_wins(no_verifier) -> None:
         _from_portal()
 
     assert pl.load_attestation(PROVIDER) is None
+
+
+# --- what is shown is what is approved ------------------------------------------------------------
+
+SPOOFS = ["operator\nplan_is_free: false", "oper\rator", "operator\x1b[2K", "oper\u202eator", "operator\x00",
+          "op" + "e" * 600]
+SPOOF_IDS = ["new-line", "carriage-return", "terminal-escape", "direction-override", "nul", "far-too-long"]
+
+
+@pytest.mark.usefixtures("state")
+@pytest.mark.parametrize("who", SPOOFS, ids=SPOOF_IDS)
+def test_a_name_that_could_redraw_the_screen_is_refused_before_anyone_is_asked(monkeypatch, who: str) -> None:
+    asked = _terminal(monkeypatch, hg.PHRASE)
+
+    with pytest.raises(hg.HumanGateRefused, match="plain"):
+        _write(who=who)
+    with pytest.raises(hg.HumanGateRefused, match="plain"):
+        pl.attestation_change(PROVIDER, who)
+
+    assert asked == [] and _nothing_written()
+
+
+@pytest.mark.parametrize("who", SPOOFS, ids=SPOOF_IDS)
+def test_the_portal_verifier_is_never_asked_about_a_spoofable_change(no_verifier, who: str) -> None:
+    seen: list[dict] = []
+    hg.trust_portal_verifier(lambda **proof: seen.append(proof) or True)
+
+    with pytest.raises(hg.HumanGateRefused, match="plain"):
+        _from_portal(attested_by=who)
+
+    assert seen == [] and _nothing_written()
+
+
+@pytest.mark.parametrize("gate_call", [
+    lambda: hg.confirm_at_terminal(["a\nb"]),
+    lambda: hg.confirm_from_portal(["a\nb"], "assertion-1", Path("never-created")),
+], ids=["terminal", "portal"])
+def test_the_gate_itself_refuses_a_line_that_is_not_plain(monkeypatch, gate_call) -> None:
+    monkeypatch.setattr(hg, "is_interactive", lambda: True)
+    monkeypatch.setattr(hg, "_portal_verifier", lambda **_proof: True)
+
+    with pytest.raises(hg.HumanGateRefused, match="plain"):
+        gate_call()
+
+
+@pytest.mark.usefixtures("state")
+def test_an_ordinary_name_in_any_script_is_still_accepted(monkeypatch) -> None:
+    _terminal(monkeypatch, hg.PHRASE)
+
+    assert _write(who="José Ñ. 山田").is_file()
