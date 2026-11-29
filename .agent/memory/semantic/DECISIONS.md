@@ -1389,3 +1389,16 @@ portal route kept while the old runtime lives.
 terminal or write the state files. The gate stops shortcuts, not a hostile program.
 
 **Approved by:** operator, 2026-11-29 (port a much simpler version into the legacy runtime, keeping a portal hook).
+
+## 2026-11-29: the portal confirms through a pop-up the gate raises itself
+
+**Decision:** supersedes the portal hook in the entry above. The installable portal verifier and evidence reference
+are removed: a script could install a verifier that always answered yes. A portal now asks the writer for
+`confirm_by="popup"`, and the gate itself shows a macOS dialog with a text box in which the operator types the
+phrase. The terminal path is unchanged. Nothing can be installed or passed in to answer instead.
+
+**Limit:** the phrase is not a secret. A program with a terminal, or with the macOS accessibility permission, can
+type it; code running as the operator can replace the functions or write the state files. The pop-up appears on the
+Mac that runs the code, and does not exist on other systems. Proof tied to a person stays with Phylax.
+
+**Approved by:** operator, 2026-11-29 (fix the self-approving hook, following the pop-up pattern).

@@ -10,7 +10,7 @@ re-verified live. Loading a policy never authorizes spend.
     python3 -m orchestrator.provider_limits status wandb-inference
 
 ``write_attestation_record`` is the one way to write the attestation, and it confirms with the operator through
-``human_gate``: an interactive terminal, or a portal that installed its own verifier (none ships here).
+``human_gate``: the phrase typed at an interactive terminal, or into a macOS pop-up that a portal asks for.
 ``revoke_attestation`` withdraws it and audits that. This module knows nothing about a browser.
 """
 from __future__ import annotations
@@ -283,13 +283,6 @@ def _append_attestation_audit(provider: str, policy_id: Any, outcome: str, actor
     append_audit(attestation_audit_path(provider), row)
 
 
-def attestation_change(provider: str, attested_by: str) -> list[str]:
-    """The exact change an operator approves. A portal shows these lines and binds its evidence to them."""
-    policy = load_policy(provider)
-    return _change_lines(_provider_id(policy["provider"]), _attest_actor(attested_by, "attested_by"),
-                         policy["operator_attestation"]["fields"])
-
-
 def _change_lines(name: str, who: str, fields: list[str]) -> list[str]:
     lines = [f"Attesting {name}", f"attested by: {who}", *(f"{field}: true" for field in fields)]
     human_gate.require_plain(lines)
@@ -297,14 +290,14 @@ def _change_lines(name: str, who: str, fields: list[str]) -> list[str]:
 
 
 def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str, Any], now: datetime, *,
-                             portal_evidence: str | None = None) -> Path:
+                             confirm_by: str = "terminal") -> Path:
     """Write the operator attestation for ``provider``, audit it, and return the record path.
 
     The one way to write the record. It refuses unless the provider has a valid policy, the attestor is named, and
     every fact that policy requires is exactly ``True`` (an unknown fact is refused too, so a caller cannot attest
-    more than the policy asks). Then the human gate confirms that exact change: at the operator's terminal, or, when
-    ``portal_evidence`` is given, through the verifier the portal installed. No caller supplies a phrase, a proof
-    or a verifier. One audit row is appended and the record is created 0600 through one rename (no
+    more than the policy asks). Then the human gate confirms that exact change: at the operator's terminal, or with
+    ``confirm_by="popup"`` (what a portal asks for) in a pop-up on this Mac. Either way the operator types the
+    phrase; no caller supplies it, a proof or a verifier. One audit row is appended and the record is created 0600 through one rename (no
     reader and no crash ever sees a partial file). It names the epoch that was live before the operator was asked,
     so a revocation made at any point afterwards leaves it without authority.
     """
@@ -327,12 +320,14 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     refused += [f"{field} is not a policy fact" for field in sorted(set(facts) - set(required))]
     if refused:
         raise ValueError("refused: " + "; ".join(refused))
-    epoch = _issue_epoch(name)  # before the operator is asked: every later revocation ends it
-    change = _change_lines(name, who, required)
-    if portal_evidence is None:
-        human_gate.confirm_at_terminal(change)
+    if confirm_by == "terminal":
+        confirm = human_gate.confirm_at_terminal
+    elif confirm_by == "popup":
+        confirm = human_gate.confirm_at_popup
     else:
-        human_gate.confirm_from_portal(change, portal_evidence, state_dir() / "provider-attestation-evidence")
+        raise ValueError('refused: confirm_by must be "terminal" or "popup"')
+    epoch = _issue_epoch(name)  # before the operator is asked: every later revocation ends it
+    confirm(_change_lines(name, who, required))
     record: dict[str, Any] = {"provider": name, "attested_at": when.isoformat(), "attested_by": who}
     record.update(dict.fromkeys(required, True))
     record["epoch"] = epoch

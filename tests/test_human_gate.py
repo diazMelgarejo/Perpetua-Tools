@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import builtins
 import inspect
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,8 +37,9 @@ def _write(facts: dict | None = None, who: str = "operator") -> Path:
 
 def test_no_caller_can_hand_the_writer_a_phrase_a_proof_or_a_verifier() -> None:
     parameters = inspect.signature(pl.write_attestation_record).parameters
-    assert list(parameters) == ["provider", "attested_by", "facts", "now", "portal_evidence"]
-    assert parameters["portal_evidence"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert list(parameters) == ["provider", "attested_by", "facts", "now", "confirm_by"]
+    assert parameters["confirm_by"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameters["confirm_by"].default == "terminal"
 
 
 @pytest.mark.usefixtures("state")
@@ -123,118 +125,139 @@ def test_a_revocation_while_the_prompt_waits_wins(monkeypatch) -> None:
     assert pl.load_attestation(PROVIDER) is None
 
 
-# --- the portal hook: an opaque reference, checked by a verifier the portal installs at startup ---
+# --- the pop-up: the gate raises its own text box; nothing can be installed or passed in to answer it ---
 
 
-@pytest.fixture()
-def no_verifier(state: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """A fresh process: no portal verifier yet, and a terminal that records any question."""
-    monkeypatch.setattr(hg, "_portal_verifier", None)
-    return _terminal(monkeypatch, hg.PHRASE)
+class Popup:
+    """Stand in for macOS: record the command and answer as the operator would. Nothing is ever shown."""
+
+    def __init__(self, monkeypatch, answer: str = hg.PHRASE + "\n", code: int = 0, error: Exception | None = None,
+                 platform: str = "darwin") -> None:
+        self.calls: list[tuple[list[str], dict]] = []
+
+        def run(command, **kwargs):
+            self.calls.append((command, kwargs))
+            if error:
+                raise error
+            return subprocess.CompletedProcess(command, code, stdout=answer, stderr="")
+
+        monkeypatch.setattr(hg.subprocess, "run", run)  # before the guard below is lifted
+        monkeypatch.setattr(hg.sys, "platform", platform)
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        monkeypatch.delenv("PYTEST_VERSION", raising=False)
 
 
-def _from_portal(evidence: str = "assertion-1", **over) -> Path:
+def _by_popup(**over) -> Path:
     arguments = {"provider": PROVIDER, "attested_by": "operator", "facts": FACTS, "now": NOW, **over}
-    return pl.write_attestation_record(**arguments, portal_evidence=evidence)
+    return pl.write_attestation_record(**arguments, confirm_by="popup")
 
 
 def _nothing_written() -> bool:
     return pl.load_attestation(PROVIDER) is None and not pl.attestation_audit_path(PROVIDER).exists()
 
 
-@pytest.mark.parametrize("evidence", ["assertion-1", hg.PHRASE])
-def test_without_an_installed_verifier_the_portal_can_approve_nothing(no_verifier, evidence: str) -> None:
-    with pytest.raises(hg.HumanGateRefused, match="no portal verifier"):
-        _from_portal(evidence)
-
-    assert _nothing_written() and no_verifier == [], "never falls back to the terminal"
+def test_nothing_can_be_installed_to_answer_for_the_operator() -> None:
+    assert not [name for name in dir(hg) if "verifier" in name.lower() or name.startswith("trust")]
 
 
-def test_the_installed_verifier_is_asked_about_the_exact_change(no_verifier) -> None:
-    seen: list[dict] = []
-    hg.trust_portal_verifier(lambda **proof: seen.append(proof) or True)
+@pytest.mark.usefixtures("state")
+def test_typing_the_phrase_in_the_popup_approves_and_the_terminal_is_not_asked(monkeypatch) -> None:
+    asked = _terminal(monkeypatch, hg.PHRASE)
+    popup = Popup(monkeypatch)
 
-    assert _from_portal().is_file()
+    assert _by_popup().is_file()
 
-    change = tuple(pl.attestation_change(PROVIDER, "operator"))
-    assert seen == [{"change": change, "digest": hg.change_digest(change), "evidence": "assertion-1"}]
-    assert pl.load_attestation(PROVIDER)["attested_by"] == "operator" and no_verifier == []
-    assert hg.change_digest(change) != hg.change_digest(tuple(pl.attestation_change(PROVIDER, "someone-else")))
+    assert asked == [] and len(popup.calls) == 1
+    assert pl.load_attestation(PROVIDER)["attested_by"] == "operator"
 
 
-@pytest.mark.parametrize("answer", [False, None, 1, "yes", [True]])
-def test_only_an_answer_of_exactly_true_approves(no_verifier, answer: object) -> None:
-    hg.trust_portal_verifier(lambda **_proof: answer)
+@pytest.mark.usefixtures("state")
+def test_the_popup_is_the_system_one_showing_the_exact_change(monkeypatch) -> None:
+    monkeypatch.setenv("DYLD_INSERT_LIBRARIES", "/nowhere/x.dylib")
+    popup = Popup(monkeypatch)
 
-    with pytest.raises(hg.HumanGateRefused, match="not verified"):
-        _from_portal()
+    _by_popup()
+
+    command, kwargs = popup.calls[0]
+    assert command[:2] == ["/usr/bin/osascript", "-"] and len(command) == 3
+    for shown in (PROVIDER, "attested by: operator", *(f"{name}: true" for name in FACTS), hg.PHRASE):
+        assert shown in command[2]
+    assert 'default answer ""' in kwargs["input"] and 'default button "Cancel"' in kwargs["input"]
+    assert set(kwargs["env"]) == {"PATH", "HOME"} and kwargs["timeout"] > hg.POPUP_SECONDS
+
+
+@pytest.mark.usefixtures("state")
+@pytest.mark.parametrize(
+    "answer, code, error, why",
+    [
+        ("wrong\n", 0, None, "did not match"),
+        ("\n", 0, None, "did not match"),
+        (hg.PHRASE + " \n", 0, None, "did not match"),
+        (hg.PHRASE + "\n\n", 0, None, "did not match"),
+        (hg.PHRASE + "\n", 1, None, "cancelled"),
+        ("", 0, subprocess.TimeoutExpired("osascript", 130), "could not be shown"),
+        ("", 0, FileNotFoundError("osascript"), "could not be shown"),
+    ],
+    ids=["wrong", "empty", "trailing-space", "extra-line", "cancelled", "timed-out", "missing"],
+)
+def test_any_other_popup_outcome_writes_nothing(monkeypatch, answer, code, error, why) -> None:
+    Popup(monkeypatch, answer, code, error)
+
+    with pytest.raises(hg.HumanGateRefused, match=why):
+        _by_popup()
 
     assert _nothing_written()
 
 
-def test_a_failing_verifier_refuses_without_repeating_its_error(no_verifier) -> None:
-    def broken(**_proof):
-        raise RuntimeError("token abc123 rejected")
+@pytest.mark.usefixtures("state")
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_without_macos_there_is_no_popup_and_nothing_is_run(monkeypatch, platform: str) -> None:
+    popup = Popup(monkeypatch, platform=platform)
 
-    hg.trust_portal_verifier(broken)
+    with pytest.raises(hg.HumanGateRefused, match="only on macOS"):
+        _by_popup()
 
-    with pytest.raises(hg.HumanGateRefused) as refusal:
-        _from_portal()
-
-    assert "abc123" not in str(refusal.value) and refusal.value.__suppress_context__
-
-
-@pytest.mark.parametrize("evidence", ["", "   ", 7])
-def test_evidence_must_be_a_reference(no_verifier, evidence: object) -> None:
-    hg.trust_portal_verifier(lambda **_proof: True)
-
-    with pytest.raises(hg.HumanGateRefused, match="evidence"):
-        _from_portal(evidence)  # type: ignore[arg-type]
-
-    assert _nothing_written()
+    assert popup.calls == [] and _nothing_written()
 
 
-def test_one_piece_of_evidence_approves_once_even_after_a_revocation(no_verifier) -> None:
-    hg.trust_portal_verifier(lambda **_proof: True)
-    _from_portal()
-    pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
+def test_a_test_run_can_never_raise_a_real_popup(monkeypatch) -> None:
+    ran: list = []
+    monkeypatch.setattr(hg.subprocess, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(hg.sys, "platform", "darwin")
 
-    with pytest.raises(hg.HumanGateRefused, match="already used"):
-        _from_portal()
+    with pytest.raises(hg.HumanGateRefused, match="test is running"):
+        hg.confirm_at_popup(["a change"])
 
-    assert pl.load_attestation(PROVIDER) is None
-    assert _from_portal("assertion-2").is_file()
-
-
-def test_refused_evidence_is_not_used_up(no_verifier) -> None:
-    answers = iter([False, True])
-    hg.trust_portal_verifier(lambda **_proof: next(answers))
-    with pytest.raises(hg.HumanGateRefused):
-        _from_portal()
-
-    assert _from_portal().is_file()
+    assert ran == []
 
 
-def test_the_verifier_cannot_be_replaced_once_installed(no_verifier) -> None:
-    hg.trust_portal_verifier(lambda **_proof: False)
+@pytest.mark.usefixtures("state")
+@pytest.mark.parametrize("confirm_by", ["", "portal", "none", None, True])
+def test_only_the_two_built_in_confirmations_exist(monkeypatch, confirm_by: object) -> None:
+    asked = _terminal(monkeypatch, hg.PHRASE)
+    popup = Popup(monkeypatch)
 
-    with pytest.raises(hg.HumanGateRefused, match="already installed"):
-        hg.trust_portal_verifier(lambda **_proof: True)
-    with pytest.raises(hg.HumanGateRefused, match="not verified"):
-        _from_portal()
+    with pytest.raises(ValueError, match="confirm_by"):
+        pl.write_attestation_record(PROVIDER, "operator", FACTS, NOW, confirm_by=confirm_by)  # type: ignore[arg-type]
+
+    assert asked == [] and popup.calls == [] and _nothing_written()
 
 
-def test_a_revocation_while_the_verifier_runs_wins(no_verifier) -> None:
-    def revoke_then_approve(**_proof) -> bool:
+@pytest.mark.usefixtures("state")
+def test_a_revocation_while_the_popup_is_open_wins(monkeypatch) -> None:
+    popup = Popup(monkeypatch)
+    answer = hg.subprocess.run
+
+    def revoke_then_answer(command, **kwargs):
         pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
-        return True
+        return answer(command, **kwargs)
 
-    hg.trust_portal_verifier(revoke_then_approve)
+    monkeypatch.setattr(hg.subprocess, "run", revoke_then_answer)
 
     with pytest.raises(ValueError, match="revoked while"):
-        _from_portal()
+        _by_popup()
 
-    assert pl.load_attestation(PROVIDER) is None
+    assert len(popup.calls) == 1 and pl.load_attestation(PROVIDER) is None
 
 
 # --- what is shown is what is approved ------------------------------------------------------------
@@ -251,33 +274,33 @@ def test_a_name_that_could_redraw_the_screen_is_refused_before_anyone_is_asked(m
 
     with pytest.raises(hg.HumanGateRefused, match="plain"):
         _write(who=who)
-    with pytest.raises(hg.HumanGateRefused, match="plain"):
-        pl.attestation_change(PROVIDER, who)
 
     assert asked == [] and _nothing_written()
 
 
+@pytest.mark.usefixtures("state")
 @pytest.mark.parametrize("who", SPOOFS, ids=SPOOF_IDS)
-def test_the_portal_verifier_is_never_asked_about_a_spoofable_change(no_verifier, who: str) -> None:
-    seen: list[dict] = []
-    hg.trust_portal_verifier(lambda **proof: seen.append(proof) or True)
+def test_a_spoofable_change_never_reaches_the_popup(monkeypatch, who: str) -> None:
+    popup = Popup(monkeypatch)
 
     with pytest.raises(hg.HumanGateRefused, match="plain"):
-        _from_portal(attested_by=who)
+        _by_popup(attested_by=who)
 
-    assert seen == [] and _nothing_written()
+    assert popup.calls == [] and _nothing_written()
 
 
 @pytest.mark.parametrize("gate_call", [
     lambda: hg.confirm_at_terminal(["a\nb"]),
-    lambda: hg.confirm_from_portal(["a\nb"], "assertion-1", Path("never-created")),
-], ids=["terminal", "portal"])
+    lambda: hg.confirm_at_popup(["a\nb"]),
+], ids=["terminal", "popup"])
 def test_the_gate_itself_refuses_a_line_that_is_not_plain(monkeypatch, gate_call) -> None:
     monkeypatch.setattr(hg, "is_interactive", lambda: True)
-    monkeypatch.setattr(hg, "_portal_verifier", lambda **_proof: True)
+    popup = Popup(monkeypatch)
 
     with pytest.raises(hg.HumanGateRefused, match="plain"):
         gate_call()
+
+    assert popup.calls == []
 
 
 @pytest.mark.usefixtures("state")

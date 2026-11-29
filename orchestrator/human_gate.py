@@ -3,36 +3,41 @@
 A much smaller port of ``phylax.human_gate`` (oramasys/phylax pull request 33). It keeps these rules:
 
 * the operator is shown the exact change, and approves only that change;
-* no caller of a write passes in a phrase, a proof or a verifier;
+* the gate gathers the confirmation itself: no caller passes in a phrase, a proof or a verifier, and nothing
+  can be installed or configured to answer instead;
 * anything it cannot confirm is refused.
 
-Two ways to confirm. At the operator's interactive terminal, the gate asks for the phrase itself. From a portal,
-the caller passes only an opaque evidence reference, and the verifier the portal installed once at startup must
-answer exactly True for that reference and that exact change. No verifier ships here, so until a portal installs
-one only the terminal can approve. Each reference approves once. The verifier is responsible for authenticating
-the operator and for refusing stale evidence.
+Two ways to confirm, both asking the operator to type the phrase: at the interactive terminal, or in a macOS
+pop-up with a text box, which is what a portal asks for. The pop-up appears on the Mac that runs this code.
 
-Not ported: the action registry, the one-use receipt ledger and signed receipts. Build real device or web
-verifiers in Phylax; here a portal only plugs one in.
+Not ported: the action registry, device and web verifiers, the one-use receipt ledger and signed receipts. A
+proof tied to a person (Touch ID, a security key, a GitHub ceremony) belongs in Phylax, not here.
 
-Limit: this stops shortcuts, not a hostile program. Code running as the operator can still replace these
-functions, install a verifier first, drive a terminal, or write the state files.
+Limit: this stops shortcuts, not a hostile program. The phrase is not a secret: a program that can type into a
+terminal or, with the macOS accessibility permission, into the pop-up can answer it, and code running as the
+operator can replace these functions or write the state files.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
+import subprocess
 import sys
-from collections.abc import Callable, Sequence
-from pathlib import Path
+from collections.abc import Sequence
 
 PHRASE = "I read the provider Billing page myself"
+POPUP_SECONDS = 120
 _MAX_LINE = 512
-# Called with change= (the lines shown), digest= (their hash) and evidence=. Only exactly True approves.
-PortalVerifier = Callable[..., object]
-_portal_verifier: PortalVerifier | None = None
+_OSASCRIPT = "/usr/bin/osascript"  # by absolute path, so no search path chooses what shows the dialog
+# The message arrives as an argument, never as part of the script. Cancel is the default button.
+_DIALOG = f"""on run argv
+    set reply to display dialog (item 1 of argv) default answer "" with title "Operator approval" ¬
+        buttons {{"Cancel", "Approve"}} default button "Cancel" cancel button "Cancel" with icon caution ¬
+        giving up after {POPUP_SECONDS}
+    if gave up of reply then error number -128
+    return text returned of reply
+end run
+"""
 
 
 class HumanGateRefused(ValueError):
@@ -66,35 +71,26 @@ def confirm_at_terminal(change: Sequence[str]) -> None:
         raise HumanGateRefused("refused: the typed confirmation did not match")
 
 
-def trust_portal_verifier(verifier: PortalVerifier) -> None:
-    """Install the portal's verifier. For the portal's own startup code; a second installation is refused."""
-    global _portal_verifier
-    if _portal_verifier is not None:
-        raise HumanGateRefused("refused: a portal verifier is already installed")
-    _portal_verifier = verifier
-
-
-def change_digest(change: Sequence[str]) -> str:
-    """The value portal evidence must be bound to: the hash of exactly the lines the operator is shown."""
-    return hashlib.sha256(json.dumps(list(change), ensure_ascii=False).encode("utf-8")).hexdigest()
-
-
-def confirm_from_portal(change: Sequence[str], evidence: str, used: Path) -> None:
-    """Return only if the installed verifier accepts this unused evidence for exactly this change."""
+def confirm_at_popup(change: Sequence[str]) -> None:
+    """Show the change in a pop-up and return only if the operator types the phrase into its text box."""
     require_plain(change)
-    if _portal_verifier is None:
-        raise HumanGateRefused("refused: no portal verifier is installed; confirm at the terminal")
-    if not isinstance(evidence, str) or not evidence.strip():
-        raise HumanGateRefused("refused: a portal evidence reference is required")
+    typed = _ask_in_popup("\n".join((*change, "", f'Type exactly "{PHRASE}" to approve:')))
+    if typed != PHRASE:
+        raise HumanGateRefused("refused: the typed confirmation did not match")
+
+
+def _ask_in_popup(message: str) -> str:
+    if sys.platform != "darwin":
+        raise HumanGateRefused("refused: the pop-up exists only on macOS; confirm at the terminal")
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("PYTEST_VERSION"):
+        raise HumanGateRefused("refused: a test is running, so no pop-up is shown")
     try:
-        verified = _portal_verifier(change=tuple(change), digest=change_digest(change), evidence=evidence)
-    except Exception:  # its text may carry the evidence or a credential
-        raise HumanGateRefused("refused: the portal evidence was not verified") from None
-    if verified is not True:
-        raise HumanGateRefused("refused: the portal evidence was not verified")
-    used.mkdir(parents=True, exist_ok=True)
-    marker = used / hashlib.sha256(evidence.encode("utf-8")).hexdigest()
-    try:  # atomic: of two writers holding the same evidence, one wins
-        os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        raise HumanGateRefused("refused: this portal evidence was already used") from None
+        done = subprocess.run(
+            [_OSASCRIPT, "-", message], input=_DIALOG, capture_output=True, text=True, check=False,
+            timeout=POPUP_SECONDS + 10, env={"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~")},
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise HumanGateRefused("refused: the pop-up could not be shown") from None
+    if done.returncode != 0:
+        raise HumanGateRefused("refused: the pop-up was cancelled, timed out or could not be shown")
+    return done.stdout.removesuffix("\n")
