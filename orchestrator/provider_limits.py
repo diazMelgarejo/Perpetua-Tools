@@ -437,35 +437,40 @@ def revoke_attestation(provider: str, revoked_by: str, reason: str, now: datetim
 
     Revoking never loads the policy, so authority can always be withdrawn, even for a provider whose
     policy changed or was deleted. Removing a record that is not there is a clean no-op and is
-    audited as ``attestation-revoke-missing``. Returns True when a record was removed. If audit
-    recording fails, revocation remains fail-closed (unlinked) and the error is re-raised.
+    audited as ``attestation-revoke-missing``. Returns True when a record was removed. Every step is
+    attempted whatever happened before it. If any failed, the first error is raised with a note giving
+    the outcome of each, so a later error never hides an earlier one.
     """
     name = _provider_id(provider)
     who = _attest_actor(revoked_by, "revoked_by")
     when = _as_aware(now)
 
-    unfenced: OSError | None = None
+    outcomes: dict[str, str] = {}
+    errors: list[Exception] = []
+
+    def attempt(step: str, action: Callable[[], object], *, may_be_absent: bool = True) -> None:
+        try:
+            action()
+            outcomes[step] = "done"
+        except Exception as exc:
+            if may_be_absent and isinstance(exc, FileNotFoundError):
+                outcomes[step] = "absent"
+                return
+            outcomes[step] = f"failed ({type(exc).__name__})"
+            errors.append(exc)
+
     # Both fences first, without waiting for any writer: from either one, every earlier record is dead.
-    try:
-        _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n")
-    except OSError as exc:
-        unfenced = exc
-    try:
-        attestation_epoch_path(name).unlink()
-    except FileNotFoundError:
-        pass
-    except OSError as exc:
-        unfenced = exc
-    try:
-        attestation_path(name).unlink()
-        removed = True
-    except FileNotFoundError:
-        removed = False
-    outcome = "attestation-revoked" if removed else "attestation-revoke-missing"
-    _append_attestation_audit(name, None, outcome, who, reason, when)
-    if unfenced is not None:
-        raise unfenced
-    return removed
+    attempt("mark", lambda: _write_private_record(attestation_revocation_path(name), uuid.uuid4().hex + "\n"),
+            may_be_absent=False)
+    attempt("epoch", lambda: attestation_epoch_path(name).unlink())
+    attempt("record", lambda: attestation_path(name).unlink())
+    outcome = {"done": "attestation-revoked", "absent": "attestation-revoke-missing"}.get(
+        outcomes["record"], "attestation-revoke-failed")
+    attempt("audit", lambda: _append_attestation_audit(name, None, outcome, who, reason, when), may_be_absent=False)
+    if errors:
+        errors[0].add_note("revocation outcomes: " + ", ".join(f"{step}={result}" for step, result in outcomes.items()))
+        raise errors[0]
+    return outcomes["record"] == "done"
 
 
 def _finite_positive(value: Any) -> bool:

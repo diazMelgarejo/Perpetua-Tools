@@ -766,3 +766,44 @@ def test_a_writer_holding_a_live_epoch_is_fenced_when_the_epoch_cannot_be_delete
 
     assert pl.attestation_epoch_path(PROVIDER).is_file(), "the epoch really did survive"
     assert pl.load_attestation(PROVIDER) is None
+
+
+def _unlink_fails_for(monkeypatch, target: Path, message: str) -> None:
+    real = Path.unlink
+
+    def stuck(path, *args, **kwargs):
+        if path == target:
+            raise OSError(message)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", stuck)
+
+
+def test_a_failed_revocation_reports_every_step_and_hides_none(state, monkeypatch) -> None:
+    _write()
+    _unlink_fails_for(monkeypatch, pl.attestation_epoch_path(PROVIDER), "cannot delete epoch")
+
+    def boom(*args, **kwargs):
+        raise OSError("audit disk error")
+
+    monkeypatch.setattr(pl, "append_audit", boom)
+
+    with pytest.raises(OSError, match="cannot delete epoch") as caught:
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    notes = " ".join(caught.value.__notes__)
+    for outcome in ("mark=done", "epoch=failed (OSError)", "record=done", "audit=failed (OSError)"):
+        assert outcome in notes
+    assert pl.load_attestation(PROVIDER) is None
+
+
+def test_a_record_that_cannot_be_removed_is_still_fenced_and_audited(state, monkeypatch) -> None:
+    _write()
+    _unlink_fails_for(monkeypatch, pl.attestation_path(PROVIDER), "cannot delete record")
+
+    with pytest.raises(OSError, match="cannot delete record") as caught:
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    assert "record=failed (OSError)" in " ".join(caught.value.__notes__)
+    assert _rows(pl.attestation_audit_path(PROVIDER))[-1]["outcome"] == "attestation-revoke-failed"
+    assert pl.attestation_path(PROVIDER).exists() and pl.load_attestation(PROVIDER) is None
