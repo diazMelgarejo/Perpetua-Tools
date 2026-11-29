@@ -1372,3 +1372,20 @@ that nothing enforced.
 callers and LM Studio idle unload remain outside the gate; Windows nodes have no probes.
 
 **Approved by:** operator, 2026-11-29 (points 2 to 4 and the design).
+
+## 2026-11-29: a reduced human gate for the legacy attestation, until it moves to Phylax
+
+**Decision:** `orchestrator/human_gate.py` is a much smaller port of the Phylax human gate. The attestation writer
+takes no phrase, proof or verifier from its caller. It shows the exact change and confirms it at the operator's
+interactive terminal, or, for a portal, passes an opaque evidence reference to a verifier the portal installs once
+at startup. That hook stays in this runtime; no verifier ships, so today only the terminal approves. Each
+reference approves once. The per-call proof and verifier parameters are removed. Real device or web verifiers are
+built in Phylax. This resolves the open item above about the typed phrase: the shared function no longer accepts it.
+
+**Rationale:** a caller could pass the phrase, or a verifier that always answered yes. The operator wants the
+portal route kept while the old runtime lives.
+
+**Limit:** code running as the operator can still replace these functions, install a verifier first, drive a
+terminal or write the state files. The gate stops shortcuts, not a hostile program.
+
+**Approved by:** operator, 2026-11-29 (port a much simpler version into the legacy runtime, keeping a portal hook).

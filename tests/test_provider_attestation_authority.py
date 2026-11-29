@@ -45,16 +45,15 @@ def _write(**over) -> Path:
         "attested_by": "operator",
         "facts": dict(FACTS),
         "now": NOW,
-        "presence_proof": {
-            "proof_type": "operator_attestation",
-            "raw_proof": "test_proof_blob",
-            "device_id": "operator-workstation",
-            "expires_at": (NOW + timedelta(days=7)).isoformat(),
-        },
-        "verify_proof": lambda **proof: True,  # stands for a trusted verifier that accepts this credential
     }
     args.update(over)
     return pl.write_attestation_record(**args)
+
+
+@pytest.fixture(autouse=True)
+def operator_at_terminal(monkeypatch) -> None:
+    """Every write asks the operator; by default one is there and types the phrase."""
+    _interactive(monkeypatch)
 
 
 def _record() -> dict:
@@ -68,8 +67,8 @@ def _rows(path: Path) -> list[dict]:
 
 def _interactive(monkeypatch, answer: str | None = None) -> None:
     """Stand in for a person at a terminal typing the phrase."""
-    monkeypatch.setattr(pl, "_is_interactive", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda prompt="": pl.ATTEST_PHRASE if answer is None else answer)
+    monkeypatch.setattr(pl.human_gate, "is_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": pl.human_gate.PHRASE if answer is None else answer)
 
 
 # --- the write refuses anything that is not exactly True ----------------------------------------
@@ -152,16 +151,15 @@ def test_the_cli_writes_through_the_one_authority(state, monkeypatch) -> None:
     seen: dict = {}
     real = pl.write_attestation_record
 
-    def spy(provider, attested_by, facts, now, presence_proof):
-        seen.update(provider=provider, attested_by=attested_by, facts=dict(facts), now=now, presence_proof=presence_proof)
-        return real(provider, attested_by, facts, now, presence_proof)
+    def spy(provider, attested_by, facts, now):
+        seen.update(provider=provider, attested_by=attested_by, facts=dict(facts), now=now)
+        return real(provider, attested_by, facts, now)
 
     monkeypatch.setattr(pl, "write_attestation_record", spy)
     _interactive(monkeypatch)
     assert pl.main(list(CLI_ARGS)) == 0
     assert seen["provider"] == PROVIDER and seen["attested_by"] == "operator"
     assert seen["facts"] == FACTS and isinstance(seen["now"], datetime)
-    assert seen["presence_proof"] == pl.ATTEST_PHRASE
     assert pl.attestation_path(PROVIDER).is_file()
 
 
@@ -308,114 +306,6 @@ def test_a_provider_that_is_not_a_short_identifier_is_refused(state, provider: s
         pl.revoke_attestation(provider, "operator", "x", NOW)
 
 
-# --- human presence gate enforcement -----------------------------------------------------------
-
-
-@pytest.mark.parametrize("bad_proof", [None, "", {}, {"proof_type": None}])
-def test_write_attestation_without_human_presence_is_refused(state, bad_proof) -> None:
-    """Automated callers without valid presence proof are strictly refused."""
-    with pytest.raises(ValueError, match="human presence proof required|missing proof_type"):
-        _write(presence_proof=bad_proof)
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-def test_interactive_phrase_refused_on_non_interactive_terminal(state, monkeypatch) -> None:
-    """Interactive confirmation phrase is refused when stdin/stdout is not a real TTY."""
-    monkeypatch.setattr(pl, "_is_interactive", lambda: False)
-    with pytest.raises(ValueError, match="interactive confirmation phrase requires an active interactive terminal"):
-        _write(presence_proof=pl.ATTEST_PHRASE)
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-def test_interactive_phrase_mismatch_refused(state, monkeypatch) -> None:
-    """Typing anything other than the exact ATTEST_PHRASE is refused."""
-    monkeypatch.setattr(pl, "_is_interactive", lambda: True)
-    with pytest.raises(ValueError, match="typed confirmation phrase did not match"):
-        _write(presence_proof="wrong phrase typed by bot")
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-@pytest.mark.parametrize("prohibited", ["hold_to_confirm", "dialog_click", "client_checkbox"])
-def test_prohibited_proof_sources_strictly_refused(state, prohibited: str) -> None:
-    """Pseudo-proof origins are strictly prohibited from writing attestation."""
-    with pytest.raises(ValueError, match=f"{prohibited} is prohibited as authority proof"):
-        _write(presence_proof={"proof_type": prohibited, "raw_proof": "x", "device_id": "d"})
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-def test_expired_authority_proof_is_refused(state) -> None:
-    """An authority proof with an expired timestamp is rejected fail-closed."""
-    past = (NOW - timedelta(minutes=5)).isoformat()
-    proof = {
-        "proof_type": "operator_attestation",
-        "raw_proof": "valid_token",
-        "device_id": "operator-mac",
-        "expires_at": past,
-    }
-    with pytest.raises(ValueError, match="authority proof has expired"):
-        _write(presence_proof=proof)
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-@pytest.mark.parametrize("proof_type", ["webauthn_touch_id", "webauthn_security_key", "operator_attestation"])
-def test_valid_authority_proof_types_succeed(state, proof_type: str) -> None:
-    """Verified Class 2 HITL authority proofs succeed."""
-    future = (NOW + timedelta(minutes=15)).isoformat()
-    proof = {
-        "proof_type": proof_type,
-        "raw_proof": "valid_credential_sig",
-        "device_id": "auth-device-01",
-        "expires_at": future,
-    }
-    path = _write(presence_proof=proof)
-    assert path.is_file()
-    assert pl.attestation_path(PROVIDER).is_file()
-
-
-# --- an authority proof is only as good as the verifier that checks it ---------------------------
-
-AUTHORITY_TYPES = ["webauthn_touch_id", "webauthn_security_key", "operator_attestation"]
-
-
-def _claim(proof_type: str) -> dict:
-    return {"proof_type": proof_type, "raw_proof": "x", "device_id": "d",
-            "expires_at": (NOW + timedelta(days=7)).isoformat()}
-
-
-@pytest.mark.parametrize("proof_type", AUTHORITY_TYPES)
-def test_without_a_trusted_verifier_every_authority_proof_is_refused(state, proof_type: str) -> None:
-    with pytest.raises(ValueError, match="no trusted verifier"):
-        _write(presence_proof=_claim(proof_type), verify_proof=None)
-    assert not pl.attestation_path(PROVIDER).exists()
-    assert not pl.attestation_audit_path(PROVIDER).exists()
-
-
-@pytest.mark.parametrize("answer", [False, None, 0, 1, "", "yes"])
-def test_only_an_answer_of_exactly_true_admits_a_proof(state, answer) -> None:
-    with pytest.raises(ValueError, match="not verified"):
-        _write(verify_proof=lambda **proof: answer)
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-def test_a_verifier_that_fails_refuses_without_repeating_its_error(state) -> None:
-    def explode(**proof):
-        raise RuntimeError("internal detail with a credential")
-
-    with pytest.raises(ValueError, match="not verified") as raised:
-        _write(verify_proof=explode)
-
-    assert "internal detail" not in str(raised.value) and raised.value.__cause__ is None
-    assert not pl.attestation_path(PROVIDER).exists()
-
-
-def test_the_verifier_is_told_what_the_proof_is_for(state) -> None:
-    seen: list[dict] = []
-    _write(verify_proof=lambda **proof: seen.append(proof) or True)
-
-    assert seen == [{"proof_type": "operator_attestation", "raw_proof": "test_proof_blob",
-                     "device_id": "operator-workstation", "provider": PROVIDER}]
-
-
 # --- a rollback never undoes what another change did --------------------------------------------
 
 
@@ -505,7 +395,7 @@ def test_the_cli_attests_for_a_policy_given_as_a_file(state, monkeypatch, tmp_pa
 
 
 def _revoke_during(monkeypatch, step: str) -> None:
-    """Revoke while the writer is at ``step``: checking the proof, or appending its audit row."""
+    """Revoke while the writer is at ``step``: waiting for the operator, or appending its audit row."""
     real = pl._append_attestation_audit
     armed = [True]
 
@@ -520,11 +410,11 @@ def _revoke_during(monkeypatch, step: str) -> None:
         return result
 
     monkeypatch.setattr(pl, "_append_attestation_audit", audit)
-    if step == "proof":
-        monkeypatch.setattr(pl, "_authenticate_proof", lambda *a, **k: revoke_once())
+    if step == "prompt":
+        monkeypatch.setattr(pl.human_gate, "confirm_at_terminal", lambda change: revoke_once())
 
 
-@pytest.mark.parametrize("step", ["proof", "audit"])
+@pytest.mark.parametrize("step", ["prompt", "audit"])
 def test_a_write_overtaken_by_a_revocation_never_carries_authority(state, monkeypatch, step: str) -> None:
     _revoke_during(monkeypatch, step)
 
@@ -532,7 +422,7 @@ def test_a_write_overtaken_by_a_revocation_never_carries_authority(state, monkey
         _write()
 
     assert pl.load_attestation(PROVIDER) is None
-    if step == "proof":
+    if step == "prompt":
         assert not pl.attestation_path(PROVIDER).exists(), "refused before anything was published"
 
 
@@ -599,35 +489,20 @@ def test_an_epoch_that_cannot_be_read_refuses(state, policy, monkeypatch) -> Non
     assert pl.attestation_status(policy, pl.load_attestation(PROVIDER), NOW)["ok"] is False
 
 
-def test_a_record_written_before_epochs_is_honoured_until_replaced_or_revoked(state, policy) -> None:
+def test_a_record_written_before_epochs_is_honoured_until_replaced_or_revoked(state, policy, monkeypatch) -> None:
     path = pl.attestation_path(PROVIDER)
     path.parent.mkdir(parents=True)
     legacy = {"provider": PROVIDER, "attested_at": NOW.isoformat(), "attested_by": "operator", **FACTS}
     path.write_text(json.dumps(legacy), encoding="utf-8")
     assert pl.load_attestation(PROVIDER) == legacy
 
+    _interactive(monkeypatch, "no")
     with pytest.raises(ValueError):
-        _write(verify_proof=lambda **proof: False)
+        _write()
     assert pl.load_attestation(PROVIDER) == legacy, "a refused write changes nothing"
 
     pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
     assert pl.load_attestation(PROVIDER) is None
-
-
-@pytest.mark.parametrize(
-    "expires_at, needle",
-    [(None, "requires expires_at"), (NOW.isoformat(), "has expired"),
-     ((NOW + timedelta(days=1)).replace(tzinfo=None).isoformat(), "invalid expires_at")],
-    ids=["missing", "this-instant", "no-zone"],
-)
-def test_a_proof_needs_a_zoned_expiry_in_the_future(state, expires_at, needle: str) -> None:
-    proof = _claim("operator_attestation")
-    proof.pop("expires_at")
-    if expires_at is not None:
-        proof["expires_at"] = expires_at
-
-    with pytest.raises(ValueError, match=needle):
-        _write(presence_proof=proof)
 
 
 def _policy_file(tmp_path: Path, fields: list[str]) -> Path:
@@ -703,9 +578,10 @@ def test_nothing_is_read_back_after_the_record_is_published(state, monkeypatch) 
     assert _write().is_file() and published.is_set()
 
 
-@pytest.mark.parametrize("pause_before", ["_issue_epoch", "_authenticate_proof"])
+@pytest.mark.parametrize("pause_before", ["_issue_epoch", "confirm_at_terminal"])
 def test_a_revocation_during_a_write_wins_even_before_any_epoch_exists(state, monkeypatch, pause_before: str) -> None:
-    real = getattr(pl, pause_before)
+    owner = pl if pause_before == "_issue_epoch" else pl.human_gate
+    real = getattr(owner, pause_before)
     armed = [True]
 
     def revoke_first(*args, **kwargs):
@@ -713,7 +589,7 @@ def test_a_revocation_during_a_write_wins_even_before_any_epoch_exists(state, mo
             pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(pl, pause_before, revoke_first)
+    monkeypatch.setattr(owner, pause_before, revoke_first)
 
     with pytest.raises(ValueError, match="revoked while"):
         _write()
@@ -743,7 +619,7 @@ def test_a_revocation_that_cannot_leave_its_mark_still_ends_the_epoch(state, mon
 
 def test_a_writer_holding_a_live_epoch_is_fenced_when_the_epoch_cannot_be_deleted(state, monkeypatch) -> None:
     _write()
-    real_check, real_unlink = pl._authenticate_proof, Path.unlink
+    real_check, real_unlink = pl.human_gate.confirm_at_terminal, Path.unlink
     armed = [True]
 
     def stuck(path, *args, **kwargs):
@@ -759,7 +635,7 @@ def test_a_writer_holding_a_live_epoch_is_fenced_when_the_epoch_cannot_be_delete
             monkeypatch.setattr(Path, "unlink", real_unlink)
         return real_check(*args, **kwargs)
 
-    monkeypatch.setattr(pl, "_authenticate_proof", revoke_first)
+    monkeypatch.setattr(pl.human_gate, "confirm_at_terminal", revoke_first)
 
     with pytest.raises(ValueError, match="revoked while"):
         _write(now=NOW + timedelta(minutes=1))

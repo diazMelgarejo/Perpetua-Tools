@@ -9,9 +9,9 @@ re-verified live. Loading a policy never authorizes spend.
     python3 -m orchestrator.provider_limits verify wandb-inference
     python3 -m orchestrator.provider_limits status wandb-inference
 
-Both the interactive CLI and the portal relay write the attestation through
-``write_attestation_record``; ``revoke_attestation`` withdraws it and audits that. This module is
-the authority the portal relays to: it makes no network call and knows nothing about a browser.
+``write_attestation_record`` is the one way to write the attestation, and it confirms with the operator through
+``human_gate``: an interactive terminal, or a portal that installed its own verifier (none ships here).
+``revoke_attestation`` withdraws it and audits that. This module knows nothing about a browser.
 """
 from __future__ import annotations
 
@@ -32,6 +32,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping
 
+from . import human_gate
+
 POLICY_DIR = Path(__file__).resolve().parents[1] / "config" / "provider-policies"
 _MAX_PAGE_BYTES = 2_000_000
 _SECRET_SHAPE = re.compile(r"(sk-|Bearer\s|eyJ|[A-Za-z0-9_\-]{32,})")  # a value, not a variable name
@@ -41,12 +43,7 @@ _PAYMENT = re.compile(
 _RATE = re.compile(r"\b429\b|too many requests|rate.?limit|concurrency limit", re.I)
 
 
-ATTEST_PHRASE = "I read the provider Billing page myself"
 ATTESTATION_LOCK_SECONDS = 30
-# A trusted check of an authority proof, called with proof_type, raw_proof, device_id and provider. Only an answer
-# of exactly True admits the proof. This repository ships none, so such proofs are refused unless a caller that
-# holds a real verifier passes it in.
-ProofVerifier = Callable[..., bool]
 _AUDIT_FORBIDDEN = {"prompt", "answer", "api_key", "key", "token", "text", "stdout", "stderr", "body"}
 
 
@@ -286,106 +283,29 @@ def _append_attestation_audit(provider: str, policy_id: Any, outcome: str, actor
     append_audit(attestation_audit_path(provider), row)
 
 
-_PROHIBITED_PROOF_SOURCES = {"hold_to_confirm", "dialog_click", "client_checkbox"}
-_VALID_AUTHORITY_PROOF_TYPES = {"webauthn_touch_id", "webauthn_security_key", "operator_attestation"}
+def attestation_change(provider: str, attested_by: str) -> list[str]:
+    """The exact change an operator approves. A portal shows these lines and binds its evidence to them."""
+    policy = load_policy(provider)
+    name, who = _provider_id(policy["provider"]), _attest_actor(attested_by, "attested_by")
+    return [f"Attesting {name}", f"attested by: {who}",
+            *(f"{field}: true" for field in policy["operator_attestation"]["fields"])]
 
 
-def _authenticate_proof(verifier: ProofVerifier | None, **proof: str) -> None:
-    """Refuse unless a trusted verifier answers exactly True. Its error text is never repeated."""
-    if verifier is None:
-        raise ValueError(f"refused: no trusted verifier is available for {proof['proof_type']} proofs")
-    try:
-        verified = verifier(**proof)
-    except Exception:
-        verified = False
-    if verified is not True:
-        raise ValueError("refused: the authority proof was not verified")
-
-
-def _require_live_expiry(value: Any, now: datetime) -> None:
-    """An authority proof must say when it ends, with a time zone, and that moment must still be ahead."""
-    if not value:
-        raise ValueError("refused: authority proof requires expires_at")
-    try:
-        expires = datetime.fromisoformat(str(value))
-    except ValueError as exc:
-        raise ValueError("refused: invalid expires_at in authority proof") from exc
-    if expires.tzinfo is None:
-        raise ValueError("refused: invalid expires_at in authority proof: it names no time zone")
-    if expires <= now:
-        raise ValueError("refused: authority proof has expired")
-
-
-def _verify_human_presence(presence_proof: Any, now: datetime, provider: str = "",
-                           verifier: ProofVerifier | None = None) -> str:
-    """Validate human presence proof, returning the confirmed proof type label.
-
-    Strictly refuses automated attestation. Allowed proofs:
-    1. Interactive terminal typing: exact match of ATTEST_PHRASE on an interactive terminal (_is_interactive()).
-    2. AuthorityProof mapping: valid proof_type ('webauthn_touch_id', 'webauthn_security_key',
-       'operator_attestation'), non-empty raw_proof and device_id, a zoned expires_at still ahead, and a trusted
-       ``verifier`` that accepts raw_proof for that device and provider. Without a verifier it is refused.
-
-    Prohibited sources ('hold_to_confirm', 'dialog_click', 'client_checkbox') and missing or
-    non-interactive proofs are strictly refused.
-    """
-    if presence_proof is None or presence_proof == "":
-        raise ValueError("refused: human presence proof required; automated attestation is refused")
-
-    if isinstance(presence_proof, str):
-        if not _is_interactive():
-            raise ValueError("refused: interactive confirmation phrase requires an active interactive terminal")
-        if presence_proof != ATTEST_PHRASE:
-            raise ValueError("refused: the typed confirmation phrase did not match")
-        return "interactive_terminal"
-
-    if isinstance(presence_proof, Mapping):
-        ptype = presence_proof.get("proof_type") or presence_proof.get("proofType")
-        if not ptype or not isinstance(ptype, str):
-            raise ValueError("refused: presence proof missing proof_type")
-        if ptype in _PROHIBITED_PROOF_SOURCES:
-            raise ValueError(f"refused: {ptype} is prohibited as authority proof")
-        if ptype in ("interactive_phrase", "interactive_terminal"):
-            if not _is_interactive():
-                raise ValueError("refused: interactive confirmation phrase requires an active interactive terminal")
-            phrase = presence_proof.get("phrase")
-            if phrase != ATTEST_PHRASE:
-                raise ValueError("refused: the typed confirmation phrase did not match")
-            return "interactive_terminal"
-        if ptype in _VALID_AUTHORITY_PROOF_TYPES:
-            raw = presence_proof.get("raw_proof") or presence_proof.get("rawProof")
-            dev = presence_proof.get("device_id") or presence_proof.get("deviceId")
-            if not (isinstance(raw, str) and raw.strip()):
-                raise ValueError("refused: authority proof requires non-empty raw_proof")
-            if not (isinstance(dev, str) and dev.strip()):
-                raise ValueError("refused: authority proof requires non-empty device_id")
-            _require_live_expiry(presence_proof.get("expires_at") or presence_proof.get("expiresAt"), now)
-            _authenticate_proof(verifier, proof_type=ptype, raw_proof=raw, device_id=dev, provider=provider)
-            return ptype
-        raise ValueError(f"refused: unsupported presence proof type '{ptype}'")
-
-    raise ValueError("refused: invalid presence proof structure")
-
-
-def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str, Any],
-                             now: datetime, presence_proof: Mapping[str, Any] | str, *,
-                             verify_proof: ProofVerifier | None = None) -> Path:
+def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str, Any], now: datetime, *,
+                             portal_evidence: str | None = None) -> Path:
     """Write the operator attestation for ``provider``, audit it, and return the record path.
 
-    The one authority behind both the interactive CLI and a portal relay. It requires verified
-    proof of human presence (interactive terminal confirmation, or an AuthorityProof that ``verify_proof``
-    accepts); automated attestation without presence proof is strictly refused. Refuses unless the provider has a valid
-    policy, the attestor is named, and every fact that policy requires is exactly ``True``; an unknown
-    fact is refused too, so a caller cannot attest more than the policy asks. One audit row is appended, then the
-    record is created 0600 through one rename (no reader and no crash ever sees a partial file). It names the epoch
-    that was live when the call began, so a revocation made at any point afterwards leaves it without authority.
+    The one way to write the record. It refuses unless the provider has a valid policy, the attestor is named, and
+    every fact that policy requires is exactly ``True`` (an unknown fact is refused too, so a caller cannot attest
+    more than the policy asks). Then the human gate confirms that exact change: at the operator's terminal, or, when
+    ``portal_evidence`` is given, through the verifier the portal installed. No caller supplies a phrase, a proof
+    or a verifier. One audit row is appended and the record is created 0600 through one rename (no
+    reader and no crash ever sees a partial file). It names the epoch that was live before the operator was asked,
+    so a revocation made at any point afterwards leaves it without authority.
     """
     when = _as_aware(now)
     policy = load_policy(provider)
     name = _provider_id(policy["provider"])
-    mark = _revocation_mark(name)  # first of all: every later revocation changes it
-    epoch = _issue_epoch(name)
-    _verify_human_presence(presence_proof, when, provider=name, verifier=verify_proof)
     who = _attest_actor(attested_by, "attested_by")
     if not isinstance(facts, Mapping):
         raise ValueError("facts must map the policy's attestation fields to True")
@@ -394,6 +314,13 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     refused += [f"{field} is not a policy fact" for field in sorted(set(facts) - set(required))]
     if refused:
         raise ValueError("refused: " + "; ".join(refused))
+    mark = _revocation_mark(name)  # before the operator is asked: every later revocation changes it
+    epoch = _issue_epoch(name)
+    change = attestation_change(provider, who)
+    if portal_evidence is None:
+        human_gate.confirm_at_terminal(change)
+    else:
+        human_gate.confirm_from_portal(change, portal_evidence, state_dir() / "provider-attestation-evidence")
     record: dict[str, Any] = {"provider": name, "attested_at": when.isoformat(), "attested_by": who}
     record.update(dict.fromkeys(required, True))
     record["epoch"] = epoch
@@ -659,11 +586,6 @@ class _QuietParser(argparse.ArgumentParser):
         raise SystemExit(2)
 
 
-def _is_interactive() -> bool:
-    """True only when both stdin and stdout are a terminal, i.e. a person is at the keyboard."""
-    return sys.stdin.isatty() and sys.stdout.isatty()
-
-
 # The command-line flag that states each fact a policy may list.
 _FACT_FLAGS = {"plan_is_free": "plan_free", "payg_inactive": "payg_inactive",
                "allowance_remaining": "allowance_remaining"}
@@ -682,20 +604,15 @@ def _attest(args: argparse.Namespace) -> int:
             problems.append(f"--{flag.replace('_', '-')} is required")
     if not (args.by and args.by.strip()):
         problems.append("--by is required")
-    if not _is_interactive():
+    if not human_gate.is_interactive():
         problems.append("attest needs an interactive terminal; it cannot be confirmed any other way")
     if problems:
         print("refused: " + "; ".join(problems), file=sys.stderr)
         return 2
-    # The phrase is shown only here, on a terminal, to the person who must type it.
-    typed = input(f'Type exactly "{ATTEST_PHRASE}" to attest: ')
-    if typed != ATTEST_PHRASE:
-        print("refused: the typed confirmation did not match", file=sys.stderr)
-        return 2
     try:
         # the argument as given: a provider id, or the path of the policy file that was just loaded
         path = write_attestation_record(args.provider, args.by, dict.fromkeys(fields, True),
-                                        datetime.now(timezone.utc), presence_proof=typed)
+                                        datetime.now(timezone.utc))
     except ValueError as exc:  # the writer's refusals say why, without any proof or credential
         print(str(exc), file=sys.stderr)
         return 2
