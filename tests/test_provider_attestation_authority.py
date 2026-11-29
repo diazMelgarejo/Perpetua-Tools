@@ -747,6 +747,54 @@ def test_a_revocation_during_a_write_wins_even_before_any_epoch_exists(state, mo
     assert pl.load_attestation(PROVIDER)["attested_by"] == "operator"
 
 
+def test_when_the_epoch_cannot_be_deleted_the_mark_still_kills_an_in_flight_write_at_the_reader(
+    state, monkeypatch,
+) -> None:
+    """Case (2): epoch unlink fails; a record published after that revoke still has no authority at the reader."""
+    ready = threading.Event()
+    go = threading.Event()
+    real = pl._write_private_record
+
+    def publish(path, text):
+        if path == pl.attestation_path(PROVIDER):
+            ready.set()
+            assert go.wait(timeout=5), "revocation never finished"
+        return real(path, text)
+
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == pl.attestation_epoch_path(PROVIDER):
+            raise PermissionError("denied")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(pl, "_write_private_record", publish)
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    errors: list[BaseException] = []
+
+    def revoker() -> None:
+        assert ready.wait(timeout=5), "writer never reached publish"
+        try:
+            pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+        except BaseException as exc:  # noqa: BLE001 — collect the fence error for the main thread
+            errors.append(exc)
+        finally:
+            go.set()
+
+    thread = threading.Thread(target=revoker)
+    thread.start()
+    path = _write()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert len(errors) == 1 and isinstance(errors[0], PermissionError)
+
+    assert path.is_file() and pl.attestation_epoch_path(PROVIDER).is_file()
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert "epoch" in on_disk and "revocation" in on_disk
+    assert pl.load_attestation(PROVIDER) is None
+
+
 def test_a_revocation_that_cannot_leave_its_mark_still_ends_the_epoch(state, monkeypatch) -> None:
     _write()
     kept = pl.attestation_path(PROVIDER).read_bytes()
