@@ -687,6 +687,17 @@ class SystemEngines:
     def _is_lmstudio(command: str) -> bool:
         return "LM Studio.app/" in command or "/.lmstudio/" in command or "llmster" in command
 
+    def _listener_pids(self, port: int) -> set[int] | None:
+        """PIDs listening on TCP ``port``, or None when that cannot be read.
+
+        When available, limit checks bind to the process serving the configured endpoint rather than any
+        ``ollama serve`` on the host. A failed probe leaves the caller with the process-list PIDs only.
+        """
+        report = self._run("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN")
+        if report is None:
+            return None
+        return {int(pid) for pid in re.findall(r"^\S+\s+(\d+)\s+", report, flags=re.M)}
+
     def snapshot(self) -> Snapshot:
         loaded: list[Loaded] = []
         resident: list[Row] = []
@@ -737,6 +748,11 @@ class SystemEngines:
 
         available, pressure = self._memory()
         gpu_allocated = self._gpu_allocated()
+        # Prefer the ollama serve process that actually listens on the configured endpoint port.
+        port = _address(self.config["engines"]["ollama"]["url"])[1]
+        listeners = self._listener_pids(port) if port is not None else None
+        if listeners is not None:
+            server_pids = [pid for pid in server_pids if pid in listeners]
         limits = self._limit_problems(server_pids, studio_running)
         if listing is not None and not server_pids:
             limits.append("the limits in the running Ollama server cannot be read: its process was not found")

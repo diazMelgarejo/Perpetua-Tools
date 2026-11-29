@@ -345,6 +345,13 @@ def probes(
             return "".join(f"{100 + i} {line}\n" for i, line in enumerate(processes))
         if command[:2] == ("ps", "eww"):
             return f"{OLLAMA_APP} serve API_KEY={SECRET} {env}"
+        if command[0] == "lsof":
+            # Every ollama serve in the fixture listens on the configured port.
+            return "".join(
+                f"ollama  {100 + i} user\n"
+                for i, line in enumerate(processes)
+                if gate.SystemEngines._is_ollama_server(line)
+            )
         if command[:2] == ("sysctl", "-n"):
             return str(16 * GIB) if command[2] == "hw.memsize" else "1\n"
         if command[0] == "memory_pressure":
@@ -987,10 +994,35 @@ def test_the_latest_approval_governs_every_spelling_of_one_model(tmp_path: Path)
     assert sorted((r["engine"], r["model"]) for r in rows) == [("lm-studio", "bge-m3"), ("ollama", "bge-m3:latest")]
 
 
-def _system(config: dict, monkeypatch: pytest.MonkeyPatch, replies: dict, processes: str):
+def _system(
+    config: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: dict,
+    processes: str,
+    *,
+    listeners: str | None | bool = True,
+):
+    """``listeners``: True derives lsof rows from ``processes``; False leaves lsof unavailable; a string is raw lsof."""
     system = gate.SystemEngines(config)
+
+    def run(*command: str) -> str | None:
+        if command[:2] == ("ps", "-axo"):
+            return processes
+        if command and command[0] == "lsof":
+            if listeners is False:
+                return None
+            if listeners is True:
+                rows = []
+                for line in processes.splitlines():
+                    pid, _, command_text = line.strip().partition(" ")
+                    if pid.isdigit() and gate.SystemEngines._is_ollama_server(command_text.strip()):
+                        rows.append(f"ollama  {pid} user")
+                return "\n".join(rows) + ("\n" if rows else "")
+            return listeners
+        return None
+
     monkeypatch.setattr(system, "_inventory", lambda engine, path: replies.get((engine, path)))
-    monkeypatch.setattr(system, "_run", lambda *command: processes if command[:2] == ("ps", "-axo") else None)
+    monkeypatch.setattr(system, "_run", run)
     return system
 
 
@@ -1023,6 +1055,46 @@ def test_limits_are_unknown_when_the_answering_server_cannot_be_identified(confi
     problems = _system(config, monkeypatch, replies, "  7 /usr/bin/other").snapshot().limit_problems
 
     assert any("in the running Ollama server" in problem for problem in problems)
+
+
+def test_limits_ignore_an_ollama_serve_that_is_not_on_the_configured_port(config, monkeypatch) -> None:
+    replies = {("ollama", "/api/ps"): {"models": []}}
+    # PID 41 serves elsewhere; nothing listens on the managed port.
+    problems = _system(
+        config, monkeypatch, replies, SERVER, listeners="ollama  99 user\n"
+    ).snapshot().limit_problems
+
+    assert any("in the running Ollama server" in problem for problem in problems)
+
+
+def test_limits_bind_to_the_ollama_process_listening_on_the_configured_port(
+    config, monkeypatch
+) -> None:
+    replies = {("ollama", "/api/ps"): {"models": []}}
+    env = " ".join(f"{key}={value}" for key, value in config["engines"]["ollama"]["server_env"].items())
+    processes = "\n".join(
+        [
+            "  41 /usr/local/bin/ollama serve",  # other port — must not satisfy the check
+            "  42 /usr/local/bin/ollama serve",  # managed port
+        ]
+    )
+
+    def run(*command: str) -> str | None:
+        if command[:2] == ("ps", "-axo"):
+            return processes
+        if command and command[0] == "lsof":
+            return "ollama  42 user\n"
+        if command[:2] == ("ps", "eww") and command[-1] == "42":
+            return f"/usr/local/bin/ollama serve {env}"
+        if command[:2] == ("ps", "eww"):
+            return "/usr/local/bin/ollama serve OLLAMA_MAX_LOADED_MODELS=9 OLLAMA_NUM_PARALLEL=9"
+        return None
+
+    system = gate.SystemEngines(config)
+    monkeypatch.setattr(system, "_inventory", lambda engine, path: replies.get((engine, path)))
+    monkeypatch.setattr(system, "_run", run)
+
+    assert system.snapshot().limit_problems == ()
 
 
 # ------------------------------------------------------------- a model stays while a request travels to it
