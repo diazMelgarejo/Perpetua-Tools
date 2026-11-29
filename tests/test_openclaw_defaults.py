@@ -485,3 +485,42 @@ def test_the_vendor_copy_command_prints_a_copy_a_consumer_accepts(capsys: pytest
     stamp = json.loads(capsys.readouterr().out)["_vendor"]
 
     assert stamp["module_sha256"] == hashlib.sha256(Path(od.__file__).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+
+
+# Each is assembled so that no tracked line looks like a credential.
+VENDOR_SHAPED_KEYS = [
+    GOOGLE_STYLE_KEY,
+    "gh" + "p_" + "a1B2" * 9,
+    "sk-" + "proj-" + "a1B2_c3D4-" * 4,
+    "x" + "oxb-" + "1234567890-abcdefABCDEF",
+    "h" + "f_" + "a1B2" * 9,
+    "Zk9" + "qT4mPb7Wc2Rn8Vx5Ld1Hs6Yg3",  # no known prefix: long, mixed case and digits
+]
+
+
+@pytest.mark.parametrize("key", VENDOR_SHAPED_KEYS, ids=["google", "github", "openai-project", "slack", "hf", "unknown"])
+@pytest.mark.parametrize("place", ["list", "scalar", "inside-text"])
+def test_drift_never_prints_a_key_shaped_string_wherever_it_sits(data: dict, key: str, place: str) -> None:
+    config = od.render_patch(data)
+    model = config["agents"]["defaults"]["model"]
+    if place == "list":
+        model["fallbacks"] = [key]
+    else:
+        model["primary"] = key if place == "scalar" else f"Bearer {key}"
+
+    found = od.drift(data, config)
+
+    assert found and key not in json.dumps(found) and od.REDACTED in json.dumps(found)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["lmstudio-mac/qwen3.5-9b-mlx", "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+     "anthropic/claude-haiku-4-5-20251001", "lmstudio-win/Qwen3-Coder-30B-A3B-Instruct",
+     "ollama/task-coordinator-and-reporting-model"],
+)
+def test_drift_still_names_an_unexpected_model(data: dict, name: str) -> None:
+    config = od.render_patch(data)
+    config["agents"]["defaults"]["model"]["fallbacks"] = [name]
+
+    assert name in json.dumps(od.drift(data, config))

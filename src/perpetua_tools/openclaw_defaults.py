@@ -33,7 +33,12 @@ DEFAULT_PATH = _BESIDE if _BESIDE.is_file() else _MODULE_PATH.parents[2] / "conf
 SCHEMA_VERSION = 1
 REQUIRED_DENY = ("exec", "process", "browser", "canvas", "nodes", "cron", "gateway")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
-SECRET_VALUE = re.compile(r"sk-[A-Za-z0-9]{20,}|[0-9a-f]{40,}")
+# Shapes that are a credential wherever they appear. The prefixes need a boundary: "task-..." is not "sk-...".
+SECRET_VALUE = re.compile(
+    r"(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|(?:hf|gsk)_[A-Za-z0-9]{20,})"
+    r"|[0-9a-f]{40,}")
+_LONG_TOKEN = re.compile(r"[A-Za-z0-9_-]{24,}")
 SECRET_KEY = re.compile(r"api_?key|token|secret|password|credential", re.I)
 KEY_FIELDS = ("apiKey", "api_key_env", "api_key_placeholder")  # each has its own rule in _key_field_problem
 LOCAL_PLACEHOLDERS = ("ollama-local", "lm-studio")  # what a local engine takes where it needs no credential
@@ -383,9 +388,20 @@ def _lookup(config: Any, path: tuple[str, ...]) -> Any:
     return cur
 
 
+def _unprintable(text: str) -> bool:
+    """Stricter than ``SECRET_VALUE``, for output only: also a long token shaped like a random key from an unknown
+    vendor (mixed case and digits with an unbroken run, which hyphenated model names do not have)."""
+    if SECRET_VALUE.search(text):
+        return True
+    return any(
+        re.search(r"[a-z]", token) and re.search(r"[A-Z]", token) and re.search(r"[0-9]", token)
+        and max(map(len, re.split(r"[-_]", token))) >= 12
+        for token in _LONG_TOKEN.findall(text))
+
+
 def _redacted(value: Any, under_key: bool) -> Any:
     """``value`` as it may be printed: nothing under a key-like name and nothing that looks like a secret, at any depth."""
-    if under_key or (isinstance(value, str) and SECRET_VALUE.search(value)):
+    if under_key or (isinstance(value, str) and _unprintable(value)):
         return REDACTED
     if isinstance(value, dict):
         return {_redacted(str(key), False): _redacted(item, bool(SECRET_KEY.search(str(key)))) for key, item in value.items()}
