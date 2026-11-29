@@ -679,6 +679,14 @@ class SystemEngines:
         rows = (line.strip().partition(" ") for line in out.splitlines())
         return [(int(pid), command.strip()) for pid, _, command in rows if pid.isdigit()]
 
+    def _listeners(self, engine: str) -> set[int] | None:
+        """The processes listening on the engine's configured port, or None when that cannot be told."""
+        port = _address(self._url(engine))[1]
+        if port is None:
+            return None
+        out = self._run("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t")
+        return None if out is None else {int(line) for line in out.split() if line.isdigit()}
+
     @staticmethod
     def _is_ollama_server(command: str) -> bool:
         return bool(re.search(r"(^|/)ollama serve\b", command))
@@ -738,8 +746,11 @@ class SystemEngines:
         available, pressure = self._memory()
         gpu_allocated = self._gpu_allocated()
         limits = self._limit_problems(server_pids, studio_running)
-        if listing is not None and not server_pids:
-            limits.append("the limits in the running Ollama server cannot be read: its process was not found")
+        if listing is not None:
+            serving = self._listeners("ollama")
+            if not serving or not serving <= set(server_pids):  # a server elsewhere cannot vouch for this one
+                limits.append("the limits in the running Ollama server cannot be read: "
+                              "the process serving the configured address was not identified")
         residents: list[Loaded] = []
         for row in resident:  # last, so that no later probe ages the time left
             expires_in = _seconds_until(row.expires_at)

@@ -345,6 +345,8 @@ def probes(
             return "".join(f"{100 + i} {line}\n" for i, line in enumerate(processes))
         if command[:2] == ("ps", "eww"):
             return f"{OLLAMA_APP} serve API_KEY={SECRET} {env}"
+        if command[0] == "lsof":  # the servers in the process list are the ones listening
+            return "".join(f"{100 + i}\n" for i, line in enumerate(processes) if line.endswith(" serve"))
         if command[:2] == ("sysctl", "-n"):
             return str(16 * GIB) if command[2] == "hw.memsize" else "1\n"
         if command[0] == "memory_pressure":
@@ -987,10 +989,12 @@ def test_the_latest_approval_governs_every_spelling_of_one_model(tmp_path: Path)
     assert sorted((r["engine"], r["model"]) for r in rows) == [("lm-studio", "bge-m3"), ("ollama", "bge-m3:latest")]
 
 
-def _system(config: dict, monkeypatch: pytest.MonkeyPatch, replies: dict, processes: str):
+def _system(config: dict, monkeypatch: pytest.MonkeyPatch, replies: dict, processes: str,
+            listening: str | None = None):
     system = gate.SystemEngines(config)
     monkeypatch.setattr(system, "_inventory", lambda engine, path: replies.get((engine, path)))
-    monkeypatch.setattr(system, "_run", lambda *command: processes if command[:2] == ("ps", "-axo") else None)
+    answers = {("ps", "-axo"): processes, ("lsof", "-nP"): listening}
+    monkeypatch.setattr(system, "_run", lambda *command: answers.get(command[:2]))
     return system
 
 
@@ -1143,3 +1147,34 @@ def test_a_residency_reading_that_has_aged_past_the_margin_is_not_acted_on(
         with make(config, engines, tmp_path).slot("ollama", QWEN, ENGINE_URL):
             raise AssertionError("sent")
     assert engines.holds == [] and engines.loads == [], "holding an unloaded model would load it unchecked"
+
+
+def _serving_problems(config, monkeypatch, processes: str, listening: str | None) -> list[str]:
+    replies = {("ollama", "/api/ps"): {"models": []}}
+    found = _system(config, monkeypatch, replies, processes, listening).snapshot().limit_problems
+    return [problem for problem in found if "serving the configured address" in problem]
+
+
+def test_a_verified_server_on_the_configured_port_satisfies_the_identity_check(config, monkeypatch) -> None:
+    assert _serving_problems(config, monkeypatch, SERVER, "41\n") == []
+
+
+@pytest.mark.parametrize(
+    "listening",
+    [None, "", "99\n", "41\n99\n"],
+    ids=["cannot-tell", "nobody", "another-process", "shared-with-another-process"],
+)
+def test_a_server_elsewhere_cannot_vouch_for_the_one_that_answers(config, monkeypatch, listening) -> None:
+    assert _serving_problems(config, monkeypatch, SERVER, listening)
+
+
+def test_the_listener_is_looked_up_on_the_configured_port(config, monkeypatch) -> None:
+    config["engines"]["ollama"]["url"] = "http://localhost:11999"
+    asked: list[tuple[str, ...]] = []
+    system = _system(config, monkeypatch, {("ollama", "/api/ps"): {"models": []}}, SERVER, "41\n")
+    answer = system._run
+    monkeypatch.setattr(system, "_run", lambda *command: asked.append(command) or answer(*command))
+
+    system.snapshot()
+
+    assert ("lsof", "-nP", "-iTCP:11999", "-sTCP:LISTEN", "-t") in asked
