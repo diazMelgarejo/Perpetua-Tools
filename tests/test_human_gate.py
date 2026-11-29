@@ -135,10 +135,14 @@ def test_a_revocation_while_the_prompt_waits_wins(monkeypatch) -> None:
 # --- on a Mac the operator proves it is them: Touch ID or the account password ---------------------
 
 
-class Mac:
-    """Stand in for macOS: the compiler and the program it builds. Nothing is compiled and nothing is shown."""
+SIGNATURE = "c2lnbmVk"
 
-    def __init__(self, monkeypatch, answer: str = "approved\n", code: int = 0, error: Exception | None = None,
+
+class Mac:
+    """Stand in for macOS: the compiler, the program it builds and an enrolled key. Nothing is compiled or shown,
+    and signatures are taken as valid here; tests/test_approval_signature.py checks them for real."""
+
+    def __init__(self, monkeypatch, answer: str = SIGNATURE + "\n", code: int = 0, error: Exception | None = None,
                  platform: str = "darwin", build_code: int = 0) -> None:
         self.builds: list[tuple[list[str], dict]] = []
         self.calls: list[tuple[list[str], dict]] = []  # the prompts
@@ -154,6 +158,13 @@ class Mac:
 
         monkeypatch.setattr(hg.subprocess, "run", run)  # before the guard below is lifted
         monkeypatch.setattr(hg.sys, "platform", platform)
+        monkeypatch.setattr(hg, "device_owner_required", lambda: platform == "darwin")
+        monkeypatch.setattr(hg, "signature_is_valid", lambda _payload, signature, _key: signature == SIGNATURE)
+        if os.environ.get("OPENCLAW_STATE_DIR"):
+            folder = pl.approval_key_dir()
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / hg.PUBLIC_KEY).write_text("public", encoding="utf-8")
+            (folder / hg.KEY_HANDLE).write_text("aGFuZGxl\n", encoding="utf-8")
         monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
         monkeypatch.delenv("PYTEST_VERSION", raising=False)
 
@@ -193,9 +204,10 @@ def test_the_system_prompt_is_the_device_owner_one_from_a_program_with_a_readabl
     build, building = mac.builds[0]
     prompt, prompting = mac.calls[0]
     program = prompt[0]
+    assert prompt[1] == "sign"
     assert os.path.basename(program) == "Perpetua Tools", "macOS names the prompt after the program"
     assert build == ["/usr/bin/swiftc", "-o", program, "-"]
-    assert "evaluatePolicy(.deviceOwnerAuthentication" in building["input"]
+    assert "evaluatePolicy(.deviceOwnerAuthentication" in building["input"] and "SecureEnclave" in building["input"]
     for kwargs in (building, prompting):
         assert set(kwargs["env"]) == {"PATH", "HOME"}, "nothing in the caller's environment picks the compiler"
     assert prompting["timeout"] > hg.PROMPT_SECONDS
@@ -208,7 +220,7 @@ def test_the_prompt_reads_as_a_sentence_followed_by_the_exact_change_line_by_lin
 
     _by_popup()
 
-    reason = mac.calls[0][0][1]
+    reason = mac.calls[0][0][2]
     sentence, _, change = reason.partition("\n\n")
     assert sentence == f'approve paid spending and confirm: "{hg.PHRASE}"'
     assert change.split("\n") == [f"Attesting {PROVIDER}", "attested by: operator", *(f"{name}: true" for name in FACTS)]
@@ -245,15 +257,15 @@ def test_a_prompt_that_cannot_be_built_writes_nothing_and_asks_nobody(monkeypatc
 @pytest.mark.parametrize(
     "answer, code, error, why",
     [
-        ("approved\n", 1, None, "not given"),
+        (SIGNATURE + "\n", 1, None, "not given"),
         ("", 0, None, "not given"),
-        ("approved", 0, None, "not given"),
-        ("approved\nnot really\n", 0, None, "not given"),
+        ("not base64!\n", 0, None, "not given"),
+        ("b3RoZXI=\n", 0, None, "did not verify"),
         ("", 3, None, "not given"),
         ("", 0, subprocess.TimeoutExpired("swiftc", 210), "could not be shown"),
         ("", 0, FileNotFoundError("swiftc"), "could not be shown"),
     ],
-    ids=["refused", "silent", "no-newline", "extra-output", "unavailable", "timed-out", "missing"],
+    ids=["refused", "silent", "not-a-signature", "wrong-signature", "unavailable", "timed-out", "missing"],
 )
 def test_any_other_authentication_outcome_writes_nothing(monkeypatch, answer, code, error, why) -> None:
     Mac(monkeypatch, answer, code, error)
@@ -271,7 +283,7 @@ def test_on_a_mac_the_terminal_needs_the_phrase_and_then_the_device_owner(monkey
 
     assert _write().is_file()
 
-    assert len(asked) == 1 and len(mac.calls) == 1 and PROVIDER in mac.calls[0][0][1]
+    assert len(asked) == 1 and len(mac.calls) == 1 and PROVIDER in mac.calls[0][0][2]
 
 
 @pytest.mark.usefixtures("state")
@@ -315,7 +327,7 @@ def test_a_test_run_can_never_raise_a_real_prompt(monkeypatch) -> None:
     monkeypatch.setattr(hg.sys, "platform", "darwin")
 
     with pytest.raises(hg.HumanGateRefused, match="test is running"):
-        hg.confirm_at_popup(["a change"])
+        hg._run_signer(["sign", "a change", "aGFuZGxl", "aGk="])
 
     assert ran == []
 

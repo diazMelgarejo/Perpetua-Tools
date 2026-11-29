@@ -1427,3 +1427,18 @@ then the exact change, one line each.
 which is no more than it can already do to the functions themselves.
 
 **Approved by:** operator, 2026-11-29 (fix both wording problems seen on screen).
+
+## 2026-11-29: on a Mac an approval counts only if the operator's hardware key signed it
+
+**Decision:** the attestation record is signed by a P-256 key held in the Secure Enclave, at the same prompt that
+confirms the change (Touch ID, password fallback kept). The reader verifies the signature with the system openssl
+against the enrolled public key and gives no authority to unsigned or older-format records. The operator enrols the
+key once: `python3 -m orchestrator.provider_limits enroll`. Off macOS nothing changes: records stay unsigned.
+This supersedes, on macOS, the earlier decision to honour records written before epochs.
+
+**Limit:** the public key file belongs to the operator account, so code running as the operator can replace it with
+its own key, change the verifier, or use the provider credential directly. Next steps, not built: keep the public
+key where only an administrator can write it, then move the credential and the spend check to a separate account.
+The provider-side cap stays the only hard limit.
+
+**Approved by:** operator, 2026-11-29 (signed approvals; older files stop working; password fallback kept).

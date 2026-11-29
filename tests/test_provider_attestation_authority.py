@@ -412,7 +412,7 @@ def _revoke_during(monkeypatch, step: str) -> None:
 
     monkeypatch.setattr(pl, "_append_attestation_audit", audit)
     if step == "prompt":
-        monkeypatch.setattr(pl.human_gate, "confirm_at_terminal", lambda change: revoke_once())
+        monkeypatch.setattr(pl.human_gate, "confirm_at_terminal", lambda *args: revoke_once() or "")
 
 
 @pytest.mark.parametrize("step", ["prompt", "audit"])

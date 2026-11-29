@@ -7,44 +7,54 @@ A much smaller port of ``phylax.human_gate`` (oramasys/phylax pull request 33). 
   can be installed or configured to answer instead;
 * anything it cannot confirm is refused.
 
-Two ways to confirm. At the interactive terminal the operator types the phrase; on a Mac they must then also
-pass Touch ID or enter their account password. A portal asks for the pop-up: the same macOS prompt, which names
-the phrase and the change, and exists only on a Mac. The prompt appears on the Mac that runs this code.
+Two ways to confirm. At the interactive terminal the operator types the phrase. A portal asks for the pop-up,
+which exists only on a Mac. On a Mac both end in the same step: a prompt naming the change, which Touch ID or the
+account password answers, and a signature over the record by a key held in the machine's Secure Enclave. A reader
+believes a record only if that signature verifies, so a hand-written one carries no authority.
 
-Not ported: the action registry, the one-use receipt ledger and signed receipts. Other proofs (a security key,
-a phone, Windows Hello, a GitHub ceremony) belong in Phylax, not here.
+Not ported: the action registry and the one-use receipt ledger. Other proofs (a security key, a phone, Windows
+Hello, a GitHub ceremony) belong in Phylax, not here. Off macOS nothing is signed: terminal and phrase only.
 
-Limit: this stops shortcuts and stand-ins, not hostile code. Off macOS the phrase is the only check, and a
-program with a terminal can type it. Anywhere, code running as the operator can replace these functions or write
-the state files; only an authority kept apart from this account stops that.
+Limit: this stops hand-written records and stand-ins, not hostile code. The public key file belongs to this
+account, so code running as the operator can swap it for a key of its own, change these functions, or use the
+provider's credential directly. Only an authority kept apart from this account stops that.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
+from pathlib import Path
 
 PHRASE = "I read the provider Billing page myself"
 PROMPT_SECONDS = 120
+PUBLIC_KEY = "approver.pem"
+KEY_HANDLE = "approver.handle"  # opaque: only this Mac's Secure Enclave can use it, and only after the prompt
 _MAX_LINE = 512
 _SWIFTC = "/usr/bin/swiftc"  # by absolute path, with a minimal environment, so no caller picks what authenticates
+_OPENSSL = "/usr/bin/openssl"
 _PROGRAM = "Perpetua Tools"  # macOS names the prompt after the program file
 _BUILD_SECONDS = 90
 # Compiled from standard input into a private folder for each question and removed after it, so no program waits on
-# disk to be replaced. The text to show arrives as an argument.
-_AUTHENTICATE = f"""import Foundation
+# disk to be replaced. Arguments: "create" reason, or "sign" reason handle payload.
+_SIGNER = f"""import CryptoKit
+import Foundation
 import LocalAuthentication
+import Security
 
-let reason = CommandLine.arguments.dropFirst().joined(separator: " ")
+let arguments = Array(CommandLine.arguments.dropFirst())
+guard arguments.count >= 2, !arguments[1].isEmpty else {{ exit(2) }}
 let context = LAContext()
 var problem: NSError?
-guard !reason.isEmpty, context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {{ exit(3) }}
+guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {{ exit(3) }}
 let done = DispatchSemaphore(value: 0)
 var approved = false
-context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) {{ success, _ in
+context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: arguments[1]) {{ success, _ in
     approved = success
     done.signal()
 }}
@@ -52,8 +62,27 @@ if done.wait(timeout: .now() + {PROMPT_SECONDS}) != .success {{
     context.invalidate()
     exit(4)
 }}
-if approved {{ print("approved") }}
-exit(approved ? 0 : 1)
+guard approved else {{ exit(1) }}
+do {{
+    if arguments[0] == "create" {{
+        var failure: Unmanaged<CFError>?
+        guard let access = SecAccessControlCreateWithFlags(
+            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], &failure)
+        else {{ exit(5) }}
+        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
+        print(key.dataRepresentation.base64EncodedString())
+        print(key.publicKey.pemRepresentation)
+    }} else if arguments[0] == "sign", arguments.count == 4,
+              let handle = Data(base64Encoded: arguments[2]), let message = Data(base64Encoded: arguments[3]) {{
+        // the context that just authenticated: signing asks nothing more
+        let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: handle, authenticationContext: context)
+        print(try key.signature(for: message).derRepresentation.base64EncodedString())
+    }} else {{
+        exit(2)
+    }}
+}} catch {{
+    exit(6)
+}}
 """
 
 
@@ -67,7 +96,7 @@ def is_interactive() -> bool:
 
 
 def device_owner_required() -> bool:
-    """True where the system can ask the account owner to prove it: macOS."""
+    """True where the system can ask the account owner to prove it and sign: macOS."""
     return sys.platform == "darwin"
 
 
@@ -78,12 +107,13 @@ def require_plain(change: Sequence[str]) -> None:
         raise HumanGateRefused("refused: the change must be shown as short plain lines")
 
 
-def confirm_at_terminal(change: Sequence[str]) -> None:
-    """Show the change and return only if the operator types the phrase for it, and on a Mac then authenticates.
-    Nothing is returned to reuse."""
+def confirm_at_terminal(change: Sequence[str], payload: bytes = b"", key_dir: Path | None = None) -> str:
+    """Show the change and return only if the operator types the phrase for it, and on a Mac then signs ``payload``
+    at the prompt. Returns the signature, or "" where nothing can be signed."""
     require_plain(change)
     if not is_interactive():
         raise HumanGateRefused("refused: this change is confirmed only at an interactive terminal")
+    handle = _enrolled_handle(key_dir) if device_owner_required() else None  # refuse before asking anything
     for line in change:
         print(line)
     try:
@@ -92,38 +122,108 @@ def confirm_at_terminal(change: Sequence[str]) -> None:
         typed = ""
     if typed != PHRASE:
         raise HumanGateRefused("refused: the typed confirmation did not match")
-    if device_owner_required():
-        _authenticate_owner(change)
+    return "" if handle is None else _sign(change, payload, handle)
 
 
-def confirm_at_popup(change: Sequence[str]) -> None:
-    """Return only if the account owner passes Touch ID or the password at a prompt naming this change."""
+def confirm_at_popup(change: Sequence[str], payload: bytes = b"", key_dir: Path | None = None) -> str:
+    """Return the signature over ``payload`` only if the account owner approves a prompt naming this change."""
     require_plain(change)
-    _authenticate_owner(change)
-
-
-def _authenticate_owner(change: Sequence[str]) -> None:
     if sys.platform != "darwin":
         raise HumanGateRefused("refused: the authentication pop-up exists only on macOS; confirm at the terminal")
-    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("PYTEST_VERSION"):
-        raise HumanGateRefused("refused: a test is running, so nobody is asked to authenticate")
+    return _sign(change, payload, _enrolled_handle(key_dir))
+
+
+def enrol_approval_key(key_dir: Path | None, replace: bool = False) -> None:
+    """Make this Mac's approval key, once the account owner approves. Replacing one must be asked for."""
+    if not device_owner_required() or key_dir is None:
+        raise HumanGateRefused("refused: an approval key exists only on macOS")
+    if (key_dir / PUBLIC_KEY).exists() and not replace:
+        raise HumanGateRefused("refused: an approval key already exists; pass --replace to make a new one")
+    output = _run_signer(["create", f'create the approval key that records "{PHRASE}"'])
+    handle, _, public = output.partition("\n")
+    public = public.strip() + "\n"
+    if not (_decoded(handle) and public.startswith("-----BEGIN PUBLIC KEY-----\n")
+            and public.endswith("-----END PUBLIC KEY-----\n")):
+        raise HumanGateRefused("refused: the signer did not return a usable key")
+    key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name, text in ((KEY_HANDLE, handle + "\n"), (PUBLIC_KEY, public)):
+        descriptor, temporary = tempfile.mkstemp(dir=str(key_dir), prefix=f".{name}.")  # created 0600
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        os.replace(temporary, key_dir / name)
+
+
+def signature_is_valid(payload: bytes, signature: object, key_dir: Path) -> bool:
+    """True only if ``signature`` over ``payload`` verifies against the enrolled public key."""
+    raw = _decoded(signature)
+    public = key_dir / PUBLIC_KEY
+    if raw is None or not public.is_file():
+        return False
+    try:
+        with tempfile.TemporaryDirectory(prefix="pt-verify-") as folder:
+            signed, message = Path(folder) / "signature", Path(folder) / "payload"
+            signed.write_bytes(raw)
+            message.write_bytes(payload)
+            done = subprocess.run(
+                [_OPENSSL, "dgst", "-sha256", "-verify", str(public), "-signature", str(signed), str(message)],
+                capture_output=True, check=False, timeout=15, env={"PATH": "/usr/bin:/bin"},
+            )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and done.stdout.strip() == b"Verified OK"
+
+
+def _decoded(text: object) -> bytes | None:
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        return base64.b64decode(text.encode("ascii"), validate=True)
+    except (UnicodeEncodeError, binascii.Error, ValueError):
+        return None
+
+
+def _enrolled_handle(key_dir: Path | None) -> str:
+    try:
+        handle = (key_dir / KEY_HANDLE).read_text(encoding="utf-8").strip() if key_dir else ""
+    except (OSError, UnicodeDecodeError):
+        handle = ""
+    if not handle or not (key_dir / PUBLIC_KEY).is_file():  # type: ignore[operator]
+        raise HumanGateRefused(
+            "refused: this Mac has no approval key; run: python3 -m orchestrator.provider_limits enroll")
+    return handle
+
+
+def _sign(change: Sequence[str], payload: bytes, handle: str) -> str:
     # macOS shows '"Perpetua Tools" is trying to <reason>.'
     reason = f'approve paid spending and confirm: "{PHRASE}"\n\n' + "\n".join(change)
+    signature = _run_signer(["sign", reason, handle, base64.b64encode(payload).decode("ascii")]).strip()
+    if _decoded(signature) is None:
+        raise HumanGateRefused("refused: Touch ID or password confirmation was not given")
+    return signature
+
+
+def _run_signer(arguments: list[str]) -> str:
+    """Build the prompt program, run it once, and return what it printed. Anything but success is a refusal."""
+    if sys.platform != "darwin":
+        raise HumanGateRefused("refused: the authentication prompt exists only on macOS")
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("PYTEST_VERSION"):
+        raise HumanGateRefused("refused: a test is running, so nobody is asked to authenticate")
     environment = {"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~")}
     try:
         with tempfile.TemporaryDirectory(prefix="pt-approval-") as folder:  # readable by this account only
             program = os.path.join(folder, _PROGRAM)
             built = subprocess.run(
-                [_SWIFTC, "-o", program, "-"], input=_AUTHENTICATE, capture_output=True, text=True, check=False,
+                [_SWIFTC, "-o", program, "-"], input=_SIGNER, capture_output=True, text=True, check=False,
                 timeout=_BUILD_SECONDS, env=environment,
             )
             if built.returncode != 0:
                 raise HumanGateRefused("refused: the authentication prompt could not be shown")
             done = subprocess.run(
-                [program, reason], capture_output=True, text=True, check=False, timeout=PROMPT_SECONDS + 30,
+                [program, *arguments], capture_output=True, text=True, check=False, timeout=PROMPT_SECONDS + 30,
                 env=environment,
             )
     except (OSError, subprocess.SubprocessError):
         raise HumanGateRefused("refused: the authentication prompt could not be shown") from None
-    if done.returncode != 0 or done.stdout != "approved\n":
+    if done.returncode != 0:
         raise HumanGateRefused("refused: Touch ID or password confirmation was not given")
+    return done.stdout

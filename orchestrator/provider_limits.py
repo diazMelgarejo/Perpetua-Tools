@@ -137,11 +137,32 @@ def _issue_epoch(provider: str) -> str:
     return epoch
 
 
+_SIGNED_DOMAIN = b"perpetua-attestation-v1\x00"
+
+
+def approval_key_dir() -> Path:
+    """Where this machine's approval key handle and public key live."""
+    return state_dir() / "approval-key"
+
+
+def signed_bytes(record: Mapping[str, Any]) -> bytes:
+    """What the operator's key signs: the whole record but the signature, in one canonical form."""
+    unsigned = {key: value for key, value in record.items() if key != "signature"}
+    return _SIGNED_DOMAIN + json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _is_signed(provider: str, record: Mapping[str, Any]) -> bool:
+    return record.get("provider") == provider and human_gate.signature_is_valid(
+        signed_bytes(record), record.get("signature"), approval_key_dir())
+
+
 def load_attestation(provider: str) -> Any:
     """The record that carries authority now: None when there is none, ``{}`` when that cannot be read.
 
     A record names the epoch and revocation mark it was written under and is dead once either changes, whatever is
-    on disk. A record written before epochs names none and is honoured, as before, until replaced or revoked.
+    on disk. Where the system can sign (macOS), a record also needs a signature by the enrolled approval key, so a
+    hand-written or older unsigned one has none. Elsewhere a record written before epochs is honoured, as before,
+    until replaced or revoked.
     """
     try:
         record = json.loads(attestation_path(provider).read_text(encoding="utf-8"))
@@ -149,8 +170,12 @@ def load_attestation(provider: str) -> Any:
         return None
     except (OSError, ValueError):
         return {}
-    if not isinstance(record, dict) or "epoch" not in record:
-        return record if isinstance(record, dict) else {}
+    if not isinstance(record, dict):
+        return {}
+    if human_gate.device_owner_required() and not _is_signed(provider, record):
+        return None
+    if "epoch" not in record:
+        return record
     try:
         live = _is_live(provider, record)
     except (OSError, UnicodeDecodeError):
@@ -294,7 +319,7 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
                              confirm_by: str = "terminal") -> Path:
     """Write the operator attestation for ``provider``, audit it, and return the record path.
 
-    The one way to write the record. It refuses unless the provider has a valid policy, the attestor is named, and
+    The way to write a record that readers believe. It refuses unless the provider has a valid policy, the attestor is named, and
     every fact that policy requires is exactly ``True`` (an unknown fact is refused too, so a caller cannot attest
     more than the policy asks). Then the human gate confirms that exact change: at the operator's terminal (the
     phrase, and on a Mac then Touch ID or the password), or with ``confirm_by="popup"`` (what a portal asks for) by
@@ -328,11 +353,15 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     else:
         raise ValueError('refused: confirm_by must be "terminal" or "popup"')
     epoch = _issue_epoch(name)  # before the operator is asked: every later revocation ends it
-    confirm(_change_lines(name, who, required))
     record: dict[str, Any] = {"provider": name, "attested_at": when.isoformat(), "attested_by": who}
     record.update(dict.fromkeys(required, True))
     record["epoch"] = epoch
     record["revocation"] = mark
+    signature = confirm(_change_lines(name, who, required), signed_bytes(record), approval_key_dir())
+    if human_gate.device_owner_required():
+        record["signature"] = signature
+        if not _is_signed(name, record):
+            raise human_gate.HumanGateRefused("refused: the signature did not verify; nothing was written")
     with _attestation_lock(name) as held:
         if not held:
             raise ValueError("refused: another attestation change is in progress; nothing changed")
@@ -614,6 +643,23 @@ _FACT_FLAGS = {"plan_is_free": "plan_free", "payg_inactive": "payg_inactive",
                "allowance_remaining": "allowance_remaining"}
 
 
+def _enrol(arguments: list[str]) -> int:
+    """Make this Mac's approval key: from an interactive terminal, confirmed by the account owner."""
+    if arguments not in ([], ["--replace"]):
+        print("usage: python3 -m orchestrator.provider_limits enroll [--replace]", file=sys.stderr)
+        return 2
+    if not human_gate.is_interactive():
+        print("refused: enroll needs an interactive terminal", file=sys.stderr)
+        return 2
+    try:
+        human_gate.enrol_approval_key(approval_key_dir(), replace=bool(arguments))
+    except (OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(f"approval key ready in {approval_key_dir()}; attest again to sign an approval with it")
+    return 0
+
+
 def _attest(args: argparse.Namespace) -> int:
     """Require an interactive confirmation before writing an operator attestation."""
     policy = load_policy(args.provider)  # refuse a bad policy before asking anyone anything
@@ -646,6 +692,8 @@ def _attest(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Dispatch the provider policy status, verification, or attestation command."""
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "enroll":
+        return _enrol(args[1:])
     if args and args[0] == "attest":
         ap = _QuietParser(prog="provider_limits attest", add_help=False)
         ap.add_argument("cmd")
@@ -660,6 +708,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if len(args) != 2 or args[0] not in ("verify", "status"):
         print("usage: python3 -m orchestrator.provider_limits {verify|status} <provider>\n"
+              "       python3 -m orchestrator.provider_limits enroll [--replace]   (macOS: make the approval key)\n"
               "       python3 -m orchestrator.provider_limits attest <provider> --plan-free --payg-inactive "
               "--allowance-remaining --by <name>   (operator only, interactive terminal)", file=sys.stderr)
         return 2
