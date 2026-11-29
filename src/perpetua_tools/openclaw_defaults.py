@@ -33,7 +33,8 @@ DEFAULT_PATH = _BESIDE if _BESIDE.is_file() else _MODULE_PATH.parents[2] / "conf
 SCHEMA_VERSION = 1
 REQUIRED_DENY = ("exec", "process", "browser", "canvas", "nodes", "cron", "gateway")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
-SECRET_VALUE = re.compile(r"sk-[A-Za-z0-9]{20,}|[0-9a-f]{40,}")
+# sk-… and long hex are common cloud tokens; AIza… is the Google API key shape (same family as repo hygiene).
+SECRET_VALUE = re.compile(r"sk-[A-Za-z0-9]{20,}|[0-9a-f]{40,}|AIza[0-9A-Za-z_-]{20,}")
 SECRET_KEY = re.compile(r"api_?key|token|secret|password|credential", re.I)
 KEY_FIELDS = ("apiKey", "api_key_env", "api_key_placeholder")  # each has its own rule in _key_field_problem
 LOCAL_PLACEHOLDERS = ("ollama-local", "lm-studio")  # what a local engine takes where it needs no credential

@@ -479,6 +479,15 @@ def test_drift_never_prints_a_credential_held_inside_a_container(data: dict, val
     assert "sk-" + "a" * 40 not in shown and "plain-looking-value" not in shown and od.REDACTED in shown
 
 
+def test_drift_redacts_a_google_style_key_sitting_in_the_fallbacks_list(data: dict) -> None:
+    config = od.render_patch(data)
+    config["agents"]["defaults"]["model"]["fallbacks"] = [GOOGLE_STYLE_KEY]
+
+    shown = json.dumps(od.drift(data, config))
+
+    assert GOOGLE_STYLE_KEY not in shown and od.REDACTED in shown
+
+
 def test_the_vendor_copy_command_prints_a_copy_a_consumer_accepts(capsys: pytest.CaptureFixture[str]) -> None:
     assert od.main(["--vendor-copy"]) == 0
 
