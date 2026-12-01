@@ -840,6 +840,26 @@ def test_a_failed_epoch_write_without_hard_links_leaves_nothing_behind(state, mo
     assert pl._issue_epoch(PROVIDER) == pl._live_epoch(PROVIDER)
 
 
+def test_failed_epoch_cleanup_keeps_a_replacement_epoch(state) -> None:
+    """A writer that loses its empty file must not unlink the epoch another writer published at the same path."""
+    path = pl.attestation_epoch_path(PROVIDER)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "x", encoding="utf-8")
+    try:
+        own = os.fstat(handle.fileno())
+        os.unlink(path)  # revocation while our fd still holds the abandoned inode
+        path.write_text("replacement-epoch\n", encoding="utf-8")
+        replacement = os.stat(path)
+        assert (replacement.st_dev, replacement.st_ino) != (own.st_dev, own.st_ino)
+
+        pl._discard_own_epoch(path, own)
+
+        assert path.read_text(encoding="utf-8") == "replacement-epoch\n"
+        assert not path.with_name(f".{path.name}.{own.st_ino}.dead").exists()
+    finally:
+        handle.close()
+
+
 def test_epoch_publish_without_hard_links_never_removes_another_writers_epoch(state, monkeypatch) -> None:
     """When a peer wins the name before exclusive rename, that peer's epoch stays and becomes the live one."""
     def no_links(*_args, **_kwargs):
