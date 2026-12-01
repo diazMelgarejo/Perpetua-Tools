@@ -435,3 +435,61 @@ def test_a_recent_unowned_event_still_waits(tmp_path, embeds) -> None:
     asyncio.run(bus._retry_pending())
 
     assert embeds["calls"] == 0 and _statuses(tmp_path / "bus.db")[0] == "pending"
+
+
+def test_concurrent_first_calls_share_one_default_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from orchestrator import memory_node
+
+    built: list[object] = []
+
+    def build() -> object:
+        time.sleep(0.05)
+        built.append(object())
+        return built[-1]
+
+    monkeypatch.setattr("orchestrator.memory_store.get_lance_store", build)
+    monkeypatch.setattr(memory_node, "_default_store", None)
+    got: list[object] = []
+    threads = [threading.Thread(target=lambda: got.append(memory_node._get_default_store())) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(built) == 1 and got == [built[0]] * 8
+
+
+@pytest.mark.parametrize("late_result", ["succeeds", "fails"])
+def test_a_holder_that_resumes_after_a_takeover_changes_nothing(tmp_path, monkeypatch, late_result: str) -> None:
+    from orchestrator import gossip_bus
+
+    bus = _bus_with(tmp_path, ["pending"])
+    store, calls = _Store(), []
+    monkeypatch.setattr("orchestrator.memory_store.get_lance_store", lambda *_a, **_k: store)
+
+    async def scenario() -> None:
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def embed(_text: str) -> list[float]:
+            calls.append(None)
+            if len(calls) == 1:
+                started.set()
+                await release.wait()
+                if late_result == "fails":
+                    raise RuntimeError("stalled")
+            return [0.0] * 7
+
+        monkeypatch.setattr("orchestrator.memory_embed.get_embedding", embed)
+        first = asyncio.create_task(bus._embed_and_store(1, {"n": 1}))
+        await started.wait()
+        monkeypatch.setattr(gossip_bus, "_RETRY_MIN_AGE_S", -1)  # the first holder's lease has run out
+        await bus._retry_pending()
+        release.set()
+        await first
+
+    asyncio.run(scenario())
+
+    assert store.added.count(1) == 1
+    assert _statuses(tmp_path / "bus.db")[0] == "embedded"

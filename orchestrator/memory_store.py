@@ -55,6 +55,7 @@ class EmbeddingStore:
         self._dim = int(dim)
         self._table = None
         self._lock = asyncio.Lock()  # prevents concurrent _ensure_table() race
+        self._write_lock = asyncio.Lock()  # two writes of one row must not both find it absent
 
     def _get_schema(self):
         import pyarrow as pa  # noqa: PLC0415
@@ -91,7 +92,7 @@ class EmbeddingStore:
                 await loop.run_in_executor(None, self._ensure_table_sync)
 
     async def add(self, *, row_id: int, text: str, embedding: list[float]) -> None:
-        """Persist one embedding row."""
+        """Persist one embedding row. A row id that is already stored is left as it is."""
         if not _LANCEDB_AVAILABLE:
             return
         await self._ensure_table()
@@ -107,10 +108,11 @@ class EmbeddingStore:
                     ),
                 }
             )
-            self._table.add(batch)  # type: ignore[union-attr]
+            self._table.merge_insert("row_id").when_not_matched_insert_all().execute(batch)  # type: ignore[union-attr]
 
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, _write)
+        async with self._write_lock:
+            await loop.run_in_executor(None, _write)
 
     async def search(
         self,

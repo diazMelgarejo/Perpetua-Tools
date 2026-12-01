@@ -439,12 +439,13 @@ class GossipBus:
     async def _embed_and_store(self, row_id: int, payload: dict) -> None:
         """Embed a new event if nobody else owns it. A success also retries a bounded batch of events the gate
         refused earlier."""
+        claim = f"retrying:{int(time.time())}:0"
         try:
-            owned = await self._claim(row_id, "pending", f"retrying:{int(time.time())}:0")
+            owned = await self._claim(row_id, "pending", claim)
         except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
             logger.debug("gossip: event %s was not claimed for embedding: %s", row_id, exc)
             return
-        if owned and await self._embed_one(row_id, payload) == "embedded":
+        if owned and await self._embed_one(row_id, payload, claim) == "embedded":
             try:
                 await self._retry_pending()
             except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
@@ -459,8 +460,9 @@ class GossipBus:
             await db.commit()
         return taken.rowcount == 1
 
-    async def _embed_one(self, row_id: int, payload: dict, if_refused: str = "pending") -> str:
-        """Embed one event, record its status and return ``embedded``, ``refused`` or ``failed``."""
+    async def _embed_one(self, row_id: int, payload: dict, claim: str, if_refused: str = "pending") -> str:
+        """Embed one event under ``claim``, record its status and return ``embedded``, ``refused`` or ``failed``,
+        or ``superseded`` when another holder took the event over: then nothing is written."""
         from perpetua_tools import local_model_gate
 
         try:
@@ -469,6 +471,8 @@ class GossipBus:
 
             text = json.dumps(payload)
             embedding = await get_embedding(text)
+            if not await self._holds(row_id, claim):
+                return "superseded"
             store = get_lance_store(dim=len(embedding))  # the vector says its own size: no second probe
             await store.add(row_id=row_id, text=text, embedding=embedding)
             outcome = status = "embedded"
@@ -476,8 +480,14 @@ class GossipBus:
             outcome, status = "refused", if_refused  # another model holds the host
         except Exception:
             outcome = status = "failed"
-        await self._update_embed_status(row_id, status)
+        await self._update_embed_status(row_id, status, claim)
         return outcome
+
+    async def _holds(self, row_id: int, claim: str) -> bool:
+        """True while the event still carries this holder's claim."""
+        async with self.connect() as db:
+            cursor = await db.execute("SELECT 1 FROM gossip WHERE id = ? AND embed_status = ?", (row_id, claim))
+            return await cursor.fetchone() is not None
 
     async def _retry_pending(self) -> None:
         """Embed up to one batch of older ``pending`` events.
@@ -511,17 +521,17 @@ class GossipBus:
             try:
                 payload = json.loads(payload_json)
             except ValueError:
-                await self._update_embed_status(row_id, "failed")  # it can never be embedded
+                await self._update_embed_status(row_id, "failed", taken)  # it can never be embedded
                 continue
             if_refused = "failed" if attempt >= _RETRY_ATTEMPTS else f"pending:{attempt}"
-            if await self._embed_one(row_id, payload, if_refused) == "refused":
+            if await self._embed_one(row_id, payload, taken, if_refused) == "refused":
                 return
 
-    async def _update_embed_status(self, row_id: int, status: str) -> None:
-        """Persist the embedding status for one event."""
+    async def _update_embed_status(self, row_id: int, status: str, claim: str) -> None:
+        """Persist the embedding status for one event, only while ``claim`` is still the one on it."""
         async with self.connect() as db:
             await db.execute(
-                "UPDATE gossip SET embed_status = ? WHERE id = ?",
-                (status, row_id),
+                "UPDATE gossip SET embed_status = ? WHERE id = ? AND embed_status = ?",
+                (status, row_id, claim),
             )
             await db.commit()

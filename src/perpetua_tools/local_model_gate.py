@@ -180,8 +180,8 @@ def validate_config(config: dict[str, Any]) -> list[str]:
     problems = _shape_problems(config)
     if problems:
         return problems
-    if config["lock_timeout_s"] <= 0 or not config["lock_file"]:
-        problems.append("lock_file must be set and lock_timeout_s must be positive")
+    if config["lock_timeout_s"] < 1 or not config["lock_file"]:
+        problems.append("lock_file must be set and lock_timeout_s must be at least 1")
     if config.get("schema_version") != SCHEMA_VERSION:
         problems.append("schema_version must be %d" % SCHEMA_VERSION)
     if config.get("max_loaded_models") != 1:
@@ -278,7 +278,7 @@ def hold_keep_alive(config: dict[str, Any]) -> str:
     window could expire before a slow dispatch finished; the request would then load the model with no
     check. The hold therefore lasts at least as long as ``lock_timeout_s``.
     """
-    return f"{int(config['lock_timeout_s'])}s"
+    return f"{math.ceil(config['lock_timeout_s'])}s"  # rounded up: never shorter, and never "0s" (unload now)
 
 
 def decide(config: dict[str, Any], engine: str, model: str, snapshot: Snapshot, size: int | None) -> Decision:

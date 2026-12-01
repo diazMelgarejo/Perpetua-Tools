@@ -6,6 +6,7 @@ Tests dim parameterization and probe_embed_dim resolution (Gap 1 fix).
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import pytest
 
@@ -33,6 +34,20 @@ async def test_store_add_and_search(tmp_path):
     results = await store.search(embedding, limit=5)
     assert len(results) >= 1
     assert results[0]["row_id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_adding_the_same_row_again_keeps_one_vector(tmp_path):
+    """A retry or a late first attempt must not store a second vector for one event."""
+    store = EmbeddingStore(str(tmp_path / "once.lance"), dim=4)
+    embedding = [0.1, 0.2, 0.3, 0.4]
+    await asyncio.gather(*(store.add(row_id=7, text="first", embedding=embedding) for _ in range(3)))
+    await store.add(row_id=7, text="again", embedding=embedding)
+    await store.add(row_id=8, text="other", embedding=embedding)
+
+    results = await store.search(embedding, limit=10)
+
+    assert sorted(r["row_id"] for r in results) == [7, 8]
 
 
 @pytest.mark.asyncio

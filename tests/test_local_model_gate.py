@@ -1295,3 +1295,10 @@ def test_system_hold_refuses_when_the_model_is_not_resident(config, monkeypatch,
         system.hold("ollama", QWEN, "5m")
 
     assert loads == []
+
+
+def test_a_lock_timeout_below_one_second_is_refused_and_a_hold_rounds_up(config: dict) -> None:
+    config["lock_timeout_s"] = 0.5
+    assert any("at least 1" in problem for problem in gate.validate_config(config))
+    config["lock_timeout_s"] = 90.5
+    assert gate.validate_config(config) == [] and gate.hold_keep_alive(config) == "91s"
