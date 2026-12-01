@@ -475,6 +475,8 @@ class GossipBus:
                 return "superseded"
             store = get_lance_store(dim=len(embedding))  # the vector says its own size: no second probe
             await store.add(row_id=row_id, text=text, embedding=embedding)
+            if not await self._holds(row_id, claim):  # a takeover between the check and the write must not own status
+                return "superseded"
             outcome = status = "embedded"
         except local_model_gate.LocalModelRefused:
             outcome, status = "refused", if_refused  # another model holds the host

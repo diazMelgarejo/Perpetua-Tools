@@ -126,8 +126,8 @@ def _issue_epoch(provider: str) -> str:
             os.link(staged, path)  # complete before it has the name, and never over another writer's epoch
         except FileExistsError:
             pass
-        except OSError:  # no hard links here: a partly read epoch only makes a record that is refused
-            _create_epoch_without_links(path, Path(staged).read_text(encoding="utf-8"))
+        except OSError:  # no hard links here: move the complete staged file, and never over another writer's epoch
+            _create_epoch_without_links(path, staged)
     finally:
         Path(staged).unlink(missing_ok=True)
     epoch = _live_epoch(provider)
@@ -136,26 +136,50 @@ def _issue_epoch(provider: str) -> str:
     return epoch
 
 
-def _create_epoch_without_links(path: Path, text: str) -> None:
-    """Create the epoch under its own name unless one exists. A write that fails removes the file it made, and only
-    that one, so no empty epoch is left to block every later write."""
+def _rename_exclusive(src: Path, dst: Path) -> None:
+    """Move ``src`` to ``dst`` only when ``dst`` does not exist. Raises ``FileExistsError`` when the name is taken."""
+    if sys.platform == "win32":
+        os.rename(src, dst)  # fails when dst exists; never replaces
+        return
+    import ctypes
+    import errno as errno_mod
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    src_b, dst_b = os.fsencode(src), os.fsencode(dst)
+    if sys.platform == "darwin":
+        if not hasattr(libc, "renamex_np"):
+            raise OSError(errno_mod.ENOSYS, "exclusive rename is unavailable", str(dst))
+        libc.renamex_np.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        libc.renamex_np.restype = ctypes.c_int
+        ctypes.set_errno(0)
+        if libc.renamex_np(src_b, dst_b, 0x00000004) == 0:  # RENAME_EXCL
+            return
+        err = ctypes.get_errno()
+    else:
+        if not hasattr(libc, "renameat2"):
+            raise OSError(errno_mod.ENOSYS, "exclusive rename is unavailable", str(dst))
+        libc.renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        libc.renameat2.restype = ctypes.c_int
+        ctypes.set_errno(0)
+        if libc.renameat2(-100, src_b, -100, dst_b, 1) == 0:  # AT_FDCWD, RENAME_NOREPLACE
+            return
+        err = ctypes.get_errno()
+    if err == errno_mod.EEXIST:
+        raise FileExistsError(err, os.strerror(err), str(dst))
+    raise OSError(err, os.strerror(err), str(dst))
+
+
+def _create_epoch_without_links(path: Path, staged: str | Path) -> None:
+    """Publish the already-complete staged epoch under ``path`` without replacing another writer's file.
+
+    The bytes are durable in ``staged`` before this runs, so a failed publish leaves either nothing at ``path`` or
+    another writer's complete epoch — never an empty name that blocks retries, and never a cleanup unlink that can
+    remove a newer writer's epoch after a revocation.
+    """
     try:
-        handle = open(path, "x", encoding="utf-8")
+        _rename_exclusive(Path(staged), path)
     except FileExistsError:
         return
-    own = None
-    try:
-        with handle:
-            own = os.fstat(handle.fileno())
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-    except BaseException:
-        with contextlib.suppress(OSError):
-            found = os.stat(path)
-            if own is not None and (found.st_dev, found.st_ino) == (own.st_dev, own.st_ino):
-                os.unlink(path)
-        raise
 
 
 _SIGNED_DOMAIN = b"perpetua-attestation-v1\x00"

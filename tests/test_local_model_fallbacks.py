@@ -493,3 +493,42 @@ def test_a_holder_that_resumes_after_a_takeover_changes_nothing(tmp_path, monkey
 
     assert store.added.count(1) == 1
     assert _statuses(tmp_path / "bus.db")[0] == "embedded"
+
+
+def test_a_takeover_between_the_hold_check_and_the_vector_write_changes_nothing(tmp_path, monkeypatch) -> None:
+    """The former holder must not keep status when the claim is taken over after ``_holds`` and before ``add``."""
+    from orchestrator import gossip_bus
+
+    bus = _bus_with(tmp_path, ["pending"])
+    store = _Store()
+    monkeypatch.setattr("orchestrator.memory_store.get_lance_store", lambda *_a, **_k: store)
+
+    async def embed(_text: str) -> list[float]:
+        return [0.0] * 7
+
+    monkeypatch.setattr("orchestrator.memory_embed.get_embedding", embed)
+
+    async def scenario() -> None:
+        gate, release = asyncio.Event(), asyncio.Event()
+        calls = {"n": 0}
+
+        async def add(*, row_id: int, text: str, embedding: list[float]) -> None:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                gate.set()
+                await release.wait()
+            if row_id not in store.added:  # merge_insert keeps one row per id
+                store.added.append(row_id)
+
+        store.add = add  # type: ignore[method-assign]
+        first = asyncio.create_task(bus._embed_and_store(1, {"n": 1}))
+        await gate.wait()
+        monkeypatch.setattr(gossip_bus, "_RETRY_MIN_AGE_S", -1)
+        await bus._retry_pending()
+        release.set()
+        await first
+
+    asyncio.run(scenario())
+
+    assert store.added.count(1) == 1
+    assert _statuses(tmp_path / "bus.db")[0] == "embedded"

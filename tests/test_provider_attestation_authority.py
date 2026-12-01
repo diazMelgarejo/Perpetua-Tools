@@ -802,40 +802,33 @@ def test_a_revocation_during_load_policy_still_defeats_the_writer(state, monkeyp
     assert pl.load_attestation(PROVIDER) is None
 
 
-@pytest.mark.parametrize("step", ["write", "fsync"])
+@pytest.mark.parametrize("step", ["write", "fsync", "rename"])
 def test_a_failed_epoch_write_without_hard_links_leaves_nothing_behind(state, monkeypatch, step: str) -> None:
     def no_links(*_args, **_kwargs):
         raise OSError("hard links are not supported")
 
     monkeypatch.setattr(pl.os, "link", no_links)
-    real_fsync, calls = pl.os.fsync, []
-
-    class _Torn:
-        def __init__(self, handle):
-            self.handle = handle
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            self.handle.close()
-
-        def __getattr__(self, name):
-            return getattr(self.handle, name)
-
-        def write(self, _text):
-            raise OSError("disk full")
+    real_fsync = pl.os.fsync
 
     if step == "write":
-        monkeypatch.setattr(pl, "open", lambda path, mode="r", **kw: _Torn(open(path, mode, **kw)), raising=False)
-    else:
-        def second_fails(descriptor):  # the first is the staged copy, the second the epoch itself
-            calls.append(descriptor)
-            if len(calls) == 2:
-                raise OSError("disk full")
-            real_fsync(descriptor)
+        real_fdopen = pl.os.fdopen
 
-        monkeypatch.setattr(pl.os, "fsync", second_fails)
+        def torn_fdopen(fd, *args, **kwargs):
+            handle = real_fdopen(fd, *args, **kwargs)
+            handle.write = lambda _text: (_ for _ in ()).throw(OSError("disk full"))
+            return handle
+
+        monkeypatch.setattr(pl.os, "fdopen", torn_fdopen)
+    elif step == "fsync":
+        def fsync_fails(descriptor):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(pl.os, "fsync", fsync_fails)
+    else:
+        def rename_fails(src, dst):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(pl, "_rename_exclusive", rename_fails)
 
     with pytest.raises(OSError, match="disk full"):
         pl._issue_epoch(PROVIDER)
@@ -845,6 +838,35 @@ def test_a_failed_epoch_write_without_hard_links_leaves_nothing_behind(state, mo
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(state))
     monkeypatch.setattr(pl.os, "link", no_links)
     assert pl._issue_epoch(PROVIDER) == pl._live_epoch(PROVIDER)
+
+
+def test_epoch_publish_without_hard_links_never_removes_another_writers_epoch(state, monkeypatch) -> None:
+    """When a peer wins the name before exclusive rename, that peer's epoch stays and becomes the live one."""
+    def no_links(*_args, **_kwargs):
+        raise OSError("hard links are not supported")
+
+    monkeypatch.setattr(pl.os, "link", no_links)
+    path = pl.attestation_epoch_path(PROVIDER)
+    real_live, reads = pl._live_epoch, {"n": 0}
+
+    def live_once_absent(provider: str):
+        reads["n"] += 1
+        if reads["n"] == 1:
+            return None
+        return real_live(provider)
+
+    monkeypatch.setattr(pl, "_live_epoch", live_once_absent)
+    real_rename = pl._rename_exclusive
+
+    def peer_then_rename(src, dst):
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(dst).write_text("peer\n", encoding="utf-8")
+        return real_rename(src, dst)
+
+    monkeypatch.setattr(pl, "_rename_exclusive", peer_then_rename)
+
+    assert pl._issue_epoch(PROVIDER) == "peer"
+    assert path.read_text(encoding="utf-8") == "peer\n"
 
 
 def test_a_legacy_record_that_survives_a_revocation_has_no_authority(state, monkeypatch) -> None:

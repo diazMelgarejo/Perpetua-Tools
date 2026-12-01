@@ -50,6 +50,33 @@ async def test_adding_the_same_row_again_keeps_one_vector(tmp_path):
     assert sorted(r["row_id"] for r in results) == [7, 8]
 
 
+def _write_vector_row(db_path: str, label: str) -> None:
+    async def run() -> None:
+        store = EmbeddingStore(db_path, dim=4)
+        await store.add(row_id=7, text=label, embedding=[0.1, 0.2, 0.3, 0.4])
+
+    asyncio.run(run())
+
+
+def test_concurrent_processes_keep_one_vector_per_row(tmp_path):
+    """Separate processes writing the same row_id must still leave one vector for that row."""
+    import multiprocessing as mp
+    from collections import Counter
+
+    db_path = str(tmp_path / "procs.lance")
+    ctx = mp.get_context("spawn")
+    procs = [ctx.Process(target=_write_vector_row, args=(db_path, f"p{i}")) for i in range(4)]
+    for proc in procs:
+        proc.start()
+    for proc in procs:
+        proc.join(timeout=60)
+        assert proc.exitcode == 0
+
+    table = lancedb.connect(db_path).open_table("embeddings")
+    row_ids = table.to_arrow().column("row_id").to_pylist()
+    assert Counter(row_ids)[7] == 1
+
+
 @pytest.mark.asyncio
 async def test_store_search_empty_returns_empty(tmp_path):
     """Search on empty store returns empty list."""
