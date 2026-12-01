@@ -201,15 +201,24 @@ class PhoneNumberPattern:
         r"(?P<number>\d(?:[ .()-]{0,3}\d)*)",
         re.IGNORECASE,
     )
-    _FICTION = re.compile(r"1[ .-]?\(?\d{3}\)?[ .-]?555[ .-]?01\d\d(?!\d)")
+    _FICTION = re.compile(r"1\d{3}55501\d\d")  # matched against digits only, whatever the grouping
     _DATE = re.compile(r"\d{4}-\d\d-\d\d")
     _SUFFIX = re.compile(r"(?:19|20)\d\d|\d{1,3}")  # a year or a short extension after a number
     _DATE_CLOCK_REST = re.compile(r" \d{1,2}")
 
+    def _is_fiction(self, groups: list[str]) -> bool:
+        """True for a reserved fictional number, alone or followed only by years or short suffixes."""
+        digits = ""
+        for taken, group in enumerate(groups, start=1):
+            digits += group
+            if len(digits) >= 11:
+                return bool(self._FICTION.fullmatch(digits)) and all(map(self._SUFFIX.fullmatch, groups[taken:]))
+        return False
+
     def search(self, text: str) -> re.Match[str] | None:
         for found in self._CANDIDATE.finditer(text):
             number = found["number"]
-            if self._FICTION.match(number):
+            if self._is_fiction(re.findall(r"\d+", number)):
                 continue
             dated = self._DATE.match(number)
             if (
@@ -224,9 +233,10 @@ class PhoneNumberPattern:
                 continue
             groups = re.findall(r"\d+", number)
             kept = list(groups)
-            while len(kept) > 1 and sum(map(len, kept)) > 15 and self._SUFFIX.fullmatch(kept[-1]):
-                kept.pop()
-            if any(10 <= digits <= 15 for digits in (sum(map(len, kept)), len(groups[0]))):
+            total = sum(map(len, kept))
+            while len(kept) > 1 and total > 15 and self._SUFFIX.fullmatch(kept[-1]):
+                total -= len(kept.pop())
+            if any(10 <= digits <= 15 for digits in (total, len(groups[0]))):
                 return found
         return None
 

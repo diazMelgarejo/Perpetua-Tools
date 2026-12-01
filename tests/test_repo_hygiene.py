@@ -8,6 +8,7 @@ import importlib.util
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -885,6 +886,8 @@ def test_scan_tracked_secrets_blocks_real_looking_phone_numbers(tmp_path):
         "then_year.md": "+" + " ".join(["44", "7700", "900123", "2026"]),
         "channel_then_year.md": "whatsapp:+" + " ".join(["44", "7700", "900123", "2026"]),
         "then_suffix.md": "+" + " ".join(["44", "7700", "900123", "12", "345"]),
+        # The fictional range excuses only itself, never a number written after it.
+        "fiction_then_number.md": "whatsapp:+" + "1202" + "555" + "0143" + " " + digits,
     }
     allowed = {
         "env.json": '{"allowFrom": ["${env:OPENCLAW_OWNER_ID}"]}',
@@ -897,6 +900,8 @@ def test_scan_tracked_secrets_blocks_real_looking_phone_numbers(tmp_path):
         "stamped.diff": "+" + "2026-11-28 10:00 started",
         "sizes.md": "up +100 200 more, then +1 000 000 rows",
         "overlong.md": "+" + " ".join(["12", "3456", "7890", "1234", "5678"]),
+        "fiction_split.md": "+" + " ".join(["1", "202", "555", "01", "43"]),
+        "fiction_year.md": "+" + "1202" + "555" + "0143" + " 2026",
     }
     for name, text in {**blocked, **allowed}.items():
         (tmp_path / name).write_text(text + "\n", encoding="utf-8")
@@ -919,3 +924,11 @@ def test_registered_private_phone_is_blocked_even_without_a_prefix(tmp_path, mon
     errors = repo_hygiene.scan_private_verboten_literals(tmp_path, ["verify.sh"])
 
     assert errors == ["private verboten literal in tracked file: verify.sh"]
+
+
+def test_scanning_a_long_run_of_short_groups_takes_linear_time(tmp_path):
+    repo_hygiene = load_repo_hygiene()
+    (tmp_path / "long.md").write_text("+" + "12" + " 3" * 60000 + "\n", encoding="utf-8")
+    started = time.monotonic()
+    repo_hygiene.scan_tracked_secrets(tmp_path, ["long.md"])
+    assert time.monotonic() - started < 2.0
