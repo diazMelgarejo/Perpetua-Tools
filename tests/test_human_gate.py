@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import builtins
 import inspect
+import json
 import os
 import subprocess
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ FACTS = {"plan_is_free": True, "payg_inactive": True, "allowance_remaining": Tru
 @pytest.fixture()
 def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path))
+    monkeypatch.setitem(globals(), "_OWN_STATE", str(tmp_path))
     return tmp_path
 
 
@@ -57,7 +59,8 @@ def test_the_operator_sees_the_exact_change_before_typing(monkeypatch, capsys) -
 
     assert _write().is_file()
 
-    for expected in (PROVIDER, "attested by: operator", *(f"{name}: true" for name in FACTS)):
+    for expected in (PROVIDER, "attested by: operator", f"attested at: {NOW.isoformat()}",
+                     *(f"{name}: true" for name in FACTS)):
         assert expected in shown[0]
 
 
@@ -136,6 +139,7 @@ def test_a_revocation_while_the_prompt_waits_wins(monkeypatch) -> None:
 
 
 SIGNATURE = "c2lnbmVk"
+_OWN_STATE: str | None = None  # the temporary state folder of the running test, set only by ``state``
 
 
 class Mac:
@@ -160,13 +164,22 @@ class Mac:
         monkeypatch.setattr(hg.sys, "platform", platform)
         monkeypatch.setattr(hg, "device_owner_required", lambda: platform == "darwin")
         monkeypatch.setattr(hg, "signature_is_valid", lambda _payload, signature, _key: signature == SIGNATURE)
-        if os.environ.get("OPENCLAW_STATE_DIR"):
+        # a key is made only in the folder this test was given, never in whatever the environment names
+        if _OWN_STATE and os.environ.get("OPENCLAW_STATE_DIR") == _OWN_STATE:
             folder = pl.approval_key_dir()
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / hg.PUBLIC_KEY).write_text("public", encoding="utf-8")
-            (folder / hg.KEY_HANDLE).write_text("aGFuZGxl\n", encoding="utf-8")
+            (folder / hg.KEY_FILE).write_text(
+                json.dumps({"handle": "aGFuZGxl", "public_key": "public"}), encoding="utf-8")
         monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
         monkeypatch.delenv("PYTEST_VERSION", raising=False)
+
+
+def test_the_mac_fake_writes_no_key_into_a_state_folder_it_was_not_given(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path / "operator"))
+
+    Mac(monkeypatch)
+
+    assert not (tmp_path / "operator").exists()
 
 
 def _by_popup(**over) -> Path:
@@ -223,7 +236,9 @@ def test_the_prompt_reads_as_a_sentence_followed_by_the_exact_change_line_by_lin
     reason = mac.calls[0][0][2]
     sentence, _, change = reason.partition("\n\n")
     assert sentence == f'approve paid spending and confirm: "{hg.PHRASE}"'
-    assert change.split("\n") == [f"Attesting {PROVIDER}", "attested by: operator", *(f"{name}: true" for name in FACTS)]
+    assert change.split("\n") == [f"Attesting {PROVIDER}", "attested by: operator",
+                                  f"attested at: {pl.load_attestation(PROVIDER)['attested_at']}",
+                                  *(f"{name}: true" for name in FACTS)]
 
 
 @pytest.mark.usefixtures("state")

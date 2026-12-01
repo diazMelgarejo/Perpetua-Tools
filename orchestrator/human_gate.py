@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import os
 import subprocess
 import sys
@@ -33,13 +34,15 @@ from pathlib import Path
 
 PHRASE = "I read the provider Billing page myself"
 PROMPT_SECONDS = 120
-PUBLIC_KEY = "approver.pem"
-KEY_HANDLE = "approver.handle"  # opaque: only this Mac's Secure Enclave can use it, and only after the prompt
+# One file, so the pair appears and changes in one step: {"handle": ..., "public_key": ...}. The handle is opaque:
+# only this Mac's Secure Enclave can use it, and only after the prompt.
+KEY_FILE = "approval-key.json"
 _MAX_LINE = 512
 _SWIFTC = "/usr/bin/swiftc"  # by absolute path, with a minimal environment, so no caller picks what authenticates
 _OPENSSL = "/usr/bin/openssl"
 _PROGRAM = "Perpetua Tools"  # macOS names the prompt after the program file
 _BUILD_SECONDS = 90
+_KEY_EXISTS = "refused: an approval key already exists; pass --replace to make a new one"
 # Compiled from standard input into a private folder for each question and removed after it, so no program waits on
 # disk to be replaced. Arguments: "create" reason, or "sign" reason handle payload.
 _SIGNER = f"""import CryptoKit
@@ -137,31 +140,66 @@ def enrol_approval_key(key_dir: Path | None, replace: bool = False) -> None:
     """Make this Mac's approval key, once the account owner approves. Replacing one must be asked for."""
     if not device_owner_required() or key_dir is None:
         raise HumanGateRefused("refused: an approval key exists only on macOS")
-    if (key_dir / PUBLIC_KEY).exists() and not replace:
-        raise HumanGateRefused("refused: an approval key already exists; pass --replace to make a new one")
+    if (key_dir / KEY_FILE).exists() and not replace:
+        raise HumanGateRefused(_KEY_EXISTS)
     output = _run_signer(["create", f'create the approval key that records "{PHRASE}"'])
     handle, _, public = output.partition("\n")
     public = public.strip() + "\n"
     if not (_decoded(handle) and public.startswith("-----BEGIN PUBLIC KEY-----\n")
             and public.endswith("-----END PUBLIC KEY-----\n")):
         raise HumanGateRefused("refused: the signer did not return a usable key")
-    key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name, text in ((KEY_HANDLE, handle + "\n"), (PUBLIC_KEY, public)):
-        descriptor, temporary = tempfile.mkstemp(dir=str(key_dir), prefix=f".{name}.")  # created 0600
+    _publish_key(key_dir, json.dumps({"handle": handle, "public_key": public}) + "\n", replace)
+
+
+def _publish_key(key_dir: Path, text: str, replace: bool) -> None:
+    """Make ``text`` the approval key file in one step, or leave what was there. Without ``replace`` an existing
+    file wins, even one that appeared while the operator was being asked."""
+    temporary = None
+    try:
+        key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        descriptor, temporary = tempfile.mkstemp(dir=str(key_dir), prefix=f".{KEY_FILE}.")  # created 0600
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
-        os.replace(temporary, key_dir / name)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if replace:
+            os.replace(temporary, key_dir / KEY_FILE)
+        else:
+            os.link(temporary, key_dir / KEY_FILE)  # fails if the name is taken
+    except FileExistsError:
+        raise HumanGateRefused(_KEY_EXISTS) from None
+    except OSError:
+        raise HumanGateRefused("refused: the approval key could not be saved; nothing changed") from None
+    finally:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
+
+
+def _enrolled_key(key_dir: Path | None) -> tuple[str, str] | None:
+    """The enrolled (handle, public key), or None when the file is absent, unreadable or not a complete pair."""
+    try:
+        record = json.loads((key_dir / KEY_FILE).read_text(encoding="utf-8")) if key_dir else None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict):
+        return None
+    handle, public = record.get("handle"), record.get("public_key")
+    if not (isinstance(handle, str) and handle and isinstance(public, str) and public):
+        return None
+    return handle, public
 
 
 def signature_is_valid(payload: bytes, signature: object, key_dir: Path) -> bool:
     """True only if ``signature`` over ``payload`` verifies against the enrolled public key."""
     raw = _decoded(signature)
-    public = key_dir / PUBLIC_KEY
-    if raw is None or not public.is_file():
+    key = _enrolled_key(key_dir)
+    if raw is None or key is None:
         return False
     try:
         with tempfile.TemporaryDirectory(prefix="pt-verify-") as folder:
             signed, message = Path(folder) / "signature", Path(folder) / "payload"
+            public = Path(folder) / "public.pem"
+            public.write_text(key[1], encoding="utf-8")
             signed.write_bytes(raw)
             message.write_bytes(payload)
             done = subprocess.run(
@@ -183,14 +221,11 @@ def _decoded(text: object) -> bytes | None:
 
 
 def _enrolled_handle(key_dir: Path | None) -> str:
-    try:
-        handle = (key_dir / KEY_HANDLE).read_text(encoding="utf-8").strip() if key_dir else ""
-    except (OSError, UnicodeDecodeError):
-        handle = ""
-    if not handle or not (key_dir / PUBLIC_KEY).is_file():  # type: ignore[operator]
+    key = _enrolled_key(key_dir)
+    if key is None:
         raise HumanGateRefused(
             "refused: this Mac has no approval key; run: python3 -m orchestrator.provider_limits enroll")
-    return handle
+    return key[0]
 
 
 def _sign(change: Sequence[str], payload: bytes, handle: str) -> str:

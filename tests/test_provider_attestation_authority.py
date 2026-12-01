@@ -801,3 +801,78 @@ def test_a_revocation_during_load_policy_still_defeats_the_writer(state, monkeyp
         _write()
     assert pl.load_attestation(PROVIDER) is None
 
+
+@pytest.mark.parametrize("step", ["write", "fsync"])
+def test_a_failed_epoch_write_without_hard_links_leaves_nothing_behind(state, monkeypatch, step: str) -> None:
+    def no_links(*_args, **_kwargs):
+        raise OSError("hard links are not supported")
+
+    monkeypatch.setattr(pl.os, "link", no_links)
+    real_fsync, calls = pl.os.fsync, []
+
+    class _Torn:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.handle.close()
+
+        def __getattr__(self, name):
+            return getattr(self.handle, name)
+
+        def write(self, _text):
+            raise OSError("disk full")
+
+    if step == "write":
+        monkeypatch.setattr(pl, "open", lambda path, mode="r", **kw: _Torn(open(path, mode, **kw)), raising=False)
+    else:
+        def second_fails(descriptor):  # the first is the staged copy, the second the epoch itself
+            calls.append(descriptor)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            real_fsync(descriptor)
+
+        monkeypatch.setattr(pl.os, "fsync", second_fails)
+
+    with pytest.raises(OSError, match="disk full"):
+        pl._issue_epoch(PROVIDER)
+    assert not pl.attestation_epoch_path(PROVIDER).exists()
+
+    monkeypatch.undo()
+    monkeypatch.setenv("OPENCLAW_STATE_DIR", str(state))
+    monkeypatch.setattr(pl.os, "link", no_links)
+    assert pl._issue_epoch(PROVIDER) == pl._live_epoch(PROVIDER)
+
+
+def test_a_legacy_record_that_survives_a_revocation_has_no_authority(state, monkeypatch) -> None:
+    monkeypatch.setattr(pl.human_gate, "device_owner_required", lambda: False)
+    path = pl.attestation_path(PROVIDER)
+    path.parent.mkdir(parents=True)
+    legacy = {"provider": PROVIDER, "attested_at": NOW.isoformat(), "attested_by": "operator", **FACTS}
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    assert pl.load_attestation(PROVIDER) == legacy
+    real_unlink = Path.unlink
+
+    def stuck(self, *args, **kwargs):
+        if self == path:
+            raise PermissionError("held open")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", stuck)
+    with pytest.raises(PermissionError):
+        pl.revoke_attestation(PROVIDER, "operator", "emergency", NOW)
+
+    assert path.exists() and pl.load_attestation(PROVIDER) is None
+
+
+def test_a_legacy_record_is_refused_when_the_revocation_mark_cannot_be_read(state, monkeypatch) -> None:
+    monkeypatch.setattr(pl.human_gate, "device_owner_required", lambda: False)
+    path = pl.attestation_path(PROVIDER)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"provider": PROVIDER, **FACTS}), encoding="utf-8")
+    pl.attestation_revocation_path(PROVIDER).mkdir(parents=True)  # reading it fails
+
+    assert pl.load_attestation(PROVIDER) == {}

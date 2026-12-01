@@ -172,7 +172,7 @@ def test_a_signed_approval_dies_with_a_revocation_even_if_put_back(mac: Enclave)
 def test_without_a_public_key_nothing_signed_is_believed(mac: Enclave) -> None:
     _enrol()
     _write()
-    (pl.approval_key_dir() / "approver.pem").unlink()
+    (pl.approval_key_dir() / hg.KEY_FILE).unlink()
 
     assert pl.load_attestation(PROVIDER) is None
 
@@ -221,10 +221,11 @@ def test_enrolment_asks_once_and_keeps_the_key_private_to_this_account(mac: Encl
 
     folder = pl.approval_key_dir()
     assert [call[0] for call in mac.asked] == ["create"]
-    assert (folder / "approver.pem").read_text() == mac.public
-    assert (folder / "approver.handle").read_text().strip() == base64.b64encode(b"opaque-handle").decode()
+    assert [path.name for path in folder.iterdir()] == [hg.KEY_FILE], "one file holds the pair, nothing is left over"
+    assert json.loads((folder / hg.KEY_FILE).read_text()) == {
+        "handle": base64.b64encode(b"opaque-handle").decode(), "public_key": mac.public}
     if os.name == "posix":
-        assert {oct((folder / name).stat().st_mode & 0o777) for name in ("approver.pem", "approver.handle")} == {"0o600"}
+        assert oct((folder / hg.KEY_FILE).stat().st_mode & 0o777) == "0o600"
 
 
 def test_an_existing_key_is_replaced_only_when_asked_to(mac: Enclave) -> None:
@@ -245,7 +246,7 @@ def test_a_declined_enrolment_leaves_no_key(mac: Enclave) -> None:
     with pytest.raises(hg.HumanGateRefused):
         _enrol()
 
-    assert not (pl.approval_key_dir() / "approver.pem").exists()
+    assert not (pl.approval_key_dir() / hg.KEY_FILE).exists()
 
 
 @pytest.mark.parametrize("output", ["", "only-one-line\n", "aGFuZGxl\nnot a public key\n"])
@@ -255,7 +256,7 @@ def test_a_signer_that_answers_nonsense_enrols_nothing(mac: Enclave, monkeypatch
     with pytest.raises(hg.HumanGateRefused, match="usable key"):
         _enrol()
 
-    assert not (pl.approval_key_dir() / "approver.pem").exists()
+    assert not (pl.approval_key_dir() / hg.KEY_FILE).exists()
 
 
 def test_the_command_line_enrols_from_a_terminal_only(mac: Enclave, monkeypatch, capsys) -> None:
@@ -267,3 +268,53 @@ def test_the_command_line_enrols_from_a_terminal_only(mac: Enclave, monkeypatch,
     assert "approval key" in capsys.readouterr().out
     assert pl.main(["enroll"]) == 2
     assert pl.main(["enroll", "--replace"]) == 0
+
+
+def test_a_second_enrolment_that_overlaps_the_first_cannot_replace_its_key(mac: Enclave, monkeypatch) -> None:
+    winner = Enclave(pl.state_dir().parent / "winner")
+
+    def other_finishes_while_this_one_is_asked(arguments: list[str]) -> str:
+        monkeypatch.setattr(hg, "_run_signer", winner.run)
+        _enrol()
+        return mac.run(arguments)
+
+    monkeypatch.setattr(hg, "_run_signer", other_finishes_while_this_one_is_asked)
+
+    with pytest.raises(hg.HumanGateRefused, match="already"):
+        _enrol()
+
+    kept = json.loads((pl.approval_key_dir() / hg.KEY_FILE).read_text())
+    assert kept["public_key"] == winner.public
+    assert [path.name for path in pl.approval_key_dir().iterdir()] == [hg.KEY_FILE]
+
+
+@pytest.mark.parametrize("step, replace", [("replace", True), ("link", False)])
+def test_a_key_that_cannot_be_saved_leaves_the_earlier_state(mac: Enclave, monkeypatch, step: str,
+                                                              replace: bool) -> None:
+    if replace:
+        _enrol()
+        _write()
+    folder = pl.approval_key_dir()
+    before = sorted((path.name, path.read_text()) for path in folder.glob("*"))
+
+    def broken(*_args, **_kwargs):
+        raise PermissionError("no")
+
+    monkeypatch.setattr(hg.os, step, broken)
+
+    with pytest.raises(hg.HumanGateRefused, match="could not be saved"):
+        hg.enrol_approval_key(pl.approval_key_dir(), replace=replace)
+
+    assert sorted((path.name, path.read_text()) for path in folder.glob("*")) == before
+
+
+@pytest.mark.parametrize("text", ["", "{", "[]", '{"handle": ""}', '{"handle": "aGFuZGxl"}',
+                                  '{"handle": 5, "public_key": "x"}'])
+def test_a_damaged_key_file_counts_as_no_key(mac: Enclave, text: str) -> None:
+    _enrol()
+    _write()
+    (pl.approval_key_dir() / hg.KEY_FILE).write_text(text, encoding="utf-8")
+
+    assert pl.load_attestation(PROVIDER) is None
+    with pytest.raises(hg.HumanGateRefused, match="enroll"):
+        _write()

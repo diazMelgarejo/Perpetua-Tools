@@ -127,14 +127,35 @@ def _issue_epoch(provider: str) -> str:
         except FileExistsError:
             pass
         except OSError:  # no hard links here: a partly read epoch only makes a record that is refused
-            with contextlib.suppress(FileExistsError), open(path, "x", encoding="utf-8") as handle:
-                handle.write(Path(staged).read_text(encoding="utf-8"))
+            _create_epoch_without_links(path, Path(staged).read_text(encoding="utf-8"))
     finally:
         Path(staged).unlink(missing_ok=True)
     epoch = _live_epoch(provider)
     if not epoch:
         raise ValueError("refused: the attestation was revoked while it was being written")
     return epoch
+
+
+def _create_epoch_without_links(path: Path, text: str) -> None:
+    """Create the epoch under its own name unless one exists. A write that fails removes the file it made, and only
+    that one, so no empty epoch is left to block every later write."""
+    try:
+        handle = open(path, "x", encoding="utf-8")
+    except FileExistsError:
+        return
+    own = None
+    try:
+        with handle:
+            own = os.fstat(handle.fileno())
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        with contextlib.suppress(OSError):
+            found = os.stat(path)
+            if own is not None and (found.st_dev, found.st_ino) == (own.st_dev, own.st_ino):
+                os.unlink(path)
+        raise
 
 
 _SIGNED_DOMAIN = b"perpetua-attestation-v1\x00"
@@ -162,7 +183,7 @@ def load_attestation(provider: str) -> Any:
     A record names the epoch and revocation mark it was written under and is dead once either changes, whatever is
     on disk. Where the system can sign (macOS), a record also needs a signature by the enrolled approval key, so a
     hand-written or older unsigned one has none. Elsewhere a record written before epochs is honoured, as before,
-    until replaced or revoked.
+    until replaced, and only while no revocation has ever left its mark.
     """
     try:
         record = json.loads(attestation_path(provider).read_text(encoding="utf-8"))
@@ -174,10 +195,8 @@ def load_attestation(provider: str) -> Any:
         return {}
     if human_gate.device_owner_required() and not _is_signed(provider, record):
         return None
-    if "epoch" not in record:
-        return record
     try:
-        live = _is_live(provider, record)
+        live = _is_live(provider, record) if "epoch" in record else _revocation_mark(provider) is None
     except (OSError, UnicodeDecodeError):
         return {}
     return record if live else None
@@ -309,8 +328,9 @@ def _append_attestation_audit(provider: str, policy_id: Any, outcome: str, actor
     append_audit(attestation_audit_path(provider), row)
 
 
-def _change_lines(name: str, who: str, fields: list[str]) -> list[str]:
-    lines = [f"Attesting {name}", f"attested by: {who}", *(f"{field}: true" for field in fields)]
+def _change_lines(name: str, who: str, attested_at: str, fields: list[str]) -> list[str]:
+    lines = [f"Attesting {name}", f"attested by: {who}", f"attested at: {attested_at}",
+             *(f"{field}: true" for field in fields)]
     human_gate.require_plain(lines)
     return lines
 
@@ -357,7 +377,8 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     record.update(dict.fromkeys(required, True))
     record["epoch"] = epoch
     record["revocation"] = mark
-    signature = confirm(_change_lines(name, who, required), signed_bytes(record), approval_key_dir())
+    signature = confirm(_change_lines(name, who, record["attested_at"], required), signed_bytes(record),
+                        approval_key_dir())
     if human_gate.device_owner_required():
         record["signature"] = signature
         if not _is_signed(name, record):
