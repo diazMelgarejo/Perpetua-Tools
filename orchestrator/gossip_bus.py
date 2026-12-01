@@ -471,13 +471,13 @@ class GossipBus:
 
             text = json.dumps(payload)
             embedding = await get_embedding(text)
+            store = get_lance_store(dim=len(embedding))  # the vector says its own size: no second probe
             if not await self._holds(row_id, claim):
                 return "superseded"
-            store = get_lance_store(dim=len(embedding))  # the vector says its own size: no second probe
             await store.add(row_id=row_id, text=text, embedding=embedding)
             # A takeover between the hold check and the vector write must not mark us embedded or retry others.
             if not await self._holds(row_id, claim):
-                return "superseded"
+                return "superseded"  # a takeover won after the vector write; status stays with the owner
             outcome = status = "embedded"
         except local_model_gate.LocalModelRefused:
             outcome, status = "refused", if_refused  # another model holds the host

@@ -125,6 +125,23 @@ class _Store:
         self.added.append(row_id)
 
 
+def _late_holder_after_takeover(db_file: str, lance_file: str, old_claim: str, is_ready, may_write) -> None:
+    """Child process: resume a stale claim after takeover and attempt the vector/status writes."""
+    from orchestrator.memory_store import EmbeddingStore, _lance_stores
+
+    _lance_stores.clear()
+    store = EmbeddingStore(lance_file, dim=4)
+    is_ready.set()
+    assert may_write.wait(10)
+    asyncio.run(store.add(row_id=1, text="late", embedding=[0.1, 0.2, 0.3, 0.4]))
+    with sqlite3.connect(db_file) as db:
+        db.execute(
+            "UPDATE gossip SET embed_status = ? WHERE id = 1 AND embed_status = ?",
+            ("failed", old_claim),
+        )
+        db.commit()
+
+
 def _bus_with(tmp_path: Path, statuses: list[str], *, age_s: float = 3600) -> GossipBus:
     """A database holding one old event per status, ids 1..n, plus a fresh trigger event as the last row."""
     path = tmp_path / "bus.db"
@@ -532,3 +549,54 @@ def test_a_takeover_between_the_hold_check_and_the_vector_write_changes_nothing(
 
     assert store.added.count(1) == 1
     assert _statuses(tmp_path / "bus.db")[0] == "embedded"
+
+
+def test_separate_processes_keep_one_vector_row_after_a_takeover(tmp_path: Path) -> None:
+    """A late first holder and the takeover writer must leave one Lance row and the owner's status."""
+    pytest.importorskip("lancedb", reason="lancedb not installed — skipping vector store tests")
+    import multiprocessing as mp
+
+    from orchestrator.memory_store import EmbeddingStore, _lance_stores
+
+    db_path = tmp_path / "bus.db"
+    lance_path = tmp_path / "vectors.lance"
+    _bus_with(tmp_path, ["pending"])
+    claim = f"retrying:{int(time.time())}:0"
+    with sqlite3.connect(db_path) as db:
+        db.execute("UPDATE gossip SET embed_status = ? WHERE id = 1", (claim,))
+        db.commit()
+
+    ctx = mp.get_context("spawn")
+    ready = ctx.Event()
+    go = ctx.Event()
+    proc = ctx.Process(
+        target=_late_holder_after_takeover,
+        args=(str(db_path), str(lance_path), claim, ready, go),
+    )
+    proc.start()
+    assert ready.wait(10)
+    takeover = f"retrying:{int(time.time())}:1"
+    with sqlite3.connect(db_path) as db:
+        taken = db.execute(
+            "UPDATE gossip SET embed_status = ? WHERE id = 1 AND embed_status = ?",
+            (takeover, claim),
+        )
+        db.commit()
+        assert taken.rowcount == 1
+    _lance_stores.clear()
+    owner = EmbeddingStore(str(lance_path), dim=4)
+    asyncio.run(owner.add(row_id=1, text="owner", embedding=[0.1, 0.2, 0.3, 0.4]))
+    with sqlite3.connect(db_path) as db:
+        db.execute(
+            "UPDATE gossip SET embed_status = ? WHERE id = 1 AND embed_status = ?",
+            ("embedded", takeover),
+        )
+        db.commit()
+    go.set()
+    proc.join(10)
+    assert proc.exitcode == 0
+
+    _lance_stores.clear()
+    rows = asyncio.run(EmbeddingStore(str(lance_path), dim=4).search([0.1, 0.2, 0.3, 0.4], limit=10))
+    assert [row["row_id"] for row in rows] == [1]
+    assert _statuses(db_path)[0] == "embedded"
