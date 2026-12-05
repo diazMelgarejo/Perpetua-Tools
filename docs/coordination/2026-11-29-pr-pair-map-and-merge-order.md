@@ -30,21 +30,23 @@ main
 
 ### Two gaps in pair B
 
-Passing checks cover neither:
+At the time of the report:
 
 1. Orama #534 carries an out-of-date copy of #526's default settings. It lacks the new Google
    providers and the one-local-model route rule, and the repository's own drift check fails on it.
 2. Orama's checks pin an older Perpetua-Tools commit without the model gate, so #534 was never
-   tested there against #526.
+   tested there against #526. The branch pin now points to the remediated PT #526 head.
+   Before release, confirm that the pin identifies the merged producer.
 
 ## Merge order
 
 1. PT #526.
 2. Orama #534: refresh the vendored settings (needs the operator's explicit confirmation) and move
    the pin to a Perpetua-Tools `main` commit that contains #526.
-3. Orama #535 at any time; then #534.
-4. This Lane 1 branch into PT #527, then #527 into `main`, keeping both sides of the memory files
+3. This Lane 1 branch into PT #527, then #527 into `main`, keeping both sides of the memory files
    that conflict with #526.
+
+Orama #535 is independent and can merge once its own review and checks are complete.
 
 ## Lane 1: what was corrected here
 
