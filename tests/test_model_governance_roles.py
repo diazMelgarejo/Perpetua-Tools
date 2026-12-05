@@ -8,6 +8,7 @@ from perpetua_tools.model_governance import (
     LaunchSpec,
     EscalationProof,
     ModelGovernanceError,
+    default_launch,
     assert_launch_allowed,
     plan_launch,
 )
@@ -25,12 +26,12 @@ pytestmark = pytest.mark.unit
         ("openai", "gpt-6.1-sol", "medium", "planning", "gpt-6.1-sol", False),
         ("openai", "gpt-6.1-sol", "medium", "execution", "gpt-5.6-terra", True),
         ("openai", "gpt-6-luna", "medium", "execution", "gpt-6-luna", False),
-        ("google", "gemini-3.8-flash", "medium", "execution", "gemini-3.8-flash", False),
+        ("google", "gemini-4-hydrogen", "medium", "execution", "gemini-4-hydrogen", False),
         ("google", "gemini-3.5-flash-lite", "medium", "execution", "gemini-3.5-flash-lite", False),
         ("google", "gemini-flash-latest", "medium", "execution", "gemini-flash-latest", False),
-        ("google", "gemini-pro-latest", "medium", "planning", "gemini-3.8-flash", True),
-        ("google", "gemini-pro-latest", "medium", "execution", "gemini-3.8-flash", True),
-        ("google", "gemini-4-argon", "medium", "execution", "gemini-3.8-flash", True),
+        ("google", "gemini-pro-latest", "medium", "planning", "gemini-4-hydrogen", True),
+        ("google", "gemini-pro-latest", "medium", "execution", "gemini-4-hydrogen", True),
+        ("google", "gemini-4-argon", "medium", "execution", "gemini-4-hydrogen", True),
         ("anthropic", "claude-haiku-5-5", "medium", "execution", "claude-haiku-5-5", False),
     ],
 )
@@ -131,3 +132,25 @@ def test_google_gemini_4_argon_requires_budget_cap() -> None:
         effort="medium", fast=False, budget_cap="max_spend_usd=10.00",
     )
     assert_launch_allowed(spec, proof=proof_with_cap, now=now)
+
+
+def test_the_previous_google_default_is_still_launchable_by_name_without_approval() -> None:
+    """Gemini 4 Hydrogen is the default; 3.8 Flash stays available when asked for by name."""
+    spec = LaunchSpec("google", "gemini-3.8-flash", "medium", False)
+    plan = plan_launch(spec, task_kind="execution")
+    assert plan.requires_human_approval is False
+    assert plan.effective == spec
+    assert default_launch("google").launch_id == "gemini-4-hydrogen"
+
+
+@pytest.mark.parametrize("effort, fast", [("high", False), ("medium", True)])
+def test_a_named_alternate_keeps_its_effort_and_fast_pins(effort: str, fast: bool) -> None:
+    """An alternate row is as strict as the default row."""
+    with pytest.raises(ModelGovernanceError, match="requires"):
+        plan_launch(LaunchSpec("google", "gemini-3.8-flash", effort, fast), task_kind="execution")
+
+
+def test_a_google_model_with_no_row_is_still_refused() -> None:
+    """The alternate list is explicit: nothing else becomes launchable."""
+    with pytest.raises(ModelGovernanceError, match="unlisted role model"):
+        plan_launch(LaunchSpec("google", "gemini-3.7-flash", "medium", False), task_kind="execution")

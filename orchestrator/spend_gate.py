@@ -22,7 +22,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import importlib.util
-import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,14 +94,8 @@ class SpendGate:
         self.audit_path = spend / f"{provider}-spend-audit.jsonl"
 
     def _attestation(self) -> Any:
-        """The operator's attestation record: None when absent, ``{}`` when unreadable (both refuse)."""
-        path = _pl.attestation_path(self.provider)
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError):
-            return {}
+        """The record that carries authority now: None when there is none, ``{}`` when unreadable (both refuse)."""
+        return _pl.load_attestation(self.provider)
 
     def preflight(self, prompt_chars: int, hold_seconds: float, max_tokens: int | None = None) -> dict:
         """Check the operator attestation, then reserve the projected cost for ``hold_seconds``.

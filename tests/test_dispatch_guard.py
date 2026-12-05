@@ -319,3 +319,42 @@ def test_writable_ancestor_fails_before_effect(tmp_path: Path) -> None:
 
     with pytest.raises(PermissionError, match="ancestor"):
         asyncio.run(DispatchGuard(state).execute(DispatchRequest("a", "echo", "echo", "review", "code"), effect))
+
+
+def test_an_effect_that_sent_nothing_releases_its_claim(tmp_path: Path) -> None:
+    from orchestrator.dispatch_guard import DispatchGuard, DispatchRequest, NotSent
+
+    request = DispatchRequest(scope="a", provider="echo", model="one", goal="review", prompt="code")
+    effects: list[str] = []
+
+    async def effect() -> dict:
+        effects.append("tried")
+        if len(effects) == 1:
+            raise NotSent("the host was busy")
+        return {"ok": True}
+
+    with pytest.raises(NotSent):
+        asyncio.run(DispatchGuard(tmp_path).execute(request, effect))
+    assert asyncio.run(DispatchGuard(tmp_path).execute(request, effect)) == {"ok": True}
+    assert effects == ["tried", "tried"]
+
+
+@pytest.mark.parametrize("worker", ["_ollama_mac_worker", "_lmstudio_mac_worker"])
+def test_a_gate_refusal_in_a_local_worker_says_nothing_was_sent(monkeypatch: pytest.MonkeyPatch, worker: str) -> None:
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from orchestrator import worker_registry
+    from orchestrator.dispatch_guard import NotSent
+    from perpetua_tools import local_model_gate
+
+    @asynccontextmanager
+    async def refuse(engine, model, url):
+        raise local_model_gate.LocalModelBusy("another model is loaded", "ollama:chat")
+        yield
+
+    monkeypatch.setattr(local_model_gate, "local_slot_async", refuse)
+    spec = SimpleNamespace(prompt="p", metadata={}, role=None, specialization=None, constraints={}, intent="i")
+
+    with pytest.raises(NotSent, match="another model is loaded"):
+        asyncio.run(getattr(worker_registry, worker)(spec))
