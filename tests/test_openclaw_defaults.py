@@ -539,3 +539,37 @@ def test_drift_still_names_an_unexpected_model(data: dict, name: str) -> None:
     config["agents"]["defaults"]["model"]["fallbacks"] = [name]
 
     assert name in json.dumps(od.drift(data, config))
+
+
+def test_validation_cli_does_not_echo_input_derived_diagnostics(
+    data: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Invalid input cannot put its credential material in CLI diagnostics."""
+    secret = "sk-" + "Z9" * 15
+    data["manual_only"][secret] = {"enabled": True}
+    path = tmp_path / "invalid.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert od.main(["--data", str(path), "--validate"]) == 1
+    report = capsys.readouterr()
+    assert report.out == "invalid OpenClaw defaults\n"
+    assert report.err == ""
+    assert od.main(["--data", str(path), "--render-patch"]) == 2
+    report = capsys.readouterr()
+    assert report.out == ""
+    assert report.err == "refusing: the defaults are invalid\n"
+
+
+def test_task_like_text_is_valid_and_prefixed_key_is_rejected(data: dict) -> None:
+    """Distinguish an embedded word from a key prefix at a real boundary."""
+    data["updated"] = "task-documentationstandardization"
+    assert not od.validate(data)
+    data["updated"] = "credential " + "sk-" + "X9" * 15
+    assert od.validate(data)
+
+
+def test_both_gemini_38_flash_routes_render_with_medium_thinking(data: dict) -> None:
+    """The route alias must not inherit the global high-effort setting."""
+    routes = od.render_patch(data)["agents"]["defaults"]["models"]
+    for route in ("google/gemini-3.8-flash", "gemini-main/gemini-3.8-flash"):
+        assert routes[route]["params"]["thinking"] == "medium"
