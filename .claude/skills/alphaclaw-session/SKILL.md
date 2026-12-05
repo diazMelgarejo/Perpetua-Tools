@@ -266,7 +266,8 @@ for name, prov in cfg['models']['providers'].items():
 | `autoresearcher` | `lmstudio-win/qwen3.5-27b-claude-4.6-opus-reasoning-distilled-v2` | Win RTX | ~116s | gemini-3.8-flash |
 
 **Current policy (2026-11-08):** the historical matrix above is not current
-fleet qualification. Gemini 3.8 Flash is the general default; Gemini 3.5
+fleet qualification. Gemini 4 Hydrogen is the general default (replaced 3.8
+Flash on 2026-12-05, which stays available by name); Gemini 3.5
 Flash-Lite is the economy/subagent tier. Only direct Google's
 `gemini-flash-latest` is an automatic Google fallback. Pro and OpenRouter
 Argon require verified human escalation, even for planning; Argon also needs

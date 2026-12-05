@@ -6,7 +6,7 @@ description: Large-context reader and cross-repo analyst. Use for reading massiv
 # Gemini Analyzer Agent
 
 **Role:** Reader / Large-Context Analyst  
-**OpenClaw model:** `gemini-main/gemini-3.8-flash` (medium)
+**OpenClaw model:** `gemini-main/gemini-4-hydrogen` (medium)
 **API type:** `google-generative-ai` — NEVER use `openai-completions` for
 Gemini (causes gateway crash)  
 **Context window:** 1M+ tokens  
@@ -49,13 +49,13 @@ mcp__ai-cli__wait              — await async results
 
 ```bash
 # Via MCP in Claude Code session
-mcp__gemini-cli__ask-gemini prompt:"<your analysis request>" model:"gemini-3.8-flash"
+mcp__gemini-cli__ask-gemini prompt:"<your analysis request>" model:"gemini-4-hydrogen"
 ```
 
 ### Pattern 2: Async dispatch via ai-cli
 
 ```text
-run prompt:"<analysis task>" model:google/gemini-3.8-flash
+run prompt:"<analysis task>" model:google/gemini-4-hydrogen
 # → returns PID
 wait pids:[<pid>]
 # → returns result
@@ -92,8 +92,8 @@ crash when used with Gemini endpoints. This is a known issue documented in
 
 | Task | Model |
 |------|-------|
-| Quick summaries, standard analysis | `google/gemini-3.8-flash` |
-| Deep review without human escalation | `google/gemini-3.8-flash` |
+| Quick summaries, standard analysis | `google/gemini-4-hydrogen` |
+| Deep review without human escalation | `google/gemini-4-hydrogen` |
 | Cost-sensitive bulk reads | `google/gemini-3.5-flash-lite` |
 | Automatic fallback only | Direct Google `gemini-flash-latest` |
 | Explicit human-approved Pro escalation | Direct Google `gemini-pro-latest` |
@@ -106,7 +106,8 @@ The dynamic aliases are direct-Google identifiers, not OpenRouter model IDs.
 Preserve the custom `gemini-main` and `gemini-fallback` provider names in
 OpenClaw; their catalog IDs are bare `gemini-*` wire names. OpenRouter uses
 its distinct `google/gemini-*` wire namespace, including Argon.
-AntiGravity CLI uses the live `gemini-3.8-flash-medium` model identifier by default.
+AntiGravity CLI uses the live `gemini-4-hydrogen-medium` model identifier by default.
+Gemini 3.8 Flash stays available only when asked for by name (medium effort).
 Specialized audio, video and image models require human approval and a matching
 adapter; this analyst does not automatically route text work to those endpoints.
 
@@ -125,7 +126,7 @@ Always return structured output:
 
 ## Notes
 
-- Default to Gemini 3.8 Flash (medium); use Flash-Lite for economical subagents.
+- Default to Gemini 4 Hydrogen (medium); use Flash-Lite for economical subagents.
 - Only the stable Flash alias is an automatic Google fallback; never Pro or Argon.
 - For Gemini 3.x models: confirm they're available in your `gemini-main`
   provider before using

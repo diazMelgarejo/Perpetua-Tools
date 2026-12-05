@@ -31,7 +31,7 @@ def test_the_shipped_defaults_validate_cleanly(data: dict) -> None:
 
 def test_the_default_chain_has_the_agreed_order_and_no_mac_lm_studio(data: dict) -> None:
     chain = od.chain_for(data)
-    assert chain == [W_AND_B, "google/gemini-3.8-flash", "ollama/qwen3.5:9b-mlx", "openrouter/free"]
+    assert chain == [W_AND_B, "google/gemini-4-hydrogen", "ollama/qwen3.5:9b-mlx", "openrouter/free"]
     assert not any(m.startswith("lmstudio-mac/") for m in chain)
 
 
@@ -116,7 +116,7 @@ def test_drift_ignores_fields_openclaw_adds_to_a_model_entry_but_catches_a_real_
     assert od.drift(data, config) == []
     config["models"]["providers"]["google"]["models"][0]["maxTokens"] = 1
     found = od.drift(data, config)
-    assert len(found) == 1 and found[0]["path"].endswith("gemini-3.8-flash.maxTokens")
+    assert len(found) == 1 and found[0]["path"].endswith("gemini-4-hydrogen.maxTokens")
 
 
 def test_only_biafra_renders_an_identity_because_the_live_autoresearcher_has_none(data: dict) -> None:
@@ -233,7 +233,7 @@ GATED_GOOGLE = {"gemini-main/gemini-pro-latest", "openrouter/google/gemini-4-arg
 def test_the_pinned_google_providers_keep_their_names_keys_and_bare_model_ids(data: dict) -> None:
     expected = {
         "gemini-main": ("OPENCLAW_MODELS_PROVIDERS_GEMINI_MAIN_APIKEY",
-                        ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-pro-latest"]),
+                        ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-pro-latest"]),
         "gemini-fallback": ("OPENCLAW_MODELS_PROVIDERS_GEMINI_FALLBACK_APIKEY", ["gemini-flash-latest"]),
     }
     for name, (key_name, ids) in expected.items():

@@ -373,7 +373,7 @@ def render_patch(data: dict[str, Any], shape: str = "entries") -> dict[str, Any]
 
 
 def _leaves(obj: Any, path: tuple[str, ...] = ()):
-    """Yield (key tuple, value). Tuples, not dotted strings: model ids such as google/gemini-3.8-flash contain dots."""
+    """Yield (key tuple, value). Tuples, not dotted strings: model ids such as google/gemini-3.5-flash-lite contain dots."""
     if isinstance(obj, dict):
         for k, v in obj.items():
             yield from _leaves(v, (*path, k))
