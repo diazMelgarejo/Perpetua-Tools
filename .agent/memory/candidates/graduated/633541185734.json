@@ -1,0 +1,40 @@
+{
+  "id": "633541185734",
+  "key": "manual_633541",
+  "name": "manual_633541",
+  "claim": "Claim only the attribute you actually checked: verifying that a cell is italic says nothing about its colour. Name each checked property in the report.",
+  "conditions": [
+    "reporting",
+    "verification"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:21.415449+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:21.415449+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:21.415449+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:21.538011+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A partial check reported as a full one misleads the next reader.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:21.415449+00:00"
+      ],
+      "lessons_sha": "2822cf2fdd94"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:21.538001+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A partial check reported as a full one misleads the next reader.",
+  "supersedes": null
+}

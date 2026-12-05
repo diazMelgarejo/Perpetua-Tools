@@ -1,0 +1,41 @@
+{
+  "id": "4481adac60d7",
+  "key": "manual_4481ad",
+  "name": "manual_4481ad",
+  "claim": "Fakes of a hosted platform prove wiring only. Also run the reader over a real export locally, count the rows it cannot read, and explain every one before relying on its state.",
+  "conditions": [
+    "fakes",
+    "smoke-test",
+    "testing"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:22.454017+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:22.454017+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:22.454017+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:22.574802+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Green tests can coexist with a reader that loads nothing.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:22.454017+00:00"
+      ],
+      "lessons_sha": "0ad9b97cd906"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:22.574793+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Green tests can coexist with a reader that loads nothing.",
+  "supersedes": null
+}

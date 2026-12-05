@@ -1,0 +1,41 @@
+{
+  "id": "4dbc479f13a7",
+  "key": "manual_4dbc47",
+  "name": "manual_4dbc47",
+  "claim": "When rebuilding history from chat messages, remove repeated multi-line posts by date and line, keep each source message identifier, and let recorded system data win; messages only fill gaps the records leave open.",
+  "conditions": [
+    "data-extraction",
+    "dedupe",
+    "provenance"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:20.390395+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:20.390395+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:20.390395+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:20.513440+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Reposts and late reports otherwise create duplicate or contradicting events.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:20.390395+00:00"
+      ],
+      "lessons_sha": "e4456c588ff1"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:20.513430+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Reposts and late reports otherwise create duplicate or contradicting events.",
+  "supersedes": null
+}

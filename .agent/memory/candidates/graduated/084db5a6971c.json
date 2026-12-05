@@ -1,0 +1,39 @@
+{
+  "id": "084db5a6971c",
+  "key": "manual_084db5",
+  "name": "manual_084db5",
+  "claim": "Keep a deployment's time zone out of tracked files: store timestamps in UTC, read the runtime or document time zone only at display and input boundaries, and never hardcode a zone name or offset.",
+  "conditions": [
+    "utc timezone privacy portability"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:34:06.551481+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:34:06.551481+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:34:06.551481+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:34:06.732055+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Avoids leaking location and keeps multi-zone display consistent.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:34:06.551481+00:00"
+      ],
+      "lessons_sha": "a43d4f061494"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:34:06.732037+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Avoids leaking location and keeps multi-zone display consistent.",
+  "supersedes": null
+}

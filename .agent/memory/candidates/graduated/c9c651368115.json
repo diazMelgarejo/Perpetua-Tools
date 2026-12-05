@@ -1,0 +1,40 @@
+{
+  "id": "c9c651368115",
+  "key": "manual_c9c651",
+  "name": "manual_c9c651",
+  "claim": "Insert only settled events into a record. Hold ambiguous ones in a listed queue with the reason, and leave unknown values blank rather than guessing.",
+  "conditions": [
+    "data-quality",
+    "holds"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:20.597455+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:20.597455+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:20.597455+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:20.719934+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A guessed value is indistinguishable from a recorded one later.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:20.597455+00:00"
+      ],
+      "lessons_sha": "c6c0b603923c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:20.719925+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A guessed value is indistinguishable from a recorded one later.",
+  "supersedes": null
+}

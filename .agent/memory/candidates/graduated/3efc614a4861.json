@@ -1,0 +1,41 @@
+{
+  "id": "3efc614a4861",
+  "key": "manual_3efc61",
+  "name": "manual_3efc61",
+  "claim": "Library row insertion in a spreadsheet file may not move formulas, links, validation ranges or filters. Remap or re-anchor them, then prove with a cell-level diff against a backup that untouched cells, links and comments are unchanged.",
+  "conditions": [
+    "openpyxl",
+    "spreadsheet",
+    "verification"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:20.803497+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:20.803497+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:20.803497+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:20.926152+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Silent shifts corrupt a workbook without raising an error.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:20.803497+00:00"
+      ],
+      "lessons_sha": "af5da673a6dd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:20.926143+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Silent shifts corrupt a workbook without raising an error.",
+  "supersedes": null
+}

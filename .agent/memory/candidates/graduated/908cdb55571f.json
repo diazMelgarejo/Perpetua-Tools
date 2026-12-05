@@ -1,0 +1,40 @@
+{
+  "id": "908cdb55571f",
+  "key": "manual_908cdb",
+  "name": "manual_908cdb",
+  "claim": "A handoff package should open with a README, carry a checksum manifest, be unzipped and tested before delivery, be scanned for secrets, personal data and location details, and list what was left out.",
+  "conditions": [
+    "handoff",
+    "packaging"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:23.279955+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:23.279955+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:23.279955+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:23.402694+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The receiver cannot verify what the sender never checked.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:23.279955+00:00"
+      ],
+      "lessons_sha": "d9d95ffaa709"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:23.402682+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The receiver cannot verify what the sender never checked.",
+  "supersedes": null
+}

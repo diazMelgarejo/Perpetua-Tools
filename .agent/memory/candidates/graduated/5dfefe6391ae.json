@@ -1,0 +1,41 @@
+{
+  "id": "5dfefe6391ae",
+  "key": "manual_5dfefe",
+  "name": "manual_5dfefe",
+  "claim": "A comparison between a working copy and its source must resolve cells that inherit values through formulas; otherwise it reports false differences and can hide real ones.",
+  "conditions": [
+    "diff",
+    "spreadsheet",
+    "verification"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:21.213864+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:21.213864+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:21.213864+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:21.336336+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Unresolved references look like data mismatches.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:21.213864+00:00"
+      ],
+      "lessons_sha": "6958595773a3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:21.336325+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Unresolved references look like data mismatches.",
+  "supersedes": null
+}
