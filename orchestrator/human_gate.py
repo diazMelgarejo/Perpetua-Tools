@@ -29,7 +29,7 @@ import logging
 import os
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import tempfile
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -158,13 +158,19 @@ def approval_key_lock(key_dir: Path) -> Iterator[None]:
     """Serialize key publication and signed attestation commits on this host."""
     from orchestrator.provider_limits import ATTESTATION_LOCK_SECONDS, _file_lock_module
 
-    key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     locks = _file_lock_module()
+    stack = ExitStack()
     try:
-        with locks.locked(key_dir / ".approval-key.lock", ATTESTATION_LOCK_SECONDS):
-            yield
+        key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        stack.enter_context(locks.locked(key_dir / ".approval-key.lock", ATTESTATION_LOCK_SECONDS))
     except locks.LockTimeout:
+        stack.close()
         raise HumanGateRefused("refused: approval key is busy; nothing changed") from None
+    except OSError:
+        stack.close()
+        raise HumanGateRefused("refused: the approval key storage is unavailable") from None
+    with stack:
+        yield
 
 
 def _publish_key(key_dir: Path, text: str, replace: bool) -> None:

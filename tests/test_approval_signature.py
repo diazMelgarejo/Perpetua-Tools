@@ -318,3 +318,37 @@ def test_a_damaged_key_file_counts_as_no_key(mac: Enclave, text: str) -> None:
     assert pl.load_attestation(PROVIDER) is None
     with pytest.raises(hg.HumanGateRefused, match="enroll"):
         _write()
+
+
+def test_signed_attestation_refuses_when_approval_key_storage_is_unavailable(
+        mac: Enclave, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lock setup failures become HumanGateRefused so ``_attest`` reports a refusal, not a traceback."""
+    _enrol()
+    key_dir = pl.approval_key_dir()
+    real_mkdir = Path.mkdir
+
+    def refuse_key_dir(self: Path, *args: object, **kwargs: object) -> None:
+        if Path(self) == key_dir:
+            raise PermissionError("no")
+        return real_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", refuse_key_dir)
+
+    with pytest.raises(hg.HumanGateRefused, match="approval key storage is unavailable"):
+        _write()
+
+    assert pl.load_attestation(PROVIDER) is None
+
+
+def test_approval_key_lock_does_not_relabel_protected_write_errors(
+        mac: Enclave, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Errors from the body under the lock stay as themselves, not lock-setup refusals."""
+    _enrol()
+
+    def boom(*_args: object, **_kwargs: object) -> Path:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pl, "_install_record", boom)
+
+    with pytest.raises(OSError, match="disk full"):
+        _write()

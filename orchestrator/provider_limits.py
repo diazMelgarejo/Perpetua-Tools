@@ -46,6 +46,10 @@ _RATE = re.compile(r"\b429\b|too many requests|rate.?limit|concurrency limit", r
 
 ATTESTATION_LOCK_SECONDS = 30
 _AUDIT_FORBIDDEN = {"prompt", "answer", "api_key", "key", "token", "text", "stdout", "stderr", "body"}
+# Record metadata written beside policy facts; a required fact with one of these names collides on write.
+_ATTESTATION_METADATA_FIELDS = frozenset(
+    {"provider", "attested_at", "attested_by", "epoch", "revocation", "signature"}
+)
 
 
 class ProviderPolicyError(RuntimeError):
@@ -570,6 +574,10 @@ def _validate(policy: Mapping[str, Any]) -> None:
              and not isinstance(att["max_age_days"], bool) and att["max_age_days"] > 0,
              "operator_attestation needs required true and max_age_days > 0")
         need(isinstance(att["fields"], list) and bool(att["fields"]), "operator_attestation.fields is required")
+        for field in att["fields"]:
+            need(isinstance(field, str) and bool(field), "operator_attestation.fields must be non-empty strings")
+            need(field not in _ATTESTATION_METADATA_FIELDS,
+                 f"operator_attestation.fields must not use record metadata name {field!r}")
         refs = policy["official_references"]
         need(isinstance(refs, list) and bool(refs), "official_references is required")
         for ref in refs:

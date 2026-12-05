@@ -74,6 +74,7 @@ def test_the_policy_covers_both_causes_of_a_402(policy) -> None:
         lambda p: p["official_references"][0]["facts"][0].update(expect="("),   # bad regex
         lambda p: p["key_env_vars"].update(api_key="sk-live-abcdef0123456789abcdef"),  # a value, not a name
         lambda p: p["operator_attestation"].update(max_age_days=0),
+        lambda p: p["operator_attestation"].update(fields=["signature", "plan_is_free"]),
         lambda p: p.update(stop_on_http=[]),
     ],
 )
@@ -83,6 +84,16 @@ def test_a_bad_policy_fails_closed(policy, tmp_path: Path, mutate) -> None:
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(bad))
     with pytest.raises(pl.ProviderPolicyError):
+        pl.load_policy(path)
+
+
+@pytest.mark.parametrize("field", sorted(pl._ATTESTATION_METADATA_FIELDS))
+def test_a_policy_cannot_require_record_metadata_as_a_fact(policy, tmp_path: Path, field: str) -> None:
+    bad = copy.deepcopy(policy)
+    bad["operator_attestation"]["fields"] = [field]
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(bad))
+    with pytest.raises(pl.ProviderPolicyError, match="record metadata"):
         pl.load_policy(path)
 
 
