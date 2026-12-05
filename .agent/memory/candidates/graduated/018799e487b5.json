@@ -1,0 +1,39 @@
+{
+  "id": "018799e487b5",
+  "key": "manual_018799",
+  "name": "manual_018799",
+  "claim": "For Apps Script work with clasp, never bind .clasp.json inside a git worktree and never leave a standing OAuth token on disk: stage outside git with owner-only file modes, exclude tests, docs and fixtures with .claspignore, run a preflight, and wrap each action in a session that revokes the token on exit.",
+  "conditions": [
+    "apps-script clasp oauth preflight"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:34:05.551615+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:34:05.551615+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:34:05.551615+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:34:05.735451+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Prevents committed credentials, standing-token exposure and fixture upload.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:34:05.551615+00:00"
+      ],
+      "lessons_sha": "2e9cb9e434df"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:34:05.735433+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Prevents committed credentials, standing-token exposure and fixture upload.",
+  "supersedes": null
+}

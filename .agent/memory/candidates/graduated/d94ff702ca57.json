@@ -1,0 +1,39 @@
+{
+  "id": "d94ff702ca57",
+  "key": "manual_d94ff7",
+  "name": "manual_d94ff7",
+  "claim": "Keep decorative divider colours separate from interactive control borders, so every input, select and textarea meets the WCAG 3:1 non-text contrast ratio against both its own fill and the page background; pair this with 44px touch targets, 16px input text, tabular numerals, aria-required markers, role=alert inline errors and honest helper copy about which clock prefills a time.",
+  "conditions": [
+    "accessibility wcag contrast forms"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:34:05.143801+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:34:05.143801+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:34:05.143801+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:34:05.421701+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Pale card borders reused on controls fail the 3:1 component contrast requirement.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:34:05.143801+00:00"
+      ],
+      "lessons_sha": "00f807ed5316"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:34:05.421683+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Pale card borders reused on controls fail the 3:1 component contrast requirement.",
+  "supersedes": null
+}
