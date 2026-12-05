@@ -424,3 +424,29 @@ def test_an_ordinary_name_in_any_script_is_still_accepted(monkeypatch) -> None:
     _terminal(monkeypatch, hg.PHRASE)
 
     assert _write(who="José Ñ. 山田").is_file()
+
+
+def test_cleanup_failure_preserves_key_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A failed staging unlink cannot hide key publication or a refused overwrite."""
+    unlink = Path.unlink
+
+    def fail_cleanup(path: Path, *args: object, **kwargs: object) -> None:
+        if path.name.startswith(f".{hg.KEY_FILE}."):
+            raise PermissionError("staging handle busy")
+        unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_cleanup)
+    hg._publish_key(tmp_path, "first", replace=False)
+    with pytest.raises(hg.HumanGateRefused, match="already"):
+        hg._publish_key(tmp_path, "other", replace=False)
+    assert (tmp_path / hg.KEY_FILE).read_text(encoding="utf-8") == "first"
+    assert "Could not remove approval key staging file" in caplog.text
+
+
+def test_signature_verification_refuses_unencodable_key(tmp_path: Path) -> None:
+    """A malformed enrolled key must deny without throwing."""
+    key = {"handle": "aA==", "public_key": chr(0xD800)}
+    (tmp_path / hg.KEY_FILE).write_text(json.dumps(key), encoding="utf-8")
+    assert hg.signature_is_valid(b"attestation", "cHJvb2Y=", tmp_path) is False

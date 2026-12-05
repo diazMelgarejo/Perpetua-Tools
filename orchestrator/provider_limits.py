@@ -115,7 +115,19 @@ def _issue_epoch(provider: str) -> str:
     if current:
         return current
     path = attestation_epoch_path(provider)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    locks = _file_lock_module()
+    try:
+        with locks.locked(path.with_suffix(".epoch.lock"), ATTESTATION_LOCK_SECONDS):
+            return _publish_epoch(provider, path)
+    except locks.LockTimeout:
+        raise ValueError("refused: another epoch publication is in progress") from None
+
+
+def _publish_epoch(provider: str, path: Path) -> str:
+    """Reuse the winner or publish a complete epoch under the epoch writer lock."""
+    current = _live_epoch(provider)
+    if current:
+        return current
     fd, staged = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -123,11 +135,11 @@ def _issue_epoch(provider: str) -> str:
             handle.flush()
             os.fsync(handle.fileno())
         try:
-            os.link(staged, path)  # complete before it has the name, and never over another writer's epoch
+            os.link(staged, path)
         except FileExistsError:
             pass
-        except OSError:  # no hard links here: move the complete staged file, and never over another writer's epoch
-            _create_epoch_without_links(path, staged)
+        except OSError:
+            _create_epoch_without_links(path, Path(staged))
     finally:
         Path(staged).unlink(missing_ok=True)
     epoch = _live_epoch(provider)
@@ -170,66 +182,21 @@ def _rename_exclusive(src: Path, dst: Path) -> None:
     raise OSError(err, os.strerror(err), str(dst))
 
 
-def _discard_own_epoch(path: Path, own: os.stat_result) -> None:
-    """Remove ``path`` only when it is still the inode we created.
-
-    Rename it aside first and check the trash inode before unlinking. A revocation that deletes our empty file and
-    another writer that creates a replacement must not lose that replacement to a path-based unlink.
-    """
-    trash = path.with_name(f".{path.name}.{own.st_ino}.dead")
-    with contextlib.suppress(OSError):
-        os.rename(path, trash)
-        try:
-            found = os.stat(trash)
-        except OSError:
-            return
-        if (found.st_dev, found.st_ino) == (own.st_dev, own.st_ino):
-            with contextlib.suppress(OSError):
-                os.unlink(trash)
-            return
-        with contextlib.suppress(OSError):
-            os.rename(trash, path)  # put the other writer's epoch back under the live name
-
-
-def _create_epoch_by_exclusive_create(path: Path, text: str) -> None:
-    """Fallback when exclusive rename is unavailable: create the name, write it, discard only our inode on failure."""
-    try:
-        handle = open(path, "x", encoding="utf-8")
-    except FileExistsError:
-        return
-    own = None
-    try:
-        # Keep the fd open through cleanup so our inode cannot be reused by a replacement epoch.
-        own = os.fstat(handle.fileno())
-        handle.write(text)
-        handle.flush()
-        os.fsync(handle.fileno())
-    except BaseException:
-        if own is not None:
-            _discard_own_epoch(path, own)
-        raise
-    finally:
-        handle.close()
-
-
-def _create_epoch_without_links(path: Path, staged: str | Path) -> None:
-    """Publish the already-complete staged epoch under ``path`` without replacing another writer's file.
-
-    Prefer an exclusive rename of the durable staged file. When the platform cannot do that, fall back to exclusive
-    create plus inode-safe discard so a failed write never unlinks a replacement epoch.
-    """
+def _create_epoch_without_links(path: Path, staged: Path) -> None:
+    """Publish the synced staging file when the epoch writer lock is held."""
     import errno as errno_mod
 
-    staged_path = Path(staged)
     try:
-        _rename_exclusive(staged_path, path)
-        return
+        _rename_exclusive(staged, path)
     except FileExistsError:
         return
     except OSError as exc:
-        if getattr(exc, "errno", None) not in (errno_mod.ENOSYS, errno_mod.EINVAL):
+        if exc.errno not in (errno_mod.ENOSYS, errno_mod.EINVAL, errno_mod.EOPNOTSUPP):
             raise
-    _create_epoch_by_exclusive_create(path, staged_path.read_text(encoding="utf-8"))
+        # Every publisher holds the same lock; revocation only removes the live name.
+        # A reader can see absence or the complete staged value, never a pending file.
+        if not path.exists():
+            os.replace(staged, path)
 
 
 _SIGNED_DOMAIN = b"perpetua-attestation-v1\x00"
@@ -453,14 +420,20 @@ def write_attestation_record(provider: str, attested_by: str, facts: Mapping[str
     record["revocation"] = mark
     signature = confirm(_change_lines(name, who, record["attested_at"], required), signed_bytes(record),
                         approval_key_dir())
-    if human_gate.device_owner_required():
-        record["signature"] = signature
-        if not _is_signed(name, record):
-            raise human_gate.HumanGateRefused("refused: the signature did not verify; nothing was written")
-    with _attestation_lock(name) as held:
-        if not held:
-            raise ValueError("refused: another attestation change is in progress; nothing changed")
-        return _install_record(name, policy, record, who, when)
+    if not human_gate.device_owner_required():
+        with _attestation_lock(name) as held:
+            if not held:
+                raise ValueError("refused: another attestation change is in progress; nothing changed")
+            return _install_record(name, policy, record, who, when)
+
+    record["signature"] = signature
+    with human_gate.approval_key_lock(approval_key_dir()):
+        with _attestation_lock(name) as held:
+            if not held:
+                raise ValueError("refused: another attestation change is in progress; nothing changed")
+            if not _is_signed(name, record):
+                raise human_gate.HumanGateRefused("refused: the signature did not verify; nothing was written")
+            return _install_record(name, policy, record, who, when)
 
 
 def _install_record(name: str, policy: Mapping[str, Any], record: Mapping[str, Any], who: str,

@@ -25,11 +25,13 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 PHRASE = "I read the provider Billing page myself"
@@ -151,12 +153,34 @@ def enrol_approval_key(key_dir: Path | None, replace: bool = False) -> None:
     _publish_key(key_dir, json.dumps({"handle": handle, "public_key": public}) + "\n", replace)
 
 
+@contextmanager
+def approval_key_lock(key_dir: Path) -> Iterator[None]:
+    """Serialize key publication and signed attestation commits on this host."""
+    from orchestrator.provider_limits import ATTESTATION_LOCK_SECONDS, _file_lock_module
+
+    key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    locks = _file_lock_module()
+    try:
+        with locks.locked(key_dir / ".approval-key.lock", ATTESTATION_LOCK_SECONDS):
+            yield
+    except locks.LockTimeout:
+        raise HumanGateRefused("refused: approval key is busy; nothing changed") from None
+
+
 def _publish_key(key_dir: Path, text: str, replace: bool) -> None:
+    """Publish an approved key under the same lock as signed record installation."""
+    try:
+        with approval_key_lock(key_dir):
+            _publish_key_locked(key_dir, text, replace)
+    except OSError:
+        raise HumanGateRefused("refused: the approval key storage is unavailable") from None
+
+
+def _publish_key_locked(key_dir: Path, text: str, replace: bool) -> None:
     """Make ``text`` the approval key file in one step, or leave what was there. Without ``replace`` an existing
     file wins, even one that appeared while the operator was being asked."""
     temporary = None
     try:
-        key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         descriptor, temporary = tempfile.mkstemp(dir=str(key_dir), prefix=f".{KEY_FILE}.")  # created 0600
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
@@ -172,7 +196,10 @@ def _publish_key(key_dir: Path, text: str, replace: bool) -> None:
         raise HumanGateRefused("refused: the approval key could not be saved; nothing changed") from None
     finally:
         if temporary is not None:
-            Path(temporary).unlink(missing_ok=True)
+            try:
+                Path(temporary).unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).warning("Could not remove approval key staging file")
 
 
 def _enrolled_key(key_dir: Path | None) -> tuple[str, str] | None:
@@ -206,7 +233,7 @@ def signature_is_valid(payload: bytes, signature: object, key_dir: Path) -> bool
                 [_OPENSSL, "dgst", "-sha256", "-verify", str(public), "-signature", str(signed), str(message)],
                 capture_output=True, check=False, timeout=15, env={"PATH": "/usr/bin:/bin"},
             )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, UnicodeEncodeError, subprocess.SubprocessError):
         return False
     return done.returncode == 0 and done.stdout.strip() == b"Verified OK"
 
