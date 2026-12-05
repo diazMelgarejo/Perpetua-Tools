@@ -985,3 +985,22 @@ def test_rotation_cannot_publish_during_record_commit(
     _write()
     assert refusals == ["refused: approval key is busy; nothing changed"]
     assert (key_dir / gate.KEY_FILE).read_text() == "old"
+
+
+def test_signed_attestation_reader_checks_provider_even_with_matching_fences(
+    state: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A copied record still refuses after the destination epoch and mark are made identical."""
+    gate = pl.human_gate
+    monkeypatch.setattr(gate, "device_owner_required", lambda: True)
+    monkeypatch.setattr(gate, "confirm_at_terminal", lambda *_args: "proof")
+    monkeypatch.setattr(gate, "signature_is_valid", lambda _payload, proof, _dir: proof == "proof")
+    pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
+    original = _write()
+    other = "house-provider"
+    pl.attestation_epoch_path(other).write_bytes(pl.attestation_epoch_path(PROVIDER).read_bytes())
+    pl.attestation_revocation_path(other).write_bytes(pl.attestation_revocation_path(PROVIDER).read_bytes())
+    pl.attestation_path(other).write_bytes(original.read_bytes())
+    assert pl._is_live(other, _record())
+    assert pl.load_attestation(PROVIDER) is not None
+    assert pl.load_attestation(other) is None
