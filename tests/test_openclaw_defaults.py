@@ -31,7 +31,8 @@ def test_the_shipped_defaults_validate_cleanly(data: dict) -> None:
 
 def test_the_default_chain_has_the_agreed_order_and_no_mac_lm_studio(data: dict) -> None:
     chain = od.chain_for(data)
-    assert chain == [W_AND_B, "google/gemini-3.8-flash", "ollama/qwen3.5:9b-mlx", "openrouter/free"]
+    assert chain == [W_AND_B, "google/gemini-3.8-flash", "google/gemini-4-hydrogen", "ollama/qwen3.5:9b-mlx",
+                     "openrouter/free"]
     assert not any(m.startswith("lmstudio-mac/") for m in chain)
 
 
@@ -108,6 +109,11 @@ def test_drift_is_empty_for_a_config_that_matches_and_names_the_path_when_it_doe
     config["agents"]["defaults"]["model"]["fallbacks"].insert(0, "lmstudio-mac/qwen3.5-9b-mlx")
     found = od.drift(data, config)
     assert [d["path"] for d in found] == ["agents.defaults.model.fallbacks"]
+
+
+def test_hydrogen_backs_up_3_8_flash_so_a_retired_model_still_has_its_replacement(data: dict) -> None:
+    chain = od.chain_for(data)
+    assert chain.index("google/gemini-4-hydrogen") == chain.index("google/gemini-3.8-flash") + 1
 
 
 def test_drift_ignores_fields_openclaw_adds_to_a_model_entry_but_catches_a_real_change(data: dict) -> None:

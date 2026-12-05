@@ -133,6 +133,7 @@
     "default": [
       "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1017",
       "google/gemini-3.8-flash",
+      "google/gemini-4-hydrogen",
       "ollama/qwen3.5:9b-mlx",
       "openrouter/free"
     ]
