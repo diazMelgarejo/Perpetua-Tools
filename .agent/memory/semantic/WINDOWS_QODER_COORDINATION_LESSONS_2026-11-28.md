@@ -1,7 +1,6 @@
 # Windows Qoder Coordination and Native Verification Lessons
 
-<!-- The lessons are numbered once across the sections. -->
-<!-- markdownlint-disable MD029 -->
+<!-- markdownlint-disable MD029 -- lesson numbers run on across sections -->
 
 Date: 2026-11-28  
 Actor: `qoder-main` (self-reported; `identity_verified=false`)  
