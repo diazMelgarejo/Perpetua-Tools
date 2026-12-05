@@ -1,0 +1,41 @@
+{
+  "id": "122c3556b3e6",
+  "key": "manual_122c35",
+  "name": "manual_122c35",
+  "claim": "Before the first push of anything derived from private work, check the repository visibility, rebuild the content on a clean branch instead of replaying private history, scan it with a hashed blocklist kept outside every repository, and read each added line, because a clean scan is not proof.",
+  "conditions": [
+    "privacy",
+    "publishing",
+    "scan"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:23.690287+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:23.690287+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:23.690287+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:23.822376+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Published history cannot be reliably withdrawn.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:23.690287+00:00"
+      ],
+      "lessons_sha": "77cd5292076b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:23.822365+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Published history cannot be reliably withdrawn.",
+  "supersedes": null
+}

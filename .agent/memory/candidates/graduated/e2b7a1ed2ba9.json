@@ -1,0 +1,40 @@
+{
+  "id": "e2b7a1ed2ba9",
+  "key": "manual_e2b7a1",
+  "name": "manual_e2b7a1",
+  "claim": "When two copies of a code base have diverged, neither is current by default: three-way merge each file from the common base, in every language twin, then run both suites and the parity check.",
+  "conditions": [
+    "merge",
+    "twins"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:22.660550+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:22.660550+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:22.660550+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:22.785605+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Picking one copy silently drops the other line of work.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:22.660550+00:00"
+      ],
+      "lessons_sha": "4bb3bf2eb676"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:22.785597+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Picking one copy silently drops the other line of work.",
+  "supersedes": null
+}

@@ -1,0 +1,41 @@
+{
+  "id": "7cb067b3cc6c",
+  "key": "manual_7cb067",
+  "name": "manual_7cb067",
+  "claim": "Treat a chat export as secret material: it can hold passwords and personal data. Never copy a raw export into a package, repository or note; ship derived results only, delete temporary extractions, and say if a credential was seen so it can be changed.",
+  "conditions": [
+    "chat-export",
+    "credentials",
+    "privacy"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:20.132220+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:20.132220+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:20.132220+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:20.299448+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Raw conversation dumps routinely contain credentials.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:20.132220+00:00"
+      ],
+      "lessons_sha": "4ec3d351f7aa"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:20.299434+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Raw conversation dumps routinely contain credentials.",
+  "supersedes": null
+}

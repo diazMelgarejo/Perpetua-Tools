@@ -1,0 +1,40 @@
+{
+  "id": "3ee5a1b9cc89",
+  "key": "manual_3ee5a1",
+  "name": "manual_3ee5a1",
+  "claim": "Never overwrite an earlier version of a data file: write a new version, or back up before an in-place change, and report counts before and after.",
+  "conditions": [
+    "backup",
+    "versioning"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:21.620842+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:21.620842+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:21.620842+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:21.741887+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A bad edit must stay recoverable.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:21.620842+00:00"
+      ],
+      "lessons_sha": "6f99ea61669d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:21.741877+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A bad edit must stay recoverable.",
+  "supersedes": null
+}

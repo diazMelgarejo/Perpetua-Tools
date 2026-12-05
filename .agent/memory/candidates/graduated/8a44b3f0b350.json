@@ -1,0 +1,41 @@
+{
+  "id": "8a44b3f0b350",
+  "key": "manual_8a44b3",
+  "name": "manual_8a44b3",
+  "claim": "Let content flow from public to private but never back: a public application layer carries no organisation data, identifiers or defaults, receives them at setup, and uses invented fixtures, while real data stays in private storage.",
+  "conditions": [
+    "architecture",
+    "privacy",
+    "public-private"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:23.482050+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:23.482050+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:23.482050+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:23.605424+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Separation by construction is safer than scrubbing afterwards.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:23.482050+00:00"
+      ],
+      "lessons_sha": "de10dcdcd491"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:23.605411+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Separation by construction is safer than scrubbing afterwards.",
+  "supersedes": null
+}

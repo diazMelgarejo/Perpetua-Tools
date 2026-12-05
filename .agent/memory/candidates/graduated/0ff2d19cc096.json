@@ -1,0 +1,41 @@
+{
+  "id": "0ff2d19cc096",
+  "key": "manual_0ff2d1",
+  "name": "manual_0ff2d1",
+  "claim": "Editor and agent hook logs can appear inside a folder about to be published or zipped; scan and exclude every file, not only the intended ones.",
+  "conditions": [
+    "hooks",
+    "packaging",
+    "privacy"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:24.134192+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:24.134192+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:24.134192+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:24.275539+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Logs record commands and paths that were never meant to ship.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:24.134192+00:00"
+      ],
+      "lessons_sha": "488fc6c7973b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:24.275529+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Logs record commands and paths that were never meant to ship.",
+  "supersedes": null
+}

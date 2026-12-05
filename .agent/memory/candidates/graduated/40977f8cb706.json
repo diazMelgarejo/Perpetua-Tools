@@ -1,0 +1,40 @@
+{
+  "id": "40977f8cb706",
+  "key": "manual_40977f",
+  "name": "manual_40977f",
+  "claim": "In a sheet someone else may be editing, locate rows by their content rather than their number, re-read just before writing, insert from the bottom up, and read back afterwards.",
+  "conditions": [
+    "concurrency",
+    "spreadsheet"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:21.010826+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:21.010826+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:21.010826+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:21.134986+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Row numbers move under concurrent edits and writes land on the wrong rows.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:21.010826+00:00"
+      ],
+      "lessons_sha": "4ab59d406fa5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:21.134976+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Row numbers move under concurrent edits and writes land on the wrong rows.",
+  "supersedes": null
+}
