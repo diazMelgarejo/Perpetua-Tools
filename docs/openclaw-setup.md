@@ -247,8 +247,7 @@ instance is
 confirmed stopped. Operator provider order (a dated ruling): W&B DeepSeek-V4.1-Flash-1017 at high;
 then ClinePass via
 the Cline launcher; then Google by AI Studio API key (OpenClaw offers no new Google web login; model
-`google/gemini-4-hydrogen`, thinking level medium; it replaced
-3.8 Flash on 2026-12-05); then the OpenAI Codex login (`openclaw models
+`google/gemini-3.8-flash`, thinking level medium); then the OpenAI Codex login (`openclaw models
 auth login --provider
 openai`, add `--device-code` if the browser callback fails); local Ollama stays the generic default.
 The operator enters

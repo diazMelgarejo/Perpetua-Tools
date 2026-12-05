@@ -32,22 +32,22 @@
       "api_key_env": "GEMINI_API_KEY",
       "models": [
         {
-          "id": "gemini-4-hydrogen",
-          "name": "Gemini 4 Hydrogen",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "context_window": 1048576,
-          "max_tokens": 65536,
-          "cost": {"input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write": 0}
-        },
-        {
           "id": "gemini-3.8-flash",
-          "name": "Gemini 3.8 Flash (by name only)",
+          "name": "Gemini 3.8 Flash",
           "reasoning": true,
           "input": ["text", "image"],
           "context_window": 1048576,
           "max_tokens": 65536,
           "cost": {"input": 0.75, "output": 3.75, "cache_read": 0, "cache_write": 0}
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen (by name)",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "context_window": 1048576,
+          "max_tokens": 65536,
+          "cost": {"input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write": 0}
         }
       ]
     },
@@ -57,22 +57,22 @@
       "api_key_env": "OPENCLAW_MODELS_PROVIDERS_GEMINI_MAIN_APIKEY",
       "models": [
         {
-          "id": "gemini-4-hydrogen",
-          "name": "Gemini 4 Hydrogen (General Default Use)",
-          "reasoning": true,
-          "input": ["text", "image"],
-          "context_window": 1048576,
-          "max_tokens": 65536,
-          "cost": {"input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write": 0}
-        },
-        {
           "id": "gemini-3.8-flash",
-          "name": "Gemini 3.8 Flash (by name only)",
+          "name": "Gemini 3.8 Flash (General Default Use)",
           "reasoning": true,
           "input": ["text", "image"],
           "context_window": 1048576,
           "max_tokens": 65536,
           "cost": {"input": 0.75, "output": 3.75, "cache_read": 0, "cache_write": 0}
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen (by name)",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "context_window": 1048576,
+          "max_tokens": 65536,
+          "cost": {"input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write": 0}
         },
         {
           "id": "gemini-3.5-flash-lite",
@@ -132,7 +132,7 @@
   "chain": {
     "default": [
       "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1017",
-      "google/gemini-4-hydrogen",
+      "google/gemini-3.8-flash",
       "ollama/qwen3.5:9b-mlx",
       "openrouter/free"
     ]
@@ -140,12 +140,12 @@
   "thinking": {"default": "high"},
   "model_aliases": {
     "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1017": {"alias": "wandb-deepseek"},
-    "google/gemini-4-hydrogen": {"alias": "gemini-flash", "params": {"thinking": "medium"}},
-    "google/gemini-3.8-flash": {"alias": "gemini-flash-3-8", "params": {"thinking": "medium"}},
+    "google/gemini-3.8-flash": {"alias": "gemini-flash", "params": {"thinking": "medium"}},
+    "google/gemini-4-hydrogen": {"alias": "gemini-hydrogen", "params": {"thinking": "medium"}},
     "ollama/qwen3.5:9b-mlx": {"alias": "local"},
     "openrouter/free": {"alias": "free-router"},
-    "gemini-main/gemini-4-hydrogen": {"alias": "gemini-main-flash"},
-    "gemini-main/gemini-3.8-flash": {"alias": "gemini-main-flash-3-8"},
+    "gemini-main/gemini-3.8-flash": {"alias": "gemini-main-flash"},
+    "gemini-main/gemini-4-hydrogen": {"alias": "gemini-main-hydrogen"},
     "gemini-main/gemini-3.5-flash-lite": {"alias": "gemini-lite"},
     "gemini-main/gemini-pro-latest": {"alias": "gemini-pro"},
     "gemini-fallback/gemini-flash-latest": {"alias": "gemini-fallback"},
