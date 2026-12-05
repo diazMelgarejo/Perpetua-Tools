@@ -1302,3 +1302,29 @@ def test_a_lock_timeout_below_one_second_is_refused_and_a_hold_rounds_up(config:
     assert any("at least 1" in problem for problem in gate.validate_config(config))
     config["lock_timeout_s"] = 90.5
     assert gate.validate_config(config) == [] and gate.hold_keep_alive(config) == "91s"
+
+
+def test_admission_skips_fit_probes_only_while_a_model_is_resident(
+    config: dict, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model that is already resident needs no fit probes, but a new load still does."""
+    system = gate.SystemEngines(config)
+    monkeypatch.setattr(system, "_processes", lambda: [])
+    monkeypatch.setattr(system, "_listener_pids", lambda _port: None)
+    monkeypatch.setattr(system, "_limit_problems", lambda *_args: [])
+    resident = [{"name": QWEN, "expires_at": LATER}]
+    monkeypatch.setattr(system, "_inventory", lambda engine, _path: {"models": resident} if engine == "ollama" else None)
+    calls = []
+
+    def memory() -> tuple[int, int]:
+        calls.append("memory")
+        return 12 * GIB, 1
+
+    monkeypatch.setattr(system, "_memory", memory)
+    monkeypatch.setattr(system, "_gpu_allocated", lambda: 0)
+    assert system.admission_snapshot().loaded[0].model == QWEN
+    assert not calls
+    assert system.snapshot().available_bytes == 12 * GIB
+    resident.clear()
+    assert system.admission_snapshot().available_bytes == 12 * GIB
+    assert calls == ["memory", "memory"]

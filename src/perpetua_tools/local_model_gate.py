@@ -423,7 +423,8 @@ class Gate:
         return None
 
     def _decide(self, engine: str, model: str) -> Decision:
-        snapshot = self.engines.snapshot()
+        probe = getattr(self.engines, "admission_snapshot", self.engines.snapshot)
+        snapshot = probe()
         size = None if snapshot.loaded else self.engines.model_size(engine, model)
         return decide(self.config, engine, model, snapshot, size)
 
@@ -706,6 +707,15 @@ class SystemEngines:
         return None if out is None else {int(line) for line in out.split() if line.isdigit()}
 
     def snapshot(self) -> Snapshot:
+        """Read residency and host capacity for status and post-load verification."""
+        return self._snapshot(residency_first=False)
+
+    def admission_snapshot(self) -> Snapshot:
+        """Read host capacity only when admission might load a model."""
+        return self._snapshot(residency_first=True)
+
+    def _snapshot(self, *, residency_first: bool) -> Snapshot:
+        """Preserve residency uncertainty and sample expiry after the other probes."""
         loaded: list[Loaded] = []
         resident: list[Row] = []
         unknown: list[str] = []
@@ -753,16 +763,19 @@ class SystemEngines:
         if ollama_runners > ollama_count:
             strays.append(f"{ollama_runners} Ollama runner process(es) but {ollama_count} listed, a load may be in progress")
 
-        available, pressure = self._memory()
-        gpu_allocated = self._gpu_allocated()
-        # The limits are read from the process answering the configured address: a server elsewhere neither vouches
-        # for it nor counts against it. When it cannot be told apart, every server is read and nothing is vouched.
-        serving = self._listener_pids(_address(self._url("ollama"))[1])
-        identified = bool(serving) and serving <= set(server_pids)
-        limits = self._limit_problems(sorted(serving) if identified else server_pids, studio_running)
-        if listing is not None and not identified:
-            limits.append("the limits in the running Ollama server cannot be read: "
-                          "the process serving the configured address was not identified")
+        available = pressure = gpu_allocated = None
+        limits: list[str] = []
+        if not (residency_first and (resident or loaded)):
+            available, pressure = self._memory()
+            gpu_allocated = self._gpu_allocated()
+            # The limits are read from the process answering the configured address: a server elsewhere neither vouches
+            # for it nor counts against it. When it cannot be told apart, every server is read and nothing is vouched.
+            serving = self._listener_pids(_address(self._url("ollama"))[1])
+            identified = bool(serving) and serving <= set(server_pids)
+            limits = self._limit_problems(sorted(serving) if identified else server_pids, studio_running)
+            if listing is not None and not identified:
+                limits.append("the limits in the running Ollama server cannot be read: "
+                              "the process serving the configured address was not identified")
         residents: list[Loaded] = []
         for row in resident:  # last, so that no later probe ages the time left
             expires_in = _seconds_until(row.expires_at)
