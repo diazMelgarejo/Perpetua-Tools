@@ -39,3 +39,6 @@ def test_cloud_install_provisions_the_locked_dev_test_environment() -> None:
     assert 'PY_MINOR="3.12"' not in script
     assert "uv_supports_bundle" in script
     assert 'python find --system --managed-python "${PYTHON_BUNDLE}"' in script
+    assert "gbrain-linux-x64" in script
+    assert "publish_on_default_path uvx" in script
+    assert "code-review-graph --version" in script
