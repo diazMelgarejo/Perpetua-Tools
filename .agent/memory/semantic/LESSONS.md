@@ -41,6 +41,7 @@
 - [PROVISIONAL] Before the first push of anything derived from private work, check the repository visibility, rebuild the content on a clean branch instead of replaying private history, scan it with a hashed blocklist kept outside every repository, and read each added line, because a clean scan is not proof.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_122c3556b3e6 -->
 - [PROVISIONAL] A local branch holding private material must not track a public pull request branch; remove the upstream and keep the material in an owner-only, untracked folder.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_84ba6529667a -->
 - [PROVISIONAL] Editor and agent hook logs can appear inside a folder about to be published or zipped; scan and exclude every file, not only the intended ones.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_0ff2d19cc096 -->
+- [PROVISIONAL] Raw FTS5 MATCH treats '-', '.' and '?' as syntax, so hyphenated ids and natural-language questions silently dropped to an unranked file-head LIKE path; quote tokens on syntax error and measure with the recall grade.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_c0c91253f9be -->
 
 ### 2026-11
 
