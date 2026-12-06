@@ -1,0 +1,39 @@
+{
+  "id": "56c0f7b01f9e",
+  "key": "manual_56c0f7",
+  "name": "manual_56c0f7",
+  "claim": "For a web app that runs as its owner and is limited to one domain, attribute each write to the authenticated user on the server, authorize privileged operations separately, make releasing a held record idempotent under the same lock as the write, support append-only corrections for every record type, and test with a non-owner account before wider use.",
+  "conditions": [
+    "web-app authorization idempotency apps-script"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:34:06.227721+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:34:06.227721+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:34:06.227721+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:34:06.423724+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Owner execution otherwise confuses privilege, and retries can duplicate rows.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:34:06.227721+00:00"
+      ],
+      "lessons_sha": "7ff0cd9b5cf0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:34:06.423710+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Owner execution otherwise confuses privilege, and retries can duplicate rows.",
+  "supersedes": null
+}

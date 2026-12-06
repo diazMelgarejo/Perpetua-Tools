@@ -1,0 +1,40 @@
+{
+  "id": "091400a8e6df",
+  "key": "manual_091400",
+  "name": "manual_091400",
+  "claim": "Before adopting another agent's build or result, rerun its checks on a copy, then mark the superseded build clearly so nobody deploys it.",
+  "conditions": [
+    "multi-agent",
+    "verification"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:22.867456+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:22.867456+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:22.867456+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:22.988164+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Reported test counts are claims until reproduced.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:22.867456+00:00"
+      ],
+      "lessons_sha": "b9196b76647d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:22.988154+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Reported test counts are claims until reproduced.",
+  "supersedes": null
+}

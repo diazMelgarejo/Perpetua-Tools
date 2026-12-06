@@ -185,7 +185,69 @@ SECRET_PATTERN_EXCEPTIONS = {
     "tests/test_control_plane_security.py",
     "tests/test_repo_hygiene.py",
 }
-SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+class PhoneNumberPattern:
+    """A channel-prefixed or +E.164 number of 10 to 15 digits, solid or grouped in any way.
+
+    The pattern only finds candidates; the digits are counted in code. A candidate longer than a number is still
+    reported when its first unbroken group is a whole number, so a list of numbers cannot pass, or when it is a
+    number followed by years or groups of up to three digits. (A longer unrelated suffix still hides a grouped
+    number: no rule can tell it from one long run.) The reserved
+    fictional 555-01xx range and a date that starts an added diff line pass. Bare digits are caught only by the
+    ``private_phone`` entries of the local literal registry. Offers ``search`` like a compiled pattern.
+    """
+
+    _CANDIDATE = re.compile(
+        r"(?:\b(?:whatsapp|tel|sms|signal|imessage):\+?|(?<![\w)\]])\+)"
+        r"(?P<number>\d(?:[ .()-]{0,3}\d)*)",
+        re.IGNORECASE,
+    )
+    _FICTION = re.compile(r"1\d{3}55501\d\d")  # matched against digits only, whatever the grouping
+    _DATE = re.compile(r"\d{4}-\d\d-\d\d")
+    _SUFFIX = re.compile(r"(?:19|20)\d\d|\d{1,3}")  # a year or a short extension after a number
+    _DATE_CLOCK_REST = re.compile(r" \d{1,2}")
+
+    def _is_fiction(self, groups: list[str]) -> bool:
+        """Excuse a fictional number followed only by years and at most three extension digits."""
+        digits = ""
+        for taken, group in enumerate(groups, start=1):
+            digits += group
+            if len(digits) >= 11:
+                suffixes = groups[taken:]
+                extension_digits = sum(len(suffix) for suffix in suffixes if len(suffix) != 4)
+                return (
+                    self._FICTION.fullmatch(digits) is not None
+                    and extension_digits <= 3
+                    and all(map(self._SUFFIX.fullmatch, suffixes))
+                )
+        return False
+
+    def search(self, text: str) -> re.Match[str] | None:
+        for found in self._CANDIDATE.finditer(text):
+            number = found["number"]
+            if self._is_fiction(re.findall(r"\d+", number)):
+                continue
+            dated = self._DATE.match(number)
+            if (
+                dated is not None
+                and found.start() == 0
+                and text.startswith("+")
+                and (
+                    dated.end() == len(number)
+                    or self._DATE_CLOCK_REST.fullmatch(number[dated.end() :]) is not None
+                )
+            ):
+                continue
+            groups = re.findall(r"\d+", number)
+            kept = list(groups)
+            total = sum(map(len, kept))
+            while len(kept) > 1 and total > 15 and self._SUFFIX.fullmatch(kept[-1]):
+                total -= len(kept.pop())
+            if any(10 <= digits <= 15 for digits in (total, len(groups[0]))):
+                return found
+        return None
+
+
+SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str] | PhoneNumberPattern, str], ...] = (
     (
         "google_api_key",
         re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
@@ -221,6 +283,7 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         re.compile(r"-----BEGIN (RSA |EC |OPENSSH |PRIVATE )?PRIVATE KEY-----"),
         "Private key block",
     ),
+    ("phone_number", PhoneNumberPattern(), "phone number"),
 )
 SECRET_PLACEHOLDER_MARKERS = (
     "${env:",
@@ -478,6 +541,19 @@ def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
+def _registered_phone_patterns(root: Path) -> list[re.Pattern[str]]:
+    """Match each registered phone in compact or grouped form."""
+    patterns = []
+    for token in private_literal_values(root, "private_phone"):
+        if re.fullmatch(r"[0-9+ .()-]+", token):
+            digits = re.findall(r"[0-9]", token)
+            if digits:
+                patterns.append(re.compile(r"[ .()-]*".join(digits)))
+                continue
+        patterns.append(re.compile(re.escape(token), re.IGNORECASE))
+    return patterns
+
+
 def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
     gmail_tokens = {t.casefold() for t in private_literal_values(root, "owner_gmail")}
     other_tokens = [
@@ -486,7 +562,8 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
         for token in private_literal_values(root, key)
     ]
     tokens = list(gmail_tokens) + other_tokens
-    if not tokens:
+    phone_patterns = _registered_phone_patterns(root)
+    if not (tokens or phone_patterns):
         return []
     # Narrow, mechanically-defined exception: AUTHORIZED_CONTRIBUTORS.md's whole
     # purpose is to list the real approved identity. Exempt ONLY a complete
@@ -498,14 +575,17 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
     # anywhere in any other file) still block.
     errors: list[str] = []
     for rel in files:
-        if rel in IDENTITY_DOC_EXCEPTIONS:
-            continue
         path = root / rel
         if not path.is_file() or is_binary(path):
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
+            continue
+        if any(pattern.search(text) for pattern in phone_patterns):
+            errors.append(f"private verboten literal in tracked file: {rel}")
+            continue
+        if rel in IDENTITY_DOC_EXCEPTIONS:
             continue
         is_allowlisted_file = rel == ".github/AUTHORIZED_CONTRIBUTORS.md"
         allowlisted_lines = (
@@ -789,10 +869,12 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
         except UnicodeDecodeError:
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
-            if _line_has_secret_placeholder(line):
-                continue
             for kind, pattern, label in SECRET_PATTERNS:
-                if pattern.search(line):
+                if isinstance(pattern, PhoneNumberPattern):
+                    detected = pattern.search(line) is not None
+                else:
+                    detected = any(not _line_has_secret_placeholder(match.group()) for match in pattern.finditer(line))
+                if detected:
                     errors.append(
                         f"tracked secret pattern ({kind}): {rel}:{line_no} — {label}; "
                         "use ${env:VAR} placeholders or move to .env"

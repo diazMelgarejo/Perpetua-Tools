@@ -9,6 +9,24 @@ user-invocable: true
 
 Encodes durable knowledge about the AlphaClaw/OpenClaw environment so you never have to figure it out again each time.
 
+### Before applying defaults or restarting
+
+Use the [PT model-selection preflight](../../../SKILL.md#local-selection-is-not-permission-to-load)
+before any step below that could start inference. Historical topology and
+successful sessions are not current approval. A configuration check should
+not load a model, contact a peer engine, or change credentials.
+
+For deployments incorporating PT #526, validate the **rendered** OpenClaw
+defaults, including secret-reference provider names and heartbeat routes.
+Reject literal keys; do not print resolved values. If using Orama's vendored
+fallback, compare its defaults and renderer against the intended PT revision.
+Green CI against an older PT pin is not a paired integration test.
+
+Do not grant provider access from a UI click or the presence of a proof
+string. Structured authority proofs need a trusted verifier returning exactly
+`True`; without it, stop. The interactive operator path is separate. A model
+load approval is not provider attestation, and neither grants a service scope.
+
 **Confirmed by live matrix test 2026-04-27 — all 6 agents pass.**
 
 ---
@@ -266,7 +284,8 @@ for name, prov in cfg['models']['providers'].items():
 | `autoresearcher` | `lmstudio-win/qwen3.5-27b-claude-4.6-opus-reasoning-distilled-v2` | Win RTX | ~116s | gemini-3.8-flash |
 
 **Current policy (2026-11-08):** the historical matrix above is not current
-fleet qualification. Gemini 3.8 Flash is the general default; Gemini 3.5
+fleet qualification. Gemini 3.8 Flash stays the OpenClaw default for now; Gemini
+4 Hydrogen is the default for CLI agents (2026-12-05); Gemini 3.5
 Flash-Lite is the economy/subagent tier. Only direct Google's
 `gemini-flash-latest` is an automatic Google fallback. Pro and OpenRouter
 Argon require verified human escalation, even for planning; Argon also needs

@@ -1,0 +1,41 @@
+{
+  "id": "c507bfe0376e",
+  "key": "manual_c507bf",
+  "name": "manual_c507bf",
+  "claim": "An unattended sync into an authoritative record should propose, not write: read a fresh read-only copy each run, list proposed insertions, count one as done only when the source shows it, and give the operator an explicit dismissal list for edited or rejected ones.",
+  "conditions": [
+    "human-in-the-loop",
+    "proposals",
+    "sync"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:21.821321+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:21.821321+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:21.821321+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:21.944795+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Exact-match completion re-proposes edited rows unless they can be dismissed.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:21.821321+00:00"
+      ],
+      "lessons_sha": "b25598512260"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:21.944787+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Exact-match completion re-proposes edited rows unless they can be dismissed.",
+  "supersedes": null
+}

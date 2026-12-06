@@ -1,0 +1,39 @@
+{
+  "id": "fb5dc6bf9224",
+  "key": "manual_fb5dc6",
+  "name": "manual_fb5dc6",
+  "claim": "When a rule set has twin implementations in two languages, keep pure rules apart from platform I/O, test both offline against shared parity and convergence fixtures, load script files in several orders, and limit each special-case exception to its exact triggering condition.",
+  "conditions": [
+    "twin-parity offline-tests python apps-script"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:34:05.870517+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:34:05.870517+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:34:05.870517+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:34:06.102704+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Catches scope bleed and load-order coupling without live cloud calls.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:34:05.870517+00:00"
+      ],
+      "lessons_sha": "2d111ff2451c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:34:06.102687+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Catches scope bleed and load-order coupling without live cloud calls.",
+  "supersedes": null
+}

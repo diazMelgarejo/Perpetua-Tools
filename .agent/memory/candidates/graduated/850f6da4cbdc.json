@@ -1,0 +1,40 @@
+{
+  "id": "850f6da4cbdc",
+  "key": "manual_850f6d",
+  "name": "manual_850f6d",
+  "claim": "Human-readable record identifiers made of date, time and a daily ordinal must be issued under the same lock as the write and never reused, counting identifiers that were deleted or dismissed.",
+  "conditions": [
+    "concurrency",
+    "identifiers"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:22.248304+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:22.248304+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:22.248304+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:22.371578+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A reused identifier silently inherits an old done or dismissed state.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:22.248304+00:00"
+      ],
+      "lessons_sha": "de1003292ea9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:22.371567+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A reused identifier silently inherits an old done or dismissed state.",
+  "supersedes": null
+}

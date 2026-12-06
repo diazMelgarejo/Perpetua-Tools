@@ -30,9 +30,11 @@ Reference: docs/superpowers/plans/2026-05-21-rag-memory-v1-plan.md (Item 6 note)
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
+import threading
 from typing import Any, Optional
 
 _log = logging.getLogger(__name__)
@@ -231,7 +233,8 @@ async def retrieve_context(
     try:
         from orchestrator.memory_store import lancedb_available  # noqa: PLC0415
 
-        store = lance_store or _get_default_store()
+        # building the store can probe the embedding size and open files: keep that off the event loop
+        store = lance_store or await asyncio.to_thread(_get_default_store)
         if store is not None and lancedb_available():
             from orchestrator.memory_embed import get_embedding  # noqa: PLC0415
 
@@ -274,6 +277,7 @@ async def retrieve_context(
 
 _default_bus = None
 _default_store = None
+_default_store_lock = threading.Lock()  # it is built on worker threads: build one, once
 
 
 def _get_default_bus():
@@ -296,12 +300,13 @@ def _get_default_bus():
 def _get_default_store():
     """Return module-level EmbeddingStore singleton."""
     global _default_store  # noqa: PLW0603
-    if _default_store is None:
-        try:
-            from orchestrator.memory_store import get_lance_store  # noqa: PLC0415
-            _default_store = get_lance_store()
-        except Exception as exc:
-            _log.debug("memory_node: could not instantiate EmbeddingStore — %s", exc)
+    with _default_store_lock:
+        if _default_store is None:
+            try:
+                from orchestrator.memory_store import get_lance_store  # noqa: PLC0415
+                _default_store = get_lance_store()
+            except Exception as exc:
+                _log.debug("memory_node: could not instantiate EmbeddingStore — %s", exc)
     return _default_store
 
 

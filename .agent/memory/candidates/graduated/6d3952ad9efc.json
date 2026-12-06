@@ -1,0 +1,41 @@
+{
+  "id": "6d3952ad9efc",
+  "key": "manual_6d3952",
+  "name": "manual_6d3952",
+  "claim": "Make scheduled jobs idempotent and independent of the exact minute: platform timers drift, may cross midnight, and need the intended time zone set on the trigger when the script runtime uses another.",
+  "conditions": [
+    "idempotency",
+    "scheduling",
+    "triggers"
+  ],
+  "evidence_ids": [
+    "2026-12-05T00:51:22.028227+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-05T00:51:22.028227+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-05T00:51:22.028227+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-05T00:51:22.163604+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Date-keyed or time-exact jobs double or skip work.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-05T00:51:22.028227+00:00"
+      ],
+      "lessons_sha": "7027fb48eff5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-05T00:51:22.163592+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Date-keyed or time-exact jobs double or skip work.",
+  "supersedes": null
+}

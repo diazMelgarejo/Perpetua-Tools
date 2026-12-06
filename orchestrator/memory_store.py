@@ -55,6 +55,7 @@ class EmbeddingStore:
         self._dim = int(dim)
         self._table = None
         self._lock = asyncio.Lock()  # prevents concurrent _ensure_table() race
+        self._write_lock = asyncio.Lock()  # two writes of one row must not both find it absent
 
     def _get_schema(self):
         import pyarrow as pa  # noqa: PLC0415
@@ -64,40 +65,58 @@ class EmbeddingStore:
             pa.field("vector", pa.list_(pa.float32(), self._dim)),
         ])
 
+    def _write_lock_path(self):
+        from pathlib import Path as _Path  # noqa: PLC0415
+
+        return _Path(f"{self._db_path}.write.lock")
+
     def _ensure_table_sync(self):
-        """Blocking table-open / create.  Called from run_in_executor."""
+        """Blocking table-open / create.  Called from run_in_executor under the process write lock."""
         if self._table is not None:
             return
         db = lancedb.connect(self._db_path)
         try:
             self._table = db.open_table("embeddings")
+            return
         except Exception:
-            import pyarrow as pa  # noqa: PLC0415
-            empty = pa.table(
-                {
-                    "row_id": pa.array([], type=pa.int64()),
-                    "text": pa.array([], type=pa.utf8()),
-                    "vector": pa.array(
-                        [], type=pa.list_(pa.float32(), self._dim)
-                    ),
-                }
-            )
+            pass
+        import pyarrow as pa  # noqa: PLC0415
+        empty = pa.table(
+            {
+                "row_id": pa.array([], type=pa.int64()),
+                "text": pa.array([], type=pa.utf8()),
+                "vector": pa.array(
+                    [], type=pa.list_(pa.float32(), self._dim)
+                ),
+            }
+        )
+        try:
             self._table = db.create_table("embeddings", data=empty)
+        except Exception:
+            self._table = db.open_table("embeddings")  # a peer created it first
 
     async def _ensure_table(self):
         async with self._lock:
             if self._table is None:
                 loop = asyncio.get_running_loop()
-                await loop.run_in_executor(None, self._ensure_table_sync)
+                await loop.run_in_executor(None, self._ensure_table_under_process_lock)
+
+    def _ensure_table_under_process_lock(self) -> None:
+        from perpetua_tools.file_lock import locked  # noqa: PLC0415
+
+        with locked(self._write_lock_path(), timeout=30):
+            self._ensure_table_sync()
 
     async def add(self, *, row_id: int, text: str, embedding: list[float]) -> None:
-        """Persist one embedding row."""
+        """Persist one embedding row. A row id that is already stored is left as it is."""
         if not _LANCEDB_AVAILABLE:
             return
-        await self._ensure_table()
 
         def _write():
             import pyarrow as pa  # noqa: PLC0415
+
+            from perpetua_tools.file_lock import locked  # noqa: PLC0415
+
             batch = pa.table(
                 {
                     "row_id": pa.array([row_id], type=pa.int64()),
@@ -107,10 +126,15 @@ class EmbeddingStore:
                     ),
                 }
             )
-            self._table.add(batch)  # type: ignore[union-attr]
+            # One process at a time per store path: open/create and merge_insert share the lock so a peer
+            # cannot race table creation or duplicate a row_id under concurrent takeover writers.
+            with locked(self._write_lock_path(), timeout=30):
+                self._ensure_table_sync()
+                self._table.merge_insert("row_id").when_not_matched_insert_all().execute(batch)  # type: ignore[union-attr]
 
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, _write)
+        async with self._write_lock:
+            await loop.run_in_executor(None, _write)
 
     async def search(
         self,
@@ -156,15 +180,21 @@ def get_lance_store(
       2. EMBED_DIM environment variable
       3. probe_embed_dim() — live Ollama probe
       4. 1024 — bge-m3 default fallback
+
+    A gate refusal from the probe propagates and creates no store: a refusal is not a size.
     """
     if dim is None:
         env_dim = os.environ.get("EMBED_DIM")
         if env_dim:
             dim = int(env_dim)
         else:
+            from perpetua_tools import local_model_gate  # noqa: PLC0415
+
             try:
                 from orchestrator.memory_embed import probe_embed_dim  # noqa: PLC0415
                 dim = probe_embed_dim()
+            except local_model_gate.LocalModelRefused:
+                raise
             except Exception:
                 dim = 1024
 
