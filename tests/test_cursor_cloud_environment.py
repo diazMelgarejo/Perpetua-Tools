@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 
@@ -42,3 +43,51 @@ def test_cloud_install_provisions_the_locked_dev_test_environment() -> None:
     assert "gbrain-linux-x64" in script
     assert "publish_on_default_path uvx" in script
     assert "code-review-graph --version" in script
+
+
+def _functions(names: tuple[str, ...]) -> str:
+    text = (ROOT / "scripts" / "cursor" / "cloud-install.sh").read_text(encoding="utf-8")
+    chunks: list[str] = []
+    for name in names:
+        start = text.index(f"{name}() {{")
+        end = text.index("\n}\n", start)
+        chunks.append(text[start : end + 3])
+    return "\n".join(chunks)
+
+
+def test_publish_on_default_path_links_each_name(tmp_path: Path) -> None:
+    bind = tmp_path / "bin"
+    targets = {}
+    for name in ("uv", "uvx", "gbrain"):
+        target = tmp_path / name
+        target.write_text(name, encoding="utf-8")
+        targets[name] = target
+    calls = "\n".join(
+        f'publish_on_default_path {name} "{targets[name]}"' for name in targets
+    )
+    script = tmp_path / "harness.sh"
+    script.write_text(
+        "#!/bin/bash\nset -euo pipefail\n"
+        'GBRAIN_VERSION="v0.60.809.0"\n'
+        f'PUBLISH_BIN_DIR="{bind}"\n'
+        f"{_functions(('publish_on_default_path', 'gbrain_is_pinned'))}\n"
+        f"{calls}\n"
+        'cat > "$1" <<\'EOF\'\n#!/bin/sh\necho "gbrain 10.60.809.0"\nEOF\n'
+        'chmod +x "$1"\n'
+        'if gbrain_is_pinned "$1"; then exit 3; fi\n'
+        'cat > "$1" <<\'EOF\'\n#!/bin/sh\necho "gbrain 0.60.809.0"\nEOF\n'
+        'gbrain_is_pinned "$1"\n',
+        encoding="utf-8",
+    )
+    stub = tmp_path / "stub"
+    result = subprocess.run(
+        ["bash", str(script), str(stub)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    for name, target in targets.items():
+        link = bind / name
+        assert link.is_symlink()
+        assert link.resolve() == target.resolve()

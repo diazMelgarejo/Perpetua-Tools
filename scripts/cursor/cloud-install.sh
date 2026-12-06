@@ -58,18 +58,28 @@ GBRAIN_VERSION="v0.60.809.0"
 GBRAIN_SHA256="3bcf86c547f955bd3b38071698702a15f4842ed1dc6e74009c3442c00bcba33c"
 
 publish_on_default_path() {
-  local name="$1" target="$2" dest="/usr/local/bin/${name}"
+  local name="$1"
+  local target="$2"
+  local root="${PUBLISH_BIN_DIR:-/usr/local/bin}"
+  local dest="${root}/${name}"
   local current="" want=""
   want="$(readlink -f "$target")"
   if [[ -e "$dest" || -L "$dest" ]]; then
     current="$(readlink -f "$dest" 2>/dev/null || true)"
     [[ "$current" == "$want" ]] && return 0
   fi
-  if [[ -w /usr/local/bin ]]; then
+  mkdir -p "$root"
+  if [[ -w "$root" ]]; then
     ln -sfn "$target" "$dest"
   else
     sudo -n ln -sfn "$target" "$dest"
   fi
+}
+
+gbrain_is_pinned() {
+  local reported
+  reported="$("$1" --version 2>/dev/null | awk 'NR==1 { print $2 }')"
+  [[ "$reported" == "${GBRAIN_VERSION#v}" ]]
 }
 
 install_local_search_tools() {
@@ -78,7 +88,7 @@ install_local_search_tools() {
   bin_dir="${HOME}/.local/bin"
   mkdir -p "$bin_dir"
   gbrain="${bin_dir}/gbrain"
-  if ! [[ -x "$gbrain" ]] || ! "$gbrain" --version 2>/dev/null | grep -q "0.60.809.0"; then
+  if ! [[ -x "$gbrain" ]] || ! gbrain_is_pinned "$gbrain"; then
     tmp="$(mktemp)"
     curl -fsSL -o "$tmp" \
       "https://github.com/garrytan/gbrain/releases/download/${GBRAIN_VERSION}/gbrain-linux-x64"
