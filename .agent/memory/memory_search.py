@@ -227,42 +227,53 @@ def build_index() -> int:
     return indexed
 
 
+_RANKED_SQL = (
+    "SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
+    "THEN content ELSE snippet(memories, 1, '>>>', '<<<', '...', 30) END "
+    "FROM memories WHERE memories MATCH ? ORDER BY rank"
+)
+
+
+def _quote_tokens(query: str) -> str:
+    """Wrap each whitespace token as an FTS5 string (implicit AND)."""
+    return " ".join('"' + tok.replace('"', '""') + '"' for tok in query.split())
+
+
+def _like_rows(conn, query: str) -> list:
+    """Unranked LIKE match with a snippet around the match, not the file head."""
+    terms = query.split()
+    if not terms:
+        return []
+    where_clause = " AND ".join(["content LIKE ?" for _ in terms])
+    fetched = conn.execute(
+        f"SELECT filename, content FROM memories WHERE {where_clause}",
+        [f"%{t}%" for t in terms],
+    ).fetchall()
+    return [
+        (name, content if name == "semantic/LESSONS.md" and content[:1] == "[" else _make_snippet(content, query))
+        for name, content in fetched
+    ]
+
+
 def search_fts5(query: str):
-    """Search FTS5, falling back to LIKE for syntax and short-CJK cases."""
+    """Search FTS5; quote tokens on syntax errors, then fall back to LIKE."""
     if needs_rebuild():
         build_index()
     with sqlite3.connect(INDEX_PATH) as conn:
         try:
-            rows = conn.execute(
-                "SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
-                "THEN content ELSE snippet(memories, 1, '>>>', '<<<', '...', 30) END "
-                "FROM memories WHERE memories MATCH ? ORDER BY rank",
-                (query,),
-            ).fetchall()
+            rows = conn.execute(_RANKED_SQL, (query,)).fetchall()
         except sqlite3.OperationalError:
-            terms = query.split()
-            if terms:
-                where_clause = " AND ".join(["content LIKE ?" for _ in terms])
-                params = [f"%{t}%" for t in terms]
-                rows = conn.execute(
-                    f"SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
-                    f"THEN content ELSE substr(content, 1, 300) END FROM memories WHERE {where_clause}",
-                    params,
-                ).fetchall()
-            else:
-                rows = []
+            rows = []
+            quoted = _quote_tokens(query)
+            if quoted:
+                try:
+                    rows = conn.execute(_RANKED_SQL, (quoted,)).fetchall()
+                except sqlite3.OperationalError:
+                    rows = []
+            if not rows:
+                rows = _like_rows(conn, query)
         if not rows and CJK_RE.search(query):
-            terms = query.split()
-            if terms:
-                where_clause = " AND ".join(["content LIKE ?" for _ in terms])
-                params = [f"%{t}%" for t in terms]
-                rows = conn.execute(
-                    f"SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
-                    f"THEN content ELSE substr(content, 1, 300) END FROM memories WHERE {where_clause}",
-                    params,
-                ).fetchall()
-            else:
-                rows = []
+            rows = _like_rows(conn, query)
     return rows
 
 

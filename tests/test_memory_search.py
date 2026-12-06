@@ -352,3 +352,51 @@ def test_fallback_search_matches_non_adjacent_terms(monkeypatch, tmp_path):
 
     results = mod.search_fallback("quantum orbital")
     assert any("[ACCEPTED]" in snippet and "alignment" in snippet for _, snippet in results)
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+@pytest.mark.parametrize(
+    "query, phrase",
+    [
+        ("60-day validity", "60-day validity"),
+        ("glm-4.7-flash", "glm-4.7-flash"),
+        ("zebrafish affinity?", "zebrafish affinity"),
+    ],
+)
+def test_punctuated_query_uses_ranked_fts_with_snippet_at_match(monkeypatch, tmp_path, query, phrase):
+    """Hyphens, dots and a trailing ? are FTS5 syntax; they must not drop to the file-head LIKE path."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    padding = "filler " * 200
+    (semantic / "TARGET.md").write_text(
+        f"# Head of file\n{padding}\nThe leaf has 60-day validity; model glm-4.7-flash is current; "
+        f"enforce zebrafish affinity per node.\n",
+        encoding="utf-8",
+    )
+    (semantic / "OTHER.md").write_text("unrelated words only\n", encoding="utf-8")
+    mod.build_index()
+    results = mod.search_fts5(query)
+    assert [name for name, _ in results] == ["semantic/TARGET.md"]
+    snippet = results[0][1]
+    assert ">>>" in snippet  # ranked snippet() output, not the file head
+    for token in phrase.replace("-", " ").replace(".", " ").split():
+        assert token in snippet
+    assert "Head of file" not in snippet
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_like_fallback_snippet_is_centered_on_the_match(monkeypatch, tmp_path):
+    """When ranked FTS cannot answer, the LIKE path must not return the file head."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    (semantic / "TARGET.md").write_text("Head of file\n" + "filler " * 200 + "\nneedle-x7 lives here\n", encoding="utf-8")
+    mod.build_index()
+    results = mod.search_fts5("eedle-x7")  # partial word: no FTS token matches; LIKE still does
+    assert [name for name, _ in results] == ["semantic/TARGET.md"]
+    assert "Head of file" not in results[0][1]
