@@ -400,3 +400,27 @@ def test_like_fallback_snippet_is_centered_on_the_match(monkeypatch, tmp_path):
     results = mod.search_fts5("eedle-x7")  # partial word: no FTS token matches; LIKE still does
     assert [name for name, _ in results] == ["semantic/TARGET.md"]
     assert "Head of file" not in results[0][1]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_search_ranks_superseded_and_retracted_below_live_rows(monkeypatch, tmp_path):
+    """Lifecycle labels order results: live rows first, superseded/retracted last."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    rows = [
+        {"id": "old", "status": "accepted", "claim": "quasar quasar quasar default"},
+        {"id": "gone", "status": "retracted", "claim": "quasar quasar default"},
+        {"id": "new", "status": "accepted", "supersedes": "old",
+         "claim": "quasar default " + " ".join(["filler"] * 30)},
+        {"id": "live", "status": "accepted", "claim": "quasar " + " ".join(["filler"] * 40)},
+    ]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n", encoding="utf-8")
+    mod.build_index()
+    labels = [text.split("]")[0] + "]" for _, text in mod.search_fts5("quasar")]
+    assert sorted(labels) == ["[ACCEPTED]", "[ACCEPTED]", "[RETRACTED]", "[SUPERSEDED]"]
+    assert set(labels[:2]) == {"[ACCEPTED]"}
+    assert set(labels[2:]) == {"[RETRACTED]", "[SUPERSEDED]"}

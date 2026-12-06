@@ -255,6 +255,13 @@ def _like_rows(conn, query: str) -> list:
     ]
 
 
+def _live_first(rows: list) -> list:
+    """Stable-partition: superseded/retracted lesson rows after all other rows."""
+    dead = ("[SUPERSEDED] ", "[RETRACTED] ")
+    return ([r for r in rows if not r[1].startswith(dead)]
+            + [r for r in rows if r[1].startswith(dead)])
+
+
 def search_fts5(query: str):
     """Search FTS5; quote tokens on syntax errors, then fall back to LIKE."""
     if needs_rebuild():
@@ -274,7 +281,7 @@ def search_fts5(query: str):
                 rows = _like_rows(conn, query)
         if not rows and CJK_RE.search(query):
             rows = _like_rows(conn, query)
-    return rows
+    return _live_first(rows)
 
 
 def _fallback_command(query, targets):
