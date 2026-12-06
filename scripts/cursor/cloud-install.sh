@@ -10,6 +10,16 @@ cd "$REPO_ROOT"
 HOME="${HOME:-/home/ubuntu}"
 export HOME
 
+# Astral CPython 3.13.18. On macOS that patch embeds SQLite 3.53.1; the linux
+# gnu build embeds 3.54.1. Both clear the 3.51.3 floor. An older uv catalog
+# (0.6.14) does not list this patch and does not refresh itself.
+PYTHON_BUNDLE="3.13.18"
+
+uv_supports_bundle() {
+  local bin="$1"
+  "$bin" python list --managed-python "${PYTHON_BUNDLE}" 2>/dev/null | grep -Fq "${PYTHON_BUNDLE}"
+}
+
 UV_BIN=""
 if command -v uv >/dev/null 2>&1; then
   UV_BIN="$(command -v uv)"
@@ -19,7 +29,7 @@ elif [[ -x "${HOME}/.local/bin/uv" ]]; then
   UV_BIN="${HOME}/.local/bin/uv"
 fi
 
-if [[ -z "$UV_BIN" ]]; then
+if [[ -z "$UV_BIN" ]] || ! uv_supports_bundle "$UV_BIN"; then
   # Default Cursor Cloud images ship python3 without ensurepip / python3-venv.
   # Bootstrap uv via the standalone installer (no venv required).
   # The installer is unpinned and this script does not checksum the download.
@@ -46,9 +56,11 @@ fi
 # Astral bundle is CPython 3.13.18. On macOS that patch embeds SQLite 3.53.1;
 # the linux gnu build of the same patch embeds 3.54.1. Pin the patch, then
 # refuse the venv if its linked SQLite is under the floor.
-PYTHON_BUNDLE="3.13.18"
+# --system skips a project .venv. --managed-python alone still returns that
+# venv when its interpreter is a managed build, so a below-floor 3.13.18
+# environment would fail the gate before the replacement below can run.
 "$UV_BIN" python install "${PYTHON_BUNDLE}"
-BUNDLE_PY="$("$UV_BIN" python find "${PYTHON_BUNDLE}")"
+BUNDLE_PY="$("$UV_BIN" python find --system --managed-python "${PYTHON_BUNDLE}")"
 if ! "$BUNDLE_PY" -c 'import sqlite3; raise SystemExit(0 if sqlite3.sqlite_version_info >= (3, 51, 3) else 1)'; then
   echo "cloud-install: CPython ${PYTHON_BUNDLE} embeds SQLite below 3.51.3" >&2
   exit 1

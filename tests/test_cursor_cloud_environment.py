@@ -37,3 +37,5 @@ def test_cloud_install_provisions_the_locked_dev_test_environment() -> None:
     assert 'PYTHON_BUNDLE="3.13.18"' in script
     assert "sqlite3.sqlite_version_info >= (3, 51, 3)" in script
     assert 'PY_MINOR="3.12"' not in script
+    assert "uv_supports_bundle" in script
+    assert 'python find --system --managed-python "${PYTHON_BUNDLE}"' in script
