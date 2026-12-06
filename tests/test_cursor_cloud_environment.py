@@ -91,3 +91,72 @@ def test_publish_on_default_path_links_each_name(tmp_path: Path) -> None:
         link = bind / name
         assert link.is_symlink()
         assert link.resolve() == target.resolve()
+
+
+def _stub(directory: Path, name: str, body: str) -> None:
+    directory.mkdir(exist_ok=True)
+    path = directory / name
+    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+def test_failed_gbrain_download_leaves_no_temp_file(tmp_path: Path) -> None:
+    stubs = tmp_path / "stubs"
+    _stub(stubs, "curl", "exit 22")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    script = tmp_path / "harness.sh"
+    script.write_text(
+        "#!/bin/bash\nset -euo pipefail\n"
+        'GBRAIN_VERSION="v0.60.809.0"\n'
+        'GBRAIN_SHA256="00"\n'
+        f'HOME="{home}"\n'
+        f'UV_BIN="{tmp_path / "uv"}"\n'
+        f"{_functions(('gbrain_is_pinned', 'install_local_search_tools'))}\n"
+        "install_local_search_tools\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "uv").write_text("", encoding="utf-8")
+    env = {
+        "PATH": f"{stubs}:/usr/bin:/bin",
+        "TMPDIR": str(scratch),
+        "HOME": str(home),
+    }
+    result = subprocess.run(
+        ["bash", str(script)], capture_output=True, text=True, check=False, env=env
+    )
+    assert result.returncode != 0
+    assert "download, checksum or install failed" in result.stderr
+    assert list(scratch.iterdir()) == []
+
+
+def test_unwritable_publish_dir_without_sudo_names_the_directory(
+    tmp_path: Path,
+) -> None:
+    stubs = tmp_path / "stubs"
+    _stub(stubs, "sudo", "exit 1")
+    missing = tmp_path / "unwritable-bin"
+    target = tmp_path / "tool"
+    target.write_text("tool", encoding="utf-8")
+    script = tmp_path / "harness.sh"
+    script.write_text(
+        "#!/bin/bash\nset -euo pipefail\n"
+        # no-op mkdir keeps the directory absent, so the -w test fails even as root
+        "mkdir() { :; }\n"
+        f'PUBLISH_BIN_DIR="{missing}"\n'
+        f"{_functions(('publish_on_default_path',))}\n"
+        f'publish_on_default_path tool "{target}"\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", str(script)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": f"{stubs}:/usr/bin:/bin"},
+    )
+    assert result.returncode != 0
+    assert str(missing) in result.stderr
+    assert "sudo -n" in result.stderr
