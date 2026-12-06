@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import statistics
 import sys
 import time
 from datetime import datetime, timezone
@@ -90,10 +91,29 @@ def grade_case(search, case_dir: Path) -> dict:
             "case": case_dir.name,
             "query": query,
             "held_out": expected.get("held_out", "no") == "yes",
+            "stale_defined": bool(expected.get("stale")),
             "latency_ms": latency_ms,
         }
     )
     return verdict
+
+
+def summarize(rows: list[dict]) -> str:
+    """One-line reading: tuned and held-out pass, staleness rate, median latency."""
+    def tally(held: bool) -> str:
+        group = [r for r in rows if r.get("held_out") is held]
+        return f"{sum(1 for r in group if r['pass'])}/{len(group)}"
+
+    stale_rows = [r for r in rows if r.get("stale_defined")]
+    stale_bad = sum(1 for r in stale_rows if r["stale_seen"] and not r["stale_ok"])
+    stale = f"{stale_bad}/{len(stale_rows)}"
+    rate = f"{stale_bad / len(stale_rows):.2f}" if stale_rows else "n/a"
+    latencies = sorted(r["latency_ms"] for r in rows)
+    median = f"{statistics.median(latencies):g}" if latencies else "n/a"
+    return (
+        f"tuned pass {tally(False)}, held-out pass {tally(True)}, "
+        f"staleness rate {rate} ({stale}), median latency {median} ms"
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -123,6 +143,7 @@ def main(argv: list[str]) -> int:
                 destination = RESULTS / f"{stamp}-{suffix}.jsonl"
     passed = sum(1 for row in rows if row["pass"])
     print(f"{passed}/{len(rows)} passed -> {destination}")
+    print(summarize(rows))
     return 0
 
 

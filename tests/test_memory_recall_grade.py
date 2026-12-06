@@ -120,3 +120,16 @@ def test_repeated_runs_preserve_receipts(tmp_path: Path, monkeypatch: pytest.Mon
         (False, True),
         (True, False),
     ]
+
+
+def test_summary_reports_tuned_held_out_staleness_and_median_latency():
+    grade = _grade()
+    rows = [
+        {"pass": True, "held_out": False, "stale_defined": True, "stale_seen": False, "stale_ok": True, "latency_ms": 10},
+        {"pass": False, "held_out": False, "stale_defined": True, "stale_seen": True, "stale_ok": False, "latency_ms": 30},
+        {"pass": False, "held_out": False, "stale_defined": False, "stale_seen": False, "stale_ok": True, "latency_ms": 20},
+        {"pass": True, "held_out": True, "stale_defined": True, "stale_seen": True, "stale_ok": True, "latency_ms": 40},
+    ]
+    assert grade.summarize(rows) == (
+        "tuned pass 1/3, held-out pass 1/1, staleness rate 0.33 (1/3), median latency 25 ms"
+    )

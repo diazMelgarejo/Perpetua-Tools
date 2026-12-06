@@ -1,1 +1,1 @@
-Failure-pattern recall of the 60-day leaf. The file matches, and the snippet still has to contain the phrase before the case passes.
+Failure-pattern recall of the 60-day leaf from a topic query (leaf certificate renewal), not from the phrase itself. The file has to rank in the top rows and the snippet has to contain 60-day validity. The query was fixed before the grader ran. It replaces an input that was identical to the fact string.

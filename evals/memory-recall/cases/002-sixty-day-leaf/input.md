@@ -1,1 +1,1 @@
-60-day validity
+leaf certificate renewal
