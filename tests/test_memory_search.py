@@ -499,6 +499,7 @@ def test_explicit_constraints_survive_short_results(monkeypatch, tmp_path, query
     assert [path for path, _ in mod.search_fts5(query)] == ["semantic/ok.md"]
 
 
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_live_candidates_survive_top_up_limit(monkeypatch, tmp_path):
     """Repeated high-ranking retired matches cannot displace an eligible live hit."""
     mod, memory = _load_module(monkeypatch, tmp_path)
@@ -525,3 +526,45 @@ def test_fallback_ranks_live_document_before_retracted_lesson(monkeypatch, tmp_p
     (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
     (semantic / "lessons.jsonl").write_text(json.dumps({"id": "old", "status": "retracted", "claim": "quasar"}))
     assert [p.name for p, _ in mod.search_fallback("quasar")] == ["live.md", "LESSONS.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_keeps_not_operator_binding(monkeypatch, tmp_path):
+    """A trailing ? forces the quoted retry; NOT must stay an operator, not a literal."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha forbidden", "b.md": "alpha other",
+    })
+    names = [path for path, _ in mod.search_fts5("alpha NOT forbidden?")]
+    assert "semantic/a.md" not in names
+    assert names == ["semantic/b.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_operator_query_never_falls_back_to_like(monkeypatch, tmp_path):
+    """If the operator retry cannot answer, return nothing: LIKE cannot honour NOT."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": "alpha? or more"})
+    assert mod.search_fts5("OR alpha?") == []  # operator retry still a syntax error
+    assert mod.search_fts5("alph NOT more") == []  # valid FTS, no match: LIKE would hit
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_retired_and_rows_do_not_consume_top_up_slots(monkeypatch, tmp_path):
+    """Four retracted AND matches must not leave room for only one live OR row."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    for i in range(5):
+        (semantic / f"live{i}.md").write_text(f"mango {i} " + "filler " * 40)
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
+    retired = [{"id": str(i), "status": "retracted", "claim": f"kiwi mango {i}"} for i in range(4)]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, retired)))
+    mod.build_index()
+    rows = mod.search_fts5("kiwi mango")
+    names = [name for name, _ in rows]
+    live = [name for name, text in rows if not text.startswith(("[SUPERSEDED] ", "[RETRACTED] "))]
+    assert sorted(live) == [f"semantic/live{i}.md" for i in range(5)]
+    assert names[:5] == live
+    assert names[5:] == ["semantic/LESSONS.md"] * 4
+    assert mod.search_fts5("kiwi pear") == []

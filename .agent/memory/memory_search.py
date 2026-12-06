@@ -234,9 +234,16 @@ _RANKED_SQL = (
 )
 
 
+FTS_OPERATORS = frozenset({"AND", "OR", "NOT", "NEAR"})  # FTS5 operators are case-sensitive
+_RETIRED_PREFIXES = ("[SUPERSEDED] ", "[RETRACTED] ")
+
+
 def _quote_tokens(query: str) -> str:
-    """Wrap each whitespace token as an FTS5 string (implicit AND)."""
-    return " ".join('"' + tok.replace('"', '""') + '"' for tok in query.split())
+    """Quote each whitespace token as an FTS5 string, keeping operators bare."""
+    return " ".join(
+        tok if tok in FTS_OPERATORS else '"' + tok.replace('"', '""') + '"'
+        for tok in query.split()
+    )
 
 
 TOP_UP_TO = 5  # matches the recall grade's top-k
@@ -260,9 +267,8 @@ def _like_rows(conn, query: str) -> list:
 
 def _live_first(rows: list) -> list:
     """Stable-partition: superseded/retracted lesson rows after all other rows."""
-    dead = ("[SUPERSEDED] ", "[RETRACTED] ")
-    return ([r for r in rows if not r[1].startswith(dead)]
-            + [r for r in rows if r[1].startswith(dead)])
+    return ([r for r in rows if not r[1].startswith(_RETIRED_PREFIXES)]
+            + [r for r in rows if r[1].startswith(_RETIRED_PREFIXES)])
 
 
 def search_fts5(query: str):
@@ -283,11 +289,16 @@ def search_fts5(query: str):
                     ranked = True
                 except sqlite3.OperationalError:
                     rows = []
-            if not rows:
+            # LIKE cannot honour an exclusion, so operator queries never use it.
+            if not rows and not any(tok in FTS_OPERATORS for tok in query.split()):
                 rows = _like_rows(conn, query)
+
+        def live_count():
+            return sum(1 for row in rows if not row[1].startswith(_RETIRED_PREFIXES))
+
         terms = query.split()
-        if (ranked and 0 < len(rows) < TOP_UP_TO and len(terms) > 1
-                and all(re.fullmatch(r"\w+", term) and term not in {"AND", "OR", "NOT", "NEAR"}
+        if (ranked and rows and live_count() < TOP_UP_TO and len(terms) > 1
+                and all(re.fullmatch(r"\w+", term) and term not in FTS_OPERATORS
                         for term in terms)):
             # Only broaden implicit keyword conjunctions. Explicit FTS syntax
             # (phrases, exclusions, prefixes, column filters) is binding.
@@ -299,14 +310,17 @@ def search_fts5(query: str):
                 return row if row[0] == "semantic/LESSONS.md" and row[1].startswith("[") else row[0]
 
             seen = {identity(row) for row in rows}
+            # Retired rows stay in the result but never count toward the target;
+            # only live supplemental rows are added.
             for row in _live_first(extra):
+                if live_count() >= TOP_UP_TO:
+                    break
                 key = identity(row)
-                if key not in seen:
+                if key not in seen and not row[1].startswith(_RETIRED_PREFIXES):
                     rows.append(row)
                     seen.add(key)
-                    if len(rows) == TOP_UP_TO:
-                        break
-        if not rows and CJK_RE.search(query):
+        if (not rows and CJK_RE.search(query)
+                and not any(tok in FTS_OPERATORS for tok in query.split())):
             rows = _like_rows(conn, query)
     return _live_first(rows)
 
