@@ -6,6 +6,7 @@ Tests dim parameterization and probe_embed_dim resolution (Gap 1 fix).
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import pytest
 
@@ -33,6 +34,47 @@ async def test_store_add_and_search(tmp_path):
     results = await store.search(embedding, limit=5)
     assert len(results) >= 1
     assert results[0]["row_id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_adding_the_same_row_again_keeps_one_vector(tmp_path):
+    """A retry or a late first attempt must not store a second vector for one event."""
+    store = EmbeddingStore(str(tmp_path / "once.lance"), dim=4)
+    embedding = [0.1, 0.2, 0.3, 0.4]
+    await asyncio.gather(*(store.add(row_id=7, text="first", embedding=embedding) for _ in range(3)))
+    await store.add(row_id=7, text="again", embedding=embedding)
+    await store.add(row_id=8, text="other", embedding=embedding)
+
+    results = await store.search(embedding, limit=10)
+
+    assert sorted(r["row_id"] for r in results) == [7, 8]
+
+
+def _write_vector_row(db_path: str, label: str) -> None:
+    async def run() -> None:
+        store = EmbeddingStore(db_path, dim=4)
+        await store.add(row_id=7, text=label, embedding=[0.1, 0.2, 0.3, 0.4])
+
+    asyncio.run(run())
+
+
+def test_concurrent_processes_keep_one_vector_per_row(tmp_path):
+    """Separate processes writing the same row_id must still leave one vector for that row."""
+    import multiprocessing as mp
+    from collections import Counter
+
+    db_path = str(tmp_path / "procs.lance")
+    ctx = mp.get_context("spawn")
+    procs = [ctx.Process(target=_write_vector_row, args=(db_path, f"p{i}")) for i in range(4)]
+    for proc in procs:
+        proc.start()
+    for proc in procs:
+        proc.join(timeout=60)
+        assert proc.exitcode == 0
+
+    table = lancedb.connect(db_path).open_table("embeddings")
+    row_ids = table.to_arrow().column("row_id").to_pylist()
+    assert Counter(row_ids)[7] == 1
 
 
 @pytest.mark.asyncio

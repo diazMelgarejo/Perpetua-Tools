@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,27 @@ if str(_REPO_ROOT) not in sys.path:
 
 _STATE_DIR = _REPO_ROOT / ".state"
 _AGENTS_FILE = _STATE_DIR / "agents.json"
+
+
+@pytest.fixture(autouse=True)
+def unsigned_approvals(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests behave alike on every system: approval signing is off unless a test turns it on
+    (tests/test_approval_signature.py). Covers copies of the module that a test loads by file path."""
+    from orchestrator import human_gate
+
+    def switch_off(module) -> None:
+        if module.__name__.endswith(".human_gate"):
+            monkeypatch.setattr(module, "device_owner_required", lambda: False)
+
+    for module in [human_gate, *(m for n, m in list(sys.modules.items()) if n.endswith(".human_gate"))]:
+        switch_off(module)
+    load = SourceFileLoader.exec_module
+
+    def load_then_switch_off(loader, module) -> None:
+        load(loader, module)
+        switch_off(module)
+
+    monkeypatch.setattr(SourceFileLoader, "exec_module", load_then_switch_off)
 
 
 @pytest.fixture(autouse=True, scope="session")

@@ -1,0 +1,73 @@
+{
+  "id": "b6d5d10c6236",
+  "key": "manual_b6d5d1",
+  "name": "manual_b6d5d1",
+  "claim": "Retarget a stacked pull request to main before deleting its base branch. GitHub documents automatic retargeting for an open same-repository request whose merged base branch is deleted, yet two stacked drafts were seen to close that way, so check their state afterwards. To recover a closed one, restore the base branch, reopen, change the base to main, then delete the restored branch.",
+  "conditions": [
+    "afterwards",
+    "automatic",
+    "base",
+    "before",
+    "branch",
+    "change",
+    "check",
+    "close",
+    "closed",
+    "delete",
+    "deleted",
+    "deleting",
+    "documents",
+    "drafts",
+    "github",
+    "main",
+    "merged",
+    "one",
+    "open",
+    "pull",
+    "recover",
+    "reopen",
+    "request",
+    "restore",
+    "restored",
+    "retarget",
+    "retargeting",
+    "same-repository",
+    "seen",
+    "stacked",
+    "state",
+    "two",
+    "way",
+    "whose",
+    "yet"
+  ],
+  "evidence_ids": [
+    "2026-11-28T22:33:36.857309+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-28T22:33:36.857309+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-11-28T22:33:36.857309+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-11-28T22:33:36.971722+00:00",
+      "action": "graduated",
+      "reviewer": "claude-sonnet-5-5",
+      "notes": "Replaces a provisional correction that recall skips. Keeps the documented behaviour and the observed incident as separate facts.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-11-28T22:33:36.857309+00:00"
+      ],
+      "lessons_sha": "6bfef87f99de"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-11-28T22:33:36.971716+00:00",
+  "reviewer": "claude-sonnet-5-5",
+  "rationale": "Replaces a provisional correction that recall skips. Keeps the documented behaviour and the observed incident as separate facts.",
+  "supersedes": "lesson_53c9cef30ee8"
+}

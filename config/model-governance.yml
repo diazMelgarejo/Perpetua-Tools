@@ -98,9 +98,14 @@ openai:
 # not select a transport: dynamic aliases are direct Google, Argon is OpenRouter.
 google:
   default:
-    launch_id: gemini-3.8-flash
+    launch_id: gemini-4-hydrogen
     effort: medium
     fast: false
+  # Not a default and never automatic: usable only when asked for by name.
+  allowed_ungated:
+    - launch_id: gemini-3.8-flash
+      effort: medium
+      fast: false
   controller:
     launch_id: gemini-3.5-flash-lite
     effort: medium

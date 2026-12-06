@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import sqlite3
+import time
 import uuid
 from pathlib import Path
 from typing import Literal, Optional
@@ -43,8 +45,23 @@ def resolve_gossip_db_path(state_dir: Path | str | None = None) -> str:
     return str((root / "perpetua_core.db").resolve())
 
 
+logger = logging.getLogger(__name__)
+
+
+def _retries_used(status: str) -> int:
+    """How many retries an event's status records."""
+    parts = status.split(":")
+    position = {"pending": 1, "retrying": 2}.get(parts[0])
+    if position is None or len(parts) <= position or not parts[position].isdigit():
+        return 0
+    return int(parts[position])
+
+
 _pending_embeds: set[asyncio.Task] = set()
 _MAX_PENDING = 500
+_RETRY_BATCH = 20  # events retried after one successful embedding
+_RETRY_ATTEMPTS = 5  # retries one event gets before it is marked failed
+_RETRY_MIN_AGE_S = 900  # longer than a first attempt can take, model load included
 
 
 async def cancel_pending_embeddings_for_current_loop() -> None:
@@ -236,7 +253,6 @@ class GossipBus:
             and ``durable_payload`` to ``schedule_embedding()`` only when
             ``inserted`` is ``True``.
         """
-        import time
 
         from orchestrator.memory_governance import classify_and_redact
 
@@ -421,24 +437,105 @@ class GossipBus:
             return []
 
     async def _embed_and_store(self, row_id: int, payload: dict) -> None:
-        """Embed an event and record whether its vector was stored."""
+        """Embed a new event if nobody else owns it. A success also retries a bounded batch of events the gate
+        refused earlier."""
+        claim = f"retrying:{int(time.time())}:0"
+        try:
+            owned = await self._claim(row_id, "pending", claim)
+        except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
+            logger.debug("gossip: event %s was not claimed for embedding: %s", row_id, exc)
+            return
+        if owned and await self._embed_one(row_id, payload, claim) == "embedded":
+            try:
+                await self._retry_pending()
+            except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
+                logger.debug("gossip: pending embeddings were not retried: %s", exc)
+
+    async def _claim(self, row_id: int, seen: str, claim: str) -> bool:
+        """Take an event by compare-and-set: True only for the one caller that saw ``seen`` and wrote ``claim``."""
+        async with self.connect() as db:
+            taken = await db.execute(
+                "UPDATE gossip SET embed_status = ? WHERE id = ? AND embed_status = ?", (claim, row_id, seen),
+            )
+            await db.commit()
+        return taken.rowcount == 1
+
+    async def _embed_one(self, row_id: int, payload: dict, claim: str, if_refused: str = "pending") -> str:
+        """Embed one event under ``claim``, record its status and return ``embedded``, ``refused`` or ``failed``,
+        or ``superseded`` when another holder took the event over: then nothing is written."""
+        from perpetua_tools import local_model_gate
+        from perpetua_tools.file_lock import LockTimeout
+
         try:
             from orchestrator.memory_embed import get_embedding
             from orchestrator.memory_store import get_lance_store
 
             text = json.dumps(payload)
             embedding = await get_embedding(text)
-            store = get_lance_store()
+            store = get_lance_store(dim=len(embedding))  # the vector says its own size: no second probe
+            if not await self._holds(row_id, claim):
+                return "superseded"
             await store.add(row_id=row_id, text=text, embedding=embedding)
-            await self._update_embed_status(row_id, "embedded")
+            # A takeover between the hold check and the vector write must not mark us embedded or retry others.
+            if not await self._holds(row_id, claim):
+                return "superseded"  # a takeover won after the vector write; status stays with the owner
+            outcome = status = "embedded"
+        except (local_model_gate.LocalModelRefused, LockTimeout):
+            outcome, status = "refused", if_refused  # model admission or storage is temporarily unavailable
         except Exception:
-            await self._update_embed_status(row_id, "failed")
+            outcome = status = "failed"
+        await self._update_embed_status(row_id, status, claim)
+        return outcome
 
-    async def _update_embed_status(self, row_id: int, status: str) -> None:
-        """Persist the embedding status for one event."""
+    async def _holds(self, row_id: int, claim: str) -> bool:
+        """True while the event still carries this holder's claim."""
+        async with self.connect() as db:
+            cursor = await db.execute("SELECT 1 FROM gossip WHERE id = ? AND embed_status = ?", (row_id, claim))
+            return await cursor.fetchone() is not None
+
+    async def _retry_pending(self) -> None:
+        """Embed up to one batch of older ``pending`` events.
+
+        Runs only after a success, so a gate that keeps refusing causes no retries; the first refusal ends the
+        batch. One event gets a limited number of retries and is then ``failed``; those tried least go first.
+        Every attempt, the first included, claims its event before embedding, so two never work on one, and a
+        claim is taken over only once it is old (its owner died), judged by when it was claimed and never by the
+        event's own time. Unowned events newer than the age limit wait.
+
+        Statuses: ``pending``, ``pending:<retries>``, ``retrying:<claim time>:<retries>`` (``0``: first attempt).
+        """
+        now = int(time.time())
+        async with self.connect() as db:
+            cursor = await db.execute(
+                "SELECT id, payload_json, embed_status FROM gossip "
+                "WHERE embed_status != 'embedded' AND ("
+                "((embed_status = 'pending' OR embed_status LIKE 'pending:%') AND ts <= ?) OR "
+                "(embed_status LIKE 'retrying:%' AND CAST(substr(embed_status, 10) AS INTEGER) <= ?)) "
+                "ORDER BY CASE WHEN embed_status = 'pending' THEN 0 WHEN embed_status LIKE 'pending:%' "
+                "THEN CAST(substr(embed_status, 9) AS INTEGER) ELSE 1 END, id LIMIT ?",
+                (now - _RETRY_MIN_AGE_S, now - _RETRY_MIN_AGE_S, _RETRY_BATCH),
+            )
+            rows = await cursor.fetchall()
+        for row_id, payload_json, seen in rows:
+            used = _retries_used(seen)
+            attempt = used + 1
+            taken = "failed" if used >= _RETRY_ATTEMPTS else f"retrying:{int(time.time())}:{attempt}"
+            if not await self._claim(row_id, seen, taken) or taken == "failed":
+                continue  # another process took it, or it has used every retry
+            try:
+                payload = json.loads(payload_json)
+            except ValueError:
+                await self._update_embed_status(row_id, "failed", taken)  # it can never be embedded
+                continue
+            if_refused = "failed" if attempt >= _RETRY_ATTEMPTS else f"pending:{attempt}"
+            if await self._embed_one(row_id, payload, taken, if_refused) == "refused":
+                return
+
+    async def _update_embed_status(self, row_id: int, status: str, claim: str) -> None:
+        """Persist the embedding status for one event, only while ``claim`` is still the one on it."""
         async with self.connect() as db:
             await db.execute(
-                "UPDATE gossip SET embed_status = ? WHERE id = ?",
-                (status, row_id),
+                "UPDATE gossip SET embed_status = ? WHERE id = ? AND embed_status = ?",
+                (status, row_id, claim),
             )
             await db.commit()

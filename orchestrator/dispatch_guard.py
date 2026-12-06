@@ -69,6 +69,10 @@ PolicyEvaluator = Callable[[DispatchRequest], DispatchPolicy]
 ApprovalVerifier = Callable[[DispatchRequest], bool | EscalationProof]
 
 
+class NotSent(RuntimeError):
+    """The effect stopped before anything reached a provider. Raise it only when that is certain."""
+
+
 class DispatchGuard:
     """Authorize and commit one cross-process claim immediately before an effect."""
 
@@ -144,7 +148,7 @@ class DispatchGuard:
     async def execute(
         self, request: DispatchRequest, effect: Callable[[], Awaitable[dict[str, Any]]]
     ) -> dict[str, Any]:
-        """Run at most once; never release claims after an ambiguous provider outcome."""
+        """Run at most once; never release claims after an ambiguous provider outcome (``NotSent`` is not one)."""
         fingerprint = request.fingerprint()
         self._authorize(request)
         connection = self._connect()
@@ -157,6 +161,11 @@ class DispatchGuard:
                     raise DuplicateDispatch("equivalent dispatch already claimed; reconcile its outcome before new work")
             try:
                 result = await effect()
+            except NotSent:
+                # The one outcome that is certain: no provider received anything, so the same work may be tried again.
+                with connection:
+                    connection.execute("DELETE FROM dispatch_claims WHERE fingerprint=?", (fingerprint,))
+                raise
             except BaseException:
                 with connection:
                     connection.execute("UPDATE dispatch_claims SET state='unknown' WHERE fingerprint=?", (fingerprint,))

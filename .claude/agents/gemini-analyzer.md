@@ -49,13 +49,13 @@ mcp__ai-cli__wait              — await async results
 
 ```bash
 # Via MCP in Claude Code session
-mcp__gemini-cli__ask-gemini prompt:"<your analysis request>" model:"gemini-3.8-flash"
+mcp__gemini-cli__ask-gemini prompt:"<your analysis request>" model:"gemini-4-hydrogen"
 ```
 
 ### Pattern 2: Async dispatch via ai-cli
 
 ```text
-run prompt:"<analysis task>" model:google/gemini-3.8-flash
+run prompt:"<analysis task>" model:google/gemini-4-hydrogen
 # → returns PID
 wait pids:[<pid>]
 # → returns result
@@ -106,7 +106,9 @@ The dynamic aliases are direct-Google identifiers, not OpenRouter model IDs.
 Preserve the custom `gemini-main` and `gemini-fallback` provider names in
 OpenClaw; their catalog IDs are bare `gemini-*` wire names. OpenRouter uses
 its distinct `google/gemini-*` wire namespace, including Argon.
-AntiGravity CLI uses the live `gemini-3.8-flash-medium` model identifier by default.
+AntiGravity CLI uses the live `gemini-4-hydrogen-medium` model identifier by default.
+That is the default for agents run from a CLI binary. OpenClaw routes stay on
+Gemini 3.8 Flash for now, with Hydrogen available by name.
 Specialized audio, video and image models require human approval and a matching
 adapter; this analyst does not automatically route text work to those endpoints.
 
@@ -125,7 +127,8 @@ Always return structured output:
 
 ## Notes
 
-- Default to Gemini 3.8 Flash (medium); use Flash-Lite for economical subagents.
+- CLI binaries default to Gemini 4 Hydrogen (medium), OpenClaw to 3.8
+  Flash; use Flash-Lite for economical subagents.
 - Only the stable Flash alias is an automatic Google fallback; never Pro or Argon.
 - For Gemini 3.x models: confirm they're available in your `gemini-main`
   provider before using

@@ -13,7 +13,7 @@ def test_google_pro_always_requires_human_approval(task_kind: str | None) -> Non
     spec = LaunchSpec("google", "gemini-pro-latest", "medium", False)
     plan = plan_launch(spec, task_kind=task_kind)
     assert plan.requires_human_approval
-    assert plan.effective.launch_id == "gemini-3.8-flash"
+    assert plan.effective.launch_id == "gemini-4-hydrogen"
     with pytest.raises(ModelGovernanceError, match="escalation token"):
         assert_launch_allowed(spec, task_kind=task_kind)
 

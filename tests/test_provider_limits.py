@@ -74,6 +74,7 @@ def test_the_policy_covers_both_causes_of_a_402(policy) -> None:
         lambda p: p["official_references"][0]["facts"][0].update(expect="("),   # bad regex
         lambda p: p["key_env_vars"].update(api_key="sk-live-abcdef0123456789abcdef"),  # a value, not a name
         lambda p: p["operator_attestation"].update(max_age_days=0),
+        lambda p: p["operator_attestation"].update(fields=["signature", "plan_is_free"]),
         lambda p: p.update(stop_on_http=[]),
     ],
 )
@@ -83,6 +84,16 @@ def test_a_bad_policy_fails_closed(policy, tmp_path: Path, mutate) -> None:
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(bad))
     with pytest.raises(pl.ProviderPolicyError):
+        pl.load_policy(path)
+
+
+@pytest.mark.parametrize("field", sorted(pl._ATTESTATION_METADATA_FIELDS))
+def test_a_policy_cannot_require_record_metadata_as_a_fact(policy, tmp_path: Path, field: str) -> None:
+    bad = copy.deepcopy(policy)
+    bad["operator_attestation"]["fields"] = [field]
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(bad))
+    with pytest.raises(pl.ProviderPolicyError, match="record metadata"):
         pl.load_policy(path)
 
 
@@ -297,7 +308,8 @@ def test_a_full_size_only_row_is_accepted(tmp_path: Path) -> None:
 
 
 def _interactive(monkeypatch, answer: str, tty: bool = True) -> None:
-    monkeypatch.setattr(pl, "_is_interactive", lambda: tty)
+    monkeypatch.setattr(pl.human_gate, "is_interactive", lambda: tty)
+    monkeypatch.setattr(pl.human_gate, "device_owner_required", lambda: False)  # tests/test_human_gate.py covers it
     monkeypatch.setattr("builtins.input", lambda prompt="": answer)
 
 
@@ -306,7 +318,7 @@ _ATTEST_ARGS = ["attest", "wandb-inference", "--plan-free", "--payg-inactive", "
 
 def test_attest_writes_a_complete_record_from_an_interactive_terminal(policy, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path))
-    _interactive(monkeypatch, pl.ATTEST_PHRASE)
+    _interactive(monkeypatch, pl.human_gate.PHRASE)
     assert pl.main(list(_ATTEST_ARGS)) == 0
     path = pl.attestation_path("wandb-inference")
     record = json.loads(path.read_text())
@@ -316,32 +328,32 @@ def test_attest_writes_a_complete_record_from_an_interactive_terminal(policy, tm
 
 def test_attest_refuses_without_a_terminal_and_never_reads_input(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path))
-    _interactive(monkeypatch, pl.ATTEST_PHRASE, tty=False)
+    _interactive(monkeypatch, pl.human_gate.PHRASE, tty=False)
     assert pl.main(list(_ATTEST_ARGS)) != 0
     assert not pl.attestation_path("wandb-inference").exists()
     err = capsys.readouterr().err
-    assert "terminal" in err and pl.ATTEST_PHRASE not in err
+    assert "terminal" in err and pl.human_gate.PHRASE not in err
 
 
 def test_there_is_no_command_line_way_to_pass_the_confirmation(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path))
     _interactive(monkeypatch, "ignored")
-    assert pl.main(_ATTEST_ARGS + ["--confirm", pl.ATTEST_PHRASE]) != 0
+    assert pl.main(_ATTEST_ARGS + ["--confirm", pl.human_gate.PHRASE]) != 0
     assert not pl.attestation_path("wandb-inference").exists()
-    assert pl.ATTEST_PHRASE not in capsys.readouterr().err
+    assert pl.human_gate.PHRASE not in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("missing", ["--plan-free", "--payg-inactive", "--allowance-remaining", "--by"])
 def test_attest_refuses_when_a_flag_is_missing(tmp_path: Path, monkeypatch, missing: str) -> None:
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path))
-    _interactive(monkeypatch, pl.ATTEST_PHRASE)
+    _interactive(monkeypatch, pl.human_gate.PHRASE)
     argv = list(_ATTEST_ARGS)
     i = argv.index(missing)
     del argv[i:i + (2 if missing == "--by" else 1)]
     assert pl.main(argv) != 0 and not pl.attestation_path("wandb-inference").exists()
 
 
-@pytest.mark.parametrize("answer", ["yes", "", "i read the provider billing page myself", pl.ATTEST_PHRASE + " "])
+@pytest.mark.parametrize("answer", ["yes", "", "i read the provider billing page myself", pl.human_gate.PHRASE + " "])
 def test_attest_refuses_a_wrong_typed_phrase(tmp_path: Path, monkeypatch, answer: str) -> None:
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(tmp_path))
     _interactive(monkeypatch, answer)
@@ -351,7 +363,7 @@ def test_attest_refuses_a_wrong_typed_phrase(tmp_path: Path, monkeypatch, answer
 def test_the_usage_text_does_not_print_the_phrase_and_is_honest_about_the_limit(capsys) -> None:
     assert pl.main(["bogus"]) == 2
     err = capsys.readouterr().err
-    assert pl.ATTEST_PHRASE not in err and "--confirm" not in err
+    assert pl.human_gate.PHRASE not in err and "--confirm" not in err
 
 
 def test_the_policy_says_attestation_is_a_speed_bump_not_a_boundary(policy) -> None:
