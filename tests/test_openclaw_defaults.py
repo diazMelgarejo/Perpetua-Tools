@@ -31,7 +31,8 @@ def test_the_shipped_defaults_validate_cleanly(data: dict) -> None:
 
 def test_the_default_chain_has_the_agreed_order_and_no_mac_lm_studio(data: dict) -> None:
     chain = od.chain_for(data)
-    assert chain == [W_AND_B, "google/gemini-3.8-flash", "ollama/qwen3.5:9b-mlx", "openrouter/free"]
+    assert chain == [W_AND_B, "google/gemini-3.8-flash", "google/gemini-4-hydrogen", "ollama/qwen3.5:9b-mlx",
+                     "openrouter/free"]
     assert not any(m.startswith("lmstudio-mac/") for m in chain)
 
 
@@ -108,6 +109,11 @@ def test_drift_is_empty_for_a_config_that_matches_and_names_the_path_when_it_doe
     config["agents"]["defaults"]["model"]["fallbacks"].insert(0, "lmstudio-mac/qwen3.5-9b-mlx")
     found = od.drift(data, config)
     assert [d["path"] for d in found] == ["agents.defaults.model.fallbacks"]
+
+
+def test_hydrogen_backs_up_3_8_flash_so_a_retired_model_still_has_its_replacement(data: dict) -> None:
+    chain = od.chain_for(data)
+    assert chain.index("google/gemini-4-hydrogen") == chain.index("google/gemini-3.8-flash") + 1
 
 
 def test_drift_ignores_fields_openclaw_adds_to_a_model_entry_but_catches_a_real_change(data: dict) -> None:
@@ -233,7 +239,7 @@ GATED_GOOGLE = {"gemini-main/gemini-pro-latest", "openrouter/google/gemini-4-arg
 def test_the_pinned_google_providers_keep_their_names_keys_and_bare_model_ids(data: dict) -> None:
     expected = {
         "gemini-main": ("OPENCLAW_MODELS_PROVIDERS_GEMINI_MAIN_APIKEY",
-                        ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-pro-latest"]),
+                        ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-pro-latest"]),
         "gemini-fallback": ("OPENCLAW_MODELS_PROVIDERS_GEMINI_FALLBACK_APIKEY", ["gemini-flash-latest"]),
     }
     for name, (key_name, ids) in expected.items():
@@ -533,3 +539,37 @@ def test_drift_still_names_an_unexpected_model(data: dict, name: str) -> None:
     config["agents"]["defaults"]["model"]["fallbacks"] = [name]
 
     assert name in json.dumps(od.drift(data, config))
+
+
+def test_validation_cli_does_not_echo_input_derived_diagnostics(
+    data: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Invalid input cannot put its credential material in CLI diagnostics."""
+    secret = "sk-" + "Z9" * 15
+    data["manual_only"][secret] = {"enabled": True}
+    path = tmp_path / "invalid.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert od.main(["--data", str(path), "--validate"]) == 1
+    report = capsys.readouterr()
+    assert report.out == "invalid OpenClaw defaults\n"
+    assert report.err == ""
+    assert od.main(["--data", str(path), "--render-patch"]) == 2
+    report = capsys.readouterr()
+    assert report.out == ""
+    assert report.err == "refusing: the defaults are invalid\n"
+
+
+def test_task_like_text_is_valid_and_prefixed_key_is_rejected(data: dict) -> None:
+    """Distinguish an embedded word from a key prefix at a real boundary."""
+    data["updated"] = "task-documentationstandardization"
+    assert not od.validate(data)
+    data["updated"] = "credential " + "sk-" + "X9" * 15
+    assert od.validate(data)
+
+
+def test_both_gemini_38_flash_routes_render_with_medium_thinking(data: dict) -> None:
+    """The route alias must not inherit the global high-effort setting."""
+    routes = od.render_patch(data)["agents"]["defaults"]["models"]
+    for route in ("google/gemini-3.8-flash", "gemini-main/gemini-3.8-flash"):
+        assert routes[route]["params"]["thinking"] == "medium"

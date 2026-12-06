@@ -24,6 +24,23 @@ Anthropic default: `claude-sonnet-5-5` medium. `grok-4.5` is banned.
 `auto` is editor-only. Agents never self-escalate.
 The local-first runtime frugality ladder below is unchanged.
 
+### Local selection is not permission to load
+
+This is operator guidance derived from PT #526, not a claim that the gate
+implementation ships on this #528 branch. Check the installed PT revision.
+
+- A registry match selects an exact engine, endpoint and model ID. It does
+  not establish residency or authorize a load, swap, or remote fallback.
+- On a gate-enabled Mac, use the PT request slot for the entire request,
+  including embeddings. Checking once before dispatch leaves time for a swap.
+  Treat incomplete inventory, an expiring model or unreadable policy as a
+  refusal. Do not unload another model to make the request succeed.
+- On Windows, do not infer enforcement from a working lock or a healthy
+  endpoint. Before a manual load, get operator approval and inspect both
+  Ollama and LM Studio. Do not probe by sending inference or loading a model.
+- Verify the policy in the built wheel, not just the source checkout. Keep
+  model-load approval distinct from provider attestation and request scopes.
+
 **Optional (code review only):** For graph-first review workflows (not dispatch), see orama-system [`bin/orama-system/skills/code-review/SKILL.md`](../orama-system/bin/orama-system/skills/code-review/SKILL.md) (CRG → gbrain → Read).
 
 ---

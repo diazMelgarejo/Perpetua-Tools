@@ -464,6 +464,7 @@ class GossipBus:
         """Embed one event under ``claim``, record its status and return ``embedded``, ``refused`` or ``failed``,
         or ``superseded`` when another holder took the event over: then nothing is written."""
         from perpetua_tools import local_model_gate
+        from perpetua_tools.file_lock import LockTimeout
 
         try:
             from orchestrator.memory_embed import get_embedding
@@ -479,8 +480,8 @@ class GossipBus:
             if not await self._holds(row_id, claim):
                 return "superseded"  # a takeover won after the vector write; status stays with the owner
             outcome = status = "embedded"
-        except local_model_gate.LocalModelRefused:
-            outcome, status = "refused", if_refused  # another model holds the host
+        except (local_model_gate.LocalModelRefused, LockTimeout):
+            outcome, status = "refused", if_refused  # model admission or storage is temporarily unavailable
         except Exception:
             outcome = status = "failed"
         await self._update_embed_status(row_id, status, claim)

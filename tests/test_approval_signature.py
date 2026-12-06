@@ -215,13 +215,22 @@ def test_off_a_mac_records_stay_unsigned_and_honoured(mac: Enclave, monkeypatch)
 
 # --- enrolment ------------------------------------------------------------------------------------
 
+# ``approval_key_lock`` leaves its lock file in the key folder on purpose: removing a lock file lets two
+# processes each lock a different file of the same name.
+LOCK_FILE = ".approval-key.lock"
+
+
+def _contents_besides_the_lock(folder: Path) -> list[tuple[str, str]]:
+    return sorted((path.name, path.read_text()) for path in folder.glob("*") if path.name != LOCK_FILE)
+
 
 def test_enrolment_asks_once_and_keeps_the_key_private_to_this_account(mac: Enclave) -> None:
     _enrol()
 
     folder = pl.approval_key_dir()
     assert [call[0] for call in mac.asked] == ["create"]
-    assert [path.name for path in folder.iterdir()] == [hg.KEY_FILE], "one file holds the pair, nothing is left over"
+    names = sorted(path.name for path in folder.iterdir())
+    assert names == sorted([hg.KEY_FILE, LOCK_FILE]), "one file holds the pair, nothing is left over"
     assert json.loads((folder / hg.KEY_FILE).read_text()) == {
         "handle": base64.b64encode(b"opaque-handle").decode(), "public_key": mac.public}
     if os.name == "posix":
@@ -285,7 +294,7 @@ def test_a_second_enrolment_that_overlaps_the_first_cannot_replace_its_key(mac: 
 
     kept = json.loads((pl.approval_key_dir() / hg.KEY_FILE).read_text())
     assert kept["public_key"] == winner.public
-    assert [path.name for path in pl.approval_key_dir().iterdir()] == [hg.KEY_FILE]
+    assert sorted(path.name for path in pl.approval_key_dir().iterdir()) == sorted([hg.KEY_FILE, LOCK_FILE])
 
 
 @pytest.mark.parametrize("step, replace", [("replace", True), ("link", False)])
@@ -295,7 +304,7 @@ def test_a_key_that_cannot_be_saved_leaves_the_earlier_state(mac: Enclave, monke
         _enrol()
         _write()
     folder = pl.approval_key_dir()
-    before = sorted((path.name, path.read_text()) for path in folder.glob("*"))
+    before = _contents_besides_the_lock(folder)
 
     def broken(*_args, **_kwargs):
         raise PermissionError("no")
@@ -305,7 +314,7 @@ def test_a_key_that_cannot_be_saved_leaves_the_earlier_state(mac: Enclave, monke
     with pytest.raises(hg.HumanGateRefused, match="could not be saved"):
         hg.enrol_approval_key(pl.approval_key_dir(), replace=replace)
 
-    assert sorted((path.name, path.read_text()) for path in folder.glob("*")) == before
+    assert _contents_besides_the_lock(folder) == before
 
 
 @pytest.mark.parametrize("text", ["", "{", "[]", '{"handle": ""}', '{"handle": "aGFuZGxl"}',
@@ -317,4 +326,38 @@ def test_a_damaged_key_file_counts_as_no_key(mac: Enclave, text: str) -> None:
 
     assert pl.load_attestation(PROVIDER) is None
     with pytest.raises(hg.HumanGateRefused, match="enroll"):
+        _write()
+
+
+def test_signed_attestation_refuses_when_approval_key_storage_is_unavailable(
+        mac: Enclave, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lock setup failures become HumanGateRefused so ``_attest`` reports a refusal, not a traceback."""
+    _enrol()
+    key_dir = pl.approval_key_dir()
+    real_mkdir = Path.mkdir
+
+    def refuse_key_dir(self: Path, *args: object, **kwargs: object) -> None:
+        if Path(self) == key_dir:
+            raise PermissionError("no")
+        return real_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", refuse_key_dir)
+
+    with pytest.raises(hg.HumanGateRefused, match="approval key storage is unavailable"):
+        _write()
+
+    assert pl.load_attestation(PROVIDER) is None
+
+
+def test_approval_key_lock_does_not_relabel_protected_write_errors(
+        mac: Enclave, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Errors from the body under the lock stay as themselves, not lock-setup refusals."""
+    _enrol()
+
+    def boom(*_args: object, **_kwargs: object) -> Path:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pl, "_install_record", boom)
+
+    with pytest.raises(OSError, match="disk full"):
         _write()

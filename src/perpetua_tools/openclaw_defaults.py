@@ -33,11 +33,10 @@ DEFAULT_PATH = _BESIDE if _BESIDE.is_file() else _MODULE_PATH.parents[2] / "conf
 SCHEMA_VERSION = 1
 REQUIRED_DENY = ("exec", "process", "browser", "canvas", "nodes", "cron", "gateway")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
-# Shapes that are a credential wherever they appear: long ``sk-`` and hex tokens, and the Google ``AIza`` shape
-# (same family as repo hygiene), even glued to other text. The other prefixes need a boundary: "task-..." is not
-# a long "sk-..." key.
+# Hex and Google-shaped tokens are detected even when glued to text. Other key
+# prefixes need a boundary so identifiers containing "task-" are accepted.
 SECRET_VALUE = re.compile(
-    r"sk-[A-Za-z0-9]{20,}|[0-9a-f]{40,}|AIza[0-9A-Za-z_-]{20,}"
+    r"[0-9a-f]{40,}|AIza[0-9A-Za-z_-]{20,}"
     r"|(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
     r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|(?:hf|gsk)_[A-Za-z0-9]{20,})")
 _LONG_TOKEN = re.compile(r"[A-Za-z0-9_-]{24,}")
@@ -540,13 +539,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     data = load(args.data)
+    valid = not validate(data)
+    # Diagnostic rows can contain input-derived names and values.
     if args.validate:
-        problems = validate(data)
-        print("\n".join(problems) if problems else "ok: the defaults satisfy every invariant")
-        return 1 if problems else 0
-    problems = validate(data)
-    if problems:
-        print("refusing: the defaults are invalid\n" + "\n".join(problems), file=sys.stderr)
+        print("ok: the defaults satisfy every invariant" if valid else "invalid OpenClaw defaults")
+        return 0 if valid else 1
+    if not valid:
+        print("refusing: the defaults are invalid", file=sys.stderr)
         return 2
     if args.fingerprint:
         print(fingerprint(data))

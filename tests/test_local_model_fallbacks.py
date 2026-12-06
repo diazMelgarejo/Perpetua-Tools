@@ -600,3 +600,19 @@ def test_separate_processes_keep_one_vector_row_after_a_takeover(tmp_path: Path)
     rows = asyncio.run(EmbeddingStore(str(lance_path), dim=4).search([0.1, 0.2, 0.3, 0.4], limit=10))
     assert [row["row_id"] for row in rows] == [1]
     assert _statuses(db_path)[0] == "embedded"
+
+
+@pytest.mark.parametrize(("state", "expected"), [("pending:1", "pending:2"), ("pending:4", "failed")])
+def test_vector_lock_timeout_retains_bounded_retry(
+    tmp_path: Path, embeds: dict, monkeypatch: pytest.MonkeyPatch, state: str, expected: str,
+) -> None:
+    """Storage contention remains retryable until the same retry cap."""
+    from perpetua_tools.file_lock import LockTimeout
+
+    async def add(**_kwargs: object) -> None:
+        raise LockTimeout("vector writer busy")
+
+    monkeypatch.setattr(embeds["store"], "add", add)
+    bus = _bus_with(tmp_path, [state])
+    asyncio.run(bus._retry_pending())
+    assert _statuses(tmp_path / "bus.db") == [expected, "pending"]

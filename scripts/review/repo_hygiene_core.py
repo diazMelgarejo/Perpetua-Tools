@@ -207,12 +207,18 @@ class PhoneNumberPattern:
     _DATE_CLOCK_REST = re.compile(r" \d{1,2}")
 
     def _is_fiction(self, groups: list[str]) -> bool:
-        """True for a reserved fictional number, alone or followed only by years or short suffixes."""
+        """Excuse a fictional number followed only by years and at most three extension digits."""
         digits = ""
         for taken, group in enumerate(groups, start=1):
             digits += group
             if len(digits) >= 11:
-                return bool(self._FICTION.fullmatch(digits)) and all(map(self._SUFFIX.fullmatch, groups[taken:]))
+                suffixes = groups[taken:]
+                extension_digits = sum(len(suffix) for suffix in suffixes if len(suffix) != 4)
+                return (
+                    self._FICTION.fullmatch(digits) is not None
+                    and extension_digits <= 3
+                    and all(map(self._SUFFIX.fullmatch, suffixes))
+                )
         return False
 
     def search(self, text: str) -> re.Match[str] | None:
@@ -535,15 +541,29 @@ def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
+def _registered_phone_patterns(root: Path) -> list[re.Pattern[str]]:
+    """Match each registered phone in compact or grouped form."""
+    patterns = []
+    for token in private_literal_values(root, "private_phone"):
+        if re.fullmatch(r"[0-9+ .()-]+", token):
+            digits = re.findall(r"[0-9]", token)
+            if digits:
+                patterns.append(re.compile(r"[ .()-]*".join(digits)))
+                continue
+        patterns.append(re.compile(re.escape(token), re.IGNORECASE))
+    return patterns
+
+
 def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
     gmail_tokens = {t.casefold() for t in private_literal_values(root, "owner_gmail")}
     other_tokens = [
         token.casefold()
-        for key in ("owner_name", "forbidden_attribution", "private_phone")
+        for key in ("owner_name", "forbidden_attribution")
         for token in private_literal_values(root, key)
     ]
     tokens = list(gmail_tokens) + other_tokens
-    if not tokens:
+    phone_patterns = _registered_phone_patterns(root)
+    if not (tokens or phone_patterns):
         return []
     # Narrow, mechanically-defined exception: AUTHORIZED_CONTRIBUTORS.md's whole
     # purpose is to list the real approved identity. Exempt ONLY a complete
@@ -555,14 +575,17 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
     # anywhere in any other file) still block.
     errors: list[str] = []
     for rel in files:
-        if rel in IDENTITY_DOC_EXCEPTIONS:
-            continue
         path = root / rel
         if not path.is_file() or is_binary(path):
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
+            continue
+        if any(pattern.search(text) for pattern in phone_patterns):
+            errors.append(f"private verboten literal in tracked file: {rel}")
+            continue
+        if rel in IDENTITY_DOC_EXCEPTIONS:
             continue
         is_allowlisted_file = rel == ".github/AUTHORIZED_CONTRIBUTORS.md"
         allowlisted_lines = (

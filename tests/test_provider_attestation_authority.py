@@ -840,26 +840,6 @@ def test_a_failed_epoch_write_without_hard_links_leaves_nothing_behind(state, mo
     assert pl._issue_epoch(PROVIDER) == pl._live_epoch(PROVIDER)
 
 
-def test_failed_epoch_cleanup_keeps_a_replacement_epoch(state) -> None:
-    """A writer that loses its empty file must not unlink the epoch another writer published at the same path."""
-    path = pl.attestation_epoch_path(PROVIDER)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = open(path, "x", encoding="utf-8")
-    try:
-        own = os.fstat(handle.fileno())
-        os.unlink(path)  # revocation while our fd still holds the abandoned inode
-        path.write_text("replacement-epoch\n", encoding="utf-8")
-        replacement = os.stat(path)
-        assert (replacement.st_dev, replacement.st_ino) != (own.st_dev, own.st_ino)
-
-        pl._discard_own_epoch(path, own)
-
-        assert path.read_text(encoding="utf-8") == "replacement-epoch\n"
-        assert not path.with_name(f".{path.name}.{own.st_ino}.dead").exists()
-    finally:
-        handle.close()
-
-
 def test_epoch_publish_without_hard_links_never_removes_another_writers_epoch(state, monkeypatch) -> None:
     """When a peer wins the name before exclusive rename, that peer's epoch stays and becomes the live one."""
     def no_links(*_args, **_kwargs):
@@ -918,3 +898,109 @@ def test_a_legacy_record_is_refused_when_the_revocation_mark_cannot_be_read(stat
     pl.attestation_revocation_path(PROVIDER).mkdir(parents=True)  # reading it fails
 
     assert pl.load_attestation(PROVIDER) == {}
+
+@pytest.mark.parametrize("step", ["fsync", "replace"])
+def test_epoch_fallback_exposes_only_synced_complete_state(
+    state: Path, monkeypatch: pytest.MonkeyPatch, step: str,
+) -> None:
+    """The fallback may fail before publication, then publishes once on retry."""
+    import errno
+
+    path = pl.attestation_epoch_path(PROVIDER)
+    real_replace = pl.os.replace
+    attempts = []
+
+    def unavailable(*_args: object) -> None:
+        raise OSError(errno.ENOSYS, "operation unavailable")
+
+    def publish(staged: Path, live: Path) -> None:
+        attempts.append(staged.read_text(encoding="utf-8").strip())
+        assert live == path and pl._live_epoch(PROVIDER) is None
+        if step == "replace" and len(attempts) == 1:
+            raise OSError("publication failed")
+        real_replace(staged, live)
+
+    monkeypatch.setattr(pl.os, "link", unavailable)
+    monkeypatch.setattr(pl, "_rename_exclusive", unavailable)
+    monkeypatch.setattr(pl.os, "replace", publish)
+    with monkeypatch.context() as failure:
+        if step == "fsync":
+            def fail_sync(_fd: int) -> None:
+                raise OSError("publication failed")
+            failure.setattr(pl.os, "fsync", fail_sync)
+        with pytest.raises(OSError, match="publication failed"):
+            pl._issue_epoch(PROVIDER)
+    assert not path.exists()
+    assert pl._issue_epoch(PROVIDER) == attempts[-1] == pl._live_epoch(PROVIDER)
+
+
+def test_rotation_before_commit_refuses_the_old_approval(
+    state: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A key changed during confirmation invalidates the old proof before any write."""
+    gate = pl.human_gate
+    key_path = pl.approval_key_dir() / gate.KEY_FILE
+    gate._publish_key(key_path.parent, "old", replace=True)
+    monkeypatch.setattr(gate, "device_owner_required", lambda: True)
+
+    def confirm(*_args: object) -> str:
+        gate._publish_key(key_path.parent, "new", replace=True)
+        return "old"
+
+    monkeypatch.setattr(gate, "confirm_at_terminal", confirm)
+    monkeypatch.setattr(gate, "signature_is_valid", lambda _payload, proof, _dir: proof == key_path.read_text())
+    with pytest.raises(gate.HumanGateRefused, match="signature did not verify"):
+        _write()
+    assert not pl.attestation_path(PROVIDER).exists()
+
+
+def test_rotation_cannot_publish_during_record_commit(
+    state: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A second thread cannot take the publication lock during a signed write."""
+    gate = pl.human_gate
+    key_dir = pl.approval_key_dir()
+    gate._publish_key(key_dir, "old", replace=True)
+    monkeypatch.setattr(pl, "ATTESTATION_LOCK_SECONDS", 0)
+    monkeypatch.setattr(gate, "device_owner_required", lambda: True)
+    monkeypatch.setattr(gate, "confirm_at_terminal", lambda *_args: "old")
+    monkeypatch.setattr(gate, "signature_is_valid", lambda *_args: True)
+    install = pl._install_record
+    refusals = []
+
+    def save(*args: object) -> Path:
+        def rotate() -> None:
+            try:
+                gate._publish_key(key_dir, "new", replace=True)
+            except gate.HumanGateRefused as exc:
+                refusals.append(str(exc))
+
+        thread = threading.Thread(target=rotate)
+        thread.start()
+        thread.join(timeout=2)
+        assert not thread.is_alive()
+        return install(*args)
+
+    monkeypatch.setattr(pl, "_install_record", save)
+    _write()
+    assert refusals == ["refused: approval key is busy; nothing changed"]
+    assert (key_dir / gate.KEY_FILE).read_text() == "old"
+
+
+def test_signed_attestation_reader_checks_provider_even_with_matching_fences(
+    state: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A copied record still refuses after the destination epoch and mark are made identical."""
+    gate = pl.human_gate
+    monkeypatch.setattr(gate, "device_owner_required", lambda: True)
+    monkeypatch.setattr(gate, "confirm_at_terminal", lambda *_args: "proof")
+    monkeypatch.setattr(gate, "signature_is_valid", lambda _payload, proof, _dir: proof == "proof")
+    pl.revoke_attestation(PROVIDER, "operator", "rotate", NOW)
+    original = _write()
+    other = "house-provider"
+    pl.attestation_epoch_path(other).write_bytes(pl.attestation_epoch_path(PROVIDER).read_bytes())
+    pl.attestation_revocation_path(other).write_bytes(pl.attestation_revocation_path(PROVIDER).read_bytes())
+    pl.attestation_path(other).write_bytes(original.read_bytes())
+    assert pl._is_live(other, _record())
+    assert pl.load_attestation(PROVIDER) is not None
+    assert pl.load_attestation(other) is None

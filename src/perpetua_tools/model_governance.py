@@ -173,9 +173,11 @@ def plan_launch(
     elif gated is not None:
         _assert_gated_params(spec, gated)
     elif provider in ("openai", "google"):
-        if spec.launch_id != policy["default"]["launch_id"]:
+        rows = [policy["default"], *(policy.get("allowed_ungated") or [])]
+        row = next((row for row in rows if row["launch_id"] == spec.launch_id), None)
+        if row is None:
             raise ModelGovernanceError("unlisted role model")
-        _assert_gated_params(spec, policy["default"])
+        _assert_gated_params(spec, row)
     else:
         assert_launch_allowed(spec, config=cfg)
     needs_approval = mode == "ultracode" or (
