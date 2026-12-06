@@ -43,6 +43,7 @@
 - [PROVISIONAL] Editor and agent hook logs can appear inside a folder about to be published or zipped; scan and exclude every file, not only the intended ones.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_0ff2d19cc096 -->
 - [PROVISIONAL] Raw FTS5 MATCH treats '-', '.' and '?' as syntax, so hyphenated ids and natural-language questions silently dropped to an unranked file-head LIKE path; quote tokens on syntax error and measure with the recall grade.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_c0c91253f9be -->
 - [PROVISIONAL] Lifecycle labels must also order search results, not just label them: superseded and retracted lessons rank below live rows; and topping up a short non-empty AND result with OR-ranked rows recovers vocabulary misses without changing no-match behaviour.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_0b69db40f5bc -->
+- [PROVISIONAL] Extends lesson_0b69db40f5bc: OR top-up applies only to non-empty ranked results whose terms are all plain words (no punctuation such as glm-4.7-flash, no FTS operators, phrases, prefixes or column filters) and never to LIKE results; retired rows never count toward the live top-up target; a punctuation retry keeps uppercase AND/OR/NOT/NEAR as operators and never falls back to LIKE for operator queries.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_9e52abcbbaa1 -->
 
 ### 2026-11
 
