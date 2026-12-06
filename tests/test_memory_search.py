@@ -138,6 +138,31 @@ def test_search_marks_current_retracted_lesson_and_ignores_old_claim(monkeypatch
     assert not mod.search_fts5("nebula")
 
 
+def test_fallback_orders_superseded_lesson_after_the_live_claim(monkeypatch, tmp_path):
+    """rg/grep fallback uses the same live-before-superseded order as FTS."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    rows = [
+        {"id": "old", "status": "accepted", "claim": "uses SSH to GPU_BOX by default sharedtoken"},
+        {
+            "id": "new",
+            "status": "accepted",
+            "claim": "auto uses http-local sharedtoken",
+            "supersedes": "old",
+        },
+    ]
+    (semantic / "lessons.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in rows) + "\n",
+        encoding="utf-8",
+    )
+    (semantic / "LESSONS.md").write_text("preamble\n", encoding="utf-8")
+    found = mod.search_fallback("sharedtoken")
+    assert found
+    assert found[0][1].startswith("[ACCEPTED]")
+    assert any(text.startswith("[SUPERSEDED]") for _, text in found[1:])
+
+
 def test_fallback_search_uses_current_structured_lessons(monkeypatch, tmp_path):
     """Fallback search also labels retracted results and excludes stale markdown."""
     mod, memory = _load_module(monkeypatch, tmp_path)

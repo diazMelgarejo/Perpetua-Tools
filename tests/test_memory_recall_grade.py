@@ -66,6 +66,41 @@ def test_labeled_superseded_row_below_the_fact_passes():
     assert verdict["pass"] is True
 
 
+def test_utilization_off_cannot_carry_a_required_fact():
+    grade = _grade()
+    rows = grade.utilization_rows(
+        lambda _query: [("semantic/DECISIONS.md", "launcher-output-bound-unsupported")],
+        [],
+    )
+    assert rows == []
+
+
+def test_utilization_top1_uses_only_the_first_hit(tmp_path):
+    grade = _grade()
+    case = tmp_path / "001-sample"
+    case.mkdir()
+    (case / "input.md").write_text("launcher-output-bound-unsupported\n", encoding="utf-8")
+    (case / "expected.md").write_text(
+        "path: semantic/DECISIONS.md\n"
+        "fact: launcher-output-bound-unsupported\n"
+        "stale: already launches Cline\n"
+        "held_out: no\n",
+        encoding="utf-8",
+    )
+
+    def search(_query):
+        return [
+            ("semantic/DECISIONS.md", "already launches Cline"),
+            ("semantic/DECISIONS.md", "launcher-output-bound-unsupported"),
+        ]
+
+    rows = grade.utilization_rows(search, [case])
+    by_arm = {row["arm"]: row for row in rows}
+    assert by_arm["off"]["passed"] is False
+    assert by_arm["top1"]["passed"] is False
+    assert by_arm["top1"]["stale_hit"] is True
+
+
 def test_missing_path_fails():
     grade = _grade()
     verdict = grade.judge(

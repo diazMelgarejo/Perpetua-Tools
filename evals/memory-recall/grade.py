@@ -116,9 +116,54 @@ def summarize(rows: list[dict]) -> str:
     )
 
 
+def utilization_rows(search, case_dirs: list[Path]) -> list[dict]:
+    """Score tuned cases with no snippet and with only the first hit.
+
+    The off arm has no retrieved text, so a required fact cannot pass.
+    The top1 arm passes only when that single hit satisfies the same judge.
+    """
+    rows = []
+    for case_dir in case_dirs:
+        expected = read_expected(case_dir / "expected.md")
+        query = (case_dir / "input.md").read_text(encoding="utf-8").strip()
+        started = time.perf_counter()
+        hits = list(search(query))
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        top_path = hits[0][0] if hits else ""
+        stale = expected.get("stale", "")
+        stale_hit = bool(stale) and bool(hits) and stale in hits[0][1]
+        arms = (("off", []), ("top1", hits[:1]))
+        for arm, arm_hits in arms:
+            verdict = judge(arm_hits, expected)
+            rows.append({
+                "case_id": case_dir.name,
+                "arm": arm,
+                "passed": verdict["pass"],
+                "latency_ms": latency_ms,
+                "top_path": top_path,
+                "stale_hit": stale_hit,
+            })
+    return rows
+
+
 def main(argv: list[str]) -> int:
     search = load_search()
     RESULTS.mkdir(parents=True, exist_ok=True)
+    if "--utilization" in argv:
+        chosen = [
+            path for path in sorted(CASES.iterdir())
+            if path.is_dir() and path.name[:3] in {"001", "002", "003"}
+        ]
+        rows = utilization_rows(search, chosen)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        destination = RESULTS / f"utilization-{stamp}.jsonl"
+        with destination.open("x", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        off = sum(1 for row in rows if row["arm"] == "off" and row["passed"])
+        top = sum(1 for row in rows if row["arm"] == "top1" and row["passed"])
+        print(f"utilization off {off}/{len(chosen)} top1 {top}/{len(chosen)} -> {destination}")
+        return 0
     rows = [grade_case(search, path) for path in sorted(CASES.iterdir()) if path.is_dir()]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     # Publish only complete receipts. A hard link claims the name atomically,
