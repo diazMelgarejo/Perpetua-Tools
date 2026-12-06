@@ -239,6 +239,9 @@ def _quote_tokens(query: str) -> str:
     return " ".join('"' + tok.replace('"', '""') + '"' for tok in query.split())
 
 
+TOP_UP_TO = 5  # matches the recall grade's top-k
+
+
 def _like_rows(conn, query: str) -> list:
     """Unranked LIKE match with a snippet around the match, not the file head."""
     terms = query.split()
@@ -269,16 +272,28 @@ def search_fts5(query: str):
     with sqlite3.connect(INDEX_PATH) as conn:
         try:
             rows = conn.execute(_RANKED_SQL, (query,)).fetchall()
+            ranked = True
         except sqlite3.OperationalError:
             rows = []
+            ranked = False
             quoted = _quote_tokens(query)
             if quoted:
                 try:
                     rows = conn.execute(_RANKED_SQL, (quoted,)).fetchall()
+                    ranked = True
                 except sqlite3.OperationalError:
                     rows = []
             if not rows:
                 rows = _like_rows(conn, query)
+        if ranked and 0 < len(rows) < TOP_UP_TO:
+            # Lesson rows share a filename; others are identified by file (snippets differ per query).
+            key = lambda r: r if r[1].startswith("[") else r[0]
+            seen = {key(r) for r in rows}
+            try:
+                extra = conn.execute(_RANKED_SQL, (" OR ".join(_quote_tokens(query).split(" ")),)).fetchall()
+            except sqlite3.OperationalError:
+                extra = []
+            rows += [r for r in extra if key(r) not in seen][:TOP_UP_TO - len(rows)]
         if not rows and CJK_RE.search(query):
             rows = _like_rows(conn, query)
     return _live_first(rows)

@@ -424,3 +424,42 @@ def test_search_ranks_superseded_and_retracted_below_live_rows(monkeypatch, tmp_
     assert sorted(labels) == ["[ACCEPTED]", "[ACCEPTED]", "[RETRACTED]", "[SUPERSEDED]"]
     assert set(labels[:2]) == {"[ACCEPTED]"}
     assert set(labels[2:]) == {"[RETRACTED]", "[SUPERSEDED]"}
+
+
+def _topup_module(monkeypatch, tmp_path, docs):
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    for name, text in docs.items():
+        (semantic / name).write_text(text, encoding="utf-8")
+    mod.build_index()
+    return mod
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_short_and_result_is_topped_up_with_or_rows_after_and_rows(monkeypatch, tmp_path):
+    docs = {"both.md": "zebra mango together", "z1.md": "zebra zebra zebra only",
+            "z2.md": "zebra again", "m1.md": "mango alone", "m2.md": "mango mango more",
+            "m3.md": "mango third", "z3.md": "zebra last"}
+    mod = _topup_module(monkeypatch, tmp_path, docs)
+    names = [n for n, _ in mod.search_fts5("zebra mango")]
+    assert names[0] == "semantic/both.md"
+    assert len(names) == mod.TOP_UP_TO == 5
+    assert len(set(names)) == 5
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_no_and_match_is_not_topped_up(monkeypatch, tmp_path):
+    mod = _topup_module(monkeypatch, tmp_path, {"z.md": "zebra", "m.md": "mango"})
+    assert mod.search_fts5("zebra mango") == []
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_full_and_result_is_unchanged(monkeypatch, tmp_path):
+    docs = {f"b{i}.md": "zebra mango" for i in range(6)}
+    docs["z.md"] = "zebra only"
+    mod = _topup_module(monkeypatch, tmp_path, docs)
+    names = [n for n, _ in mod.search_fts5("zebra mango")]
+    assert len(names) == 6 and "semantic/z.md" not in names
