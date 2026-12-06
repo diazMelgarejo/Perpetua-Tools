@@ -7,6 +7,7 @@ to AGENT_LEARNINGS.jsonl.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -41,6 +42,11 @@ def read_expected(path: Path) -> dict[str, str]:
         key, value = line.split(":", 1)
         fields[key.strip()] = value.strip()
     return fields
+
+
+def expected_digest(case_dir: Path) -> str:
+    """SHA-256 of the case's expected.md bytes: the grading criterion a receipt used."""
+    return hashlib.sha256((case_dir / "expected.md").read_bytes()).hexdigest()
 
 
 def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TOP_K) -> dict:
@@ -89,6 +95,7 @@ def grade_case(search, case_dir: Path) -> dict:
     verdict.update(
         {
             "case": case_dir.name,
+            "expected_sha256": expected_digest(case_dir),
             "query": query,
             "held_out": expected.get("held_out", "no") == "yes",
             "stale_defined": bool(expected.get("stale")),
@@ -99,7 +106,7 @@ def grade_case(search, case_dir: Path) -> dict:
 
 
 def summarize(rows: list[dict]) -> str:
-    """One-line reading: tuned and held-out pass, staleness rate, median latency."""
+    """One-line reading: tuned and held-out pass, stale metrics, median latency."""
     def tally(held: bool) -> str:
         group = [r for r in rows if r.get("held_out") is held]
         return f"{sum(1 for r in group if r['pass'])}/{len(group)}"
@@ -107,12 +114,14 @@ def summarize(rows: list[dict]) -> str:
     stale_rows = [r for r in rows if r.get("stale_defined")]
     stale_bad = sum(1 for r in stale_rows if r["stale_seen"] and not r["stale_ok"])
     stale = f"{stale_bad}/{len(stale_rows)}"
+    present = f"{sum(1 for r in stale_rows if r['stale_seen'])}/{len(stale_rows)}"
     rate = f"{stale_bad / len(stale_rows):.2f}" if stale_rows else "n/a"
     latencies = sorted(r["latency_ms"] for r in rows)
     median = f"{statistics.median(latencies):g}" if latencies else "n/a"
     return (
         f"tuned pass {tally(False)}, held-out pass {tally(True)}, "
-        f"staleness rate {rate} ({stale}), median latency {median} ms"
+        f"invalid stale rate {rate} ({stale}), stale presence {present}, "
+        f"median latency {median} ms"
     )
 
 
@@ -137,6 +146,7 @@ def utilization_rows(search, case_dirs: list[Path]) -> list[dict]:
             verdict = judge(arm_hits, expected)
             rows.append({
                 "case_id": case_dir.name,
+                "expected_sha256": expected_digest(case_dir),
                 "arm": arm,
                 "passed": verdict["pass"],
                 "latency_ms": latency_ms,

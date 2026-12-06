@@ -1,1 +1,3 @@
-Failure-pattern recall of the 60-day leaf from a topic query (leaf certificate renewal), not from the phrase itself. The file has to rank in the top rows and the snippet has to contain 60-day validity. The query was fixed before the grader ran. It replaces an input that was identical to the fact string.
+Failure-pattern recall of the 60-day leaf from a topic query (leaf certificate renewal), not from the phrase itself. The file has to rank in the top 5 and 60-day validity has to appear in a top-5 snippet. The query was fixed before the grader ran. It replaces an input that was identical to the fact string.
+
+Pass contract (review 6213665163, comment 4819247933): the grader requires the expected path in the top 5 and the fact in any top-5 snippet, as the plan defines it. A pass therefore does not prove that the expected file's own snippet carries `60-day validity`; another top-5 row may supply it.

@@ -166,5 +166,25 @@ def test_summary_reports_tuned_held_out_staleness_and_median_latency():
         {"pass": True, "held_out": True, "stale_defined": True, "stale_seen": True, "stale_ok": True, "latency_ms": 40},
     ]
     assert grade.summarize(rows) == (
-        "tuned pass 1/3, held-out pass 1/1, staleness rate 0.33 (1/3), median latency 25 ms"
+        "tuned pass 1/3, held-out pass 1/1, invalid stale rate 0.33 (1/3), "
+        "stale presence 2/3, median latency 25 ms"
     )
+
+
+def test_rows_carry_expected_digest(tmp_path: Path) -> None:
+    """Receipts name the grading criterion they were scored against."""
+    import hashlib
+
+    grade = _grade()
+    case = tmp_path / "001-fixture"
+    case.mkdir()
+    body = "path: a\nfact: current\nstale: old\n"
+    (case / "expected.md").write_text(body)
+    (case / "input.md").write_text("query")
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    search = lambda query: [("a", "current")]
+    assert grade.grade_case(search, case)["expected_sha256"] == digest
+    rows = grade.utilization_rows(search, [case])
+    assert rows and all(row["expected_sha256"] == digest for row in rows)
+    (case / "expected.md").write_text(body + "held_out: no\n")
+    assert grade.grade_case(search, case)["expected_sha256"] != digest
