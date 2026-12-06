@@ -34,3 +34,6 @@ def test_cloud_install_provisions_the_locked_dev_test_environment() -> None:
     assert "does not checksum the download" in script
     assert "same trust class" in script
     assert "Cloud VM is the trust boundary" in script
+    assert 'PYTHON_BUNDLE="3.13.18"' in script
+    assert "sqlite3.sqlite_version_info >= (3, 51, 3)" in script
+    assert 'PY_MINOR="3.12"' not in script

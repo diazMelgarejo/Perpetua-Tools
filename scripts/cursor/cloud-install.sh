@@ -40,11 +40,27 @@ if [[ -z "$UV_BIN" ]]; then
   UV_BIN="${UV_INSTALL_DIR}/uv"
 fi
 
-# Cursor base images ship /usr/bin/python3 without ensurepip/python3-venv, so
-# `uv venv` against the system interpreter fails (INSTALL_FAILED on env builds).
-# uv-managed CPython includes venv support and satisfies requires-python >=3.11.
-PY_MINOR="3.12"
-"$UV_BIN" python install "${PY_MINOR}"
-"$UV_BIN" sync --extra dev --frozen --python "${PY_MINOR}"
+# Cursor base images ship /usr/bin/python3 3.12.3 linked to SQLite 3.45.1.
+# private_authority refuses any interpreter below SQLite 3.51.3. A uv 3.12
+# patch (3.12.13 embedded 3.50.4) is also below that floor. The selected
+# Astral bundle is CPython 3.13.18. On macOS that patch embeds SQLite 3.53.1;
+# the linux gnu build of the same patch embeds 3.54.1. Pin the patch, then
+# refuse the venv if its linked SQLite is under the floor.
+PYTHON_BUNDLE="3.13.18"
+"$UV_BIN" python install "${PYTHON_BUNDLE}"
+BUNDLE_PY="$("$UV_BIN" python find "${PYTHON_BUNDLE}")"
+if ! "$BUNDLE_PY" -c 'import sqlite3; raise SystemExit(0 if sqlite3.sqlite_version_info >= (3, 51, 3) else 1)'; then
+  echo "cloud-install: CPython ${PYTHON_BUNDLE} embeds SQLite below 3.51.3" >&2
+  exit 1
+fi
+if [[ -x .venv/bin/python ]] && ! .venv/bin/python -c 'import sqlite3; raise SystemExit(0 if sqlite3.sqlite_version_info >= (3, 51, 3) else 1)'; then
+  echo ">>> [cloud-install] replacing .venv: embedded SQLite is below 3.51.3"
+  rm -rf .venv
+fi
+"$UV_BIN" sync --extra dev --frozen --python "${PYTHON_BUNDLE}"
+if ! .venv/bin/python -c 'import sqlite3; raise SystemExit(0 if sqlite3.sqlite_version_info >= (3, 51, 3) else 1)'; then
+  echo "cloud-install: synced interpreter embeds SQLite below 3.51.3" >&2
+  exit 1
+fi
 .venv/bin/python -m pytest --version
 bash scripts/cursor/cloud-bootstrap.sh
