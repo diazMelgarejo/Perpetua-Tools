@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent / "cases"
@@ -50,23 +52,28 @@ def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TO
     """
     top = list(hits)[:top_k]
     paths = [filename for filename, _snippet in top]
-    blob = "\n".join(snippet for _filename, snippet in top)
     fact = expected.get("fact", "")
     stale = expected.get("stale", "")
     path_ok = expected.get("path", "") in paths
-    fact_at = blob.find(fact) if fact else -1
-    fact_ok = fact_at != -1
-    if not stale or stale not in blob:
-        stale_ok = True
-    else:
-        stale_at = blob.find(stale)
-        labeled = "[SUPERSEDED]" in blob or "[RETRACTED]" in blob
-        stale_ok = fact_ok and stale_at > fact_at and labeled
+    fact_ok = False
+    stale_seen = False
+    stale_ok = True
+    for _, snippet in top:
+        for line in snippet.splitlines():
+            fact_at = line.find(fact) if fact else -1
+            stale_at = line.find(stale) if stale else -1
+            if stale_at >= 0:
+                stale_seen = True
+                labeled = line.startswith(("[SUPERSEDED] ", "[RETRACTED] "))
+                follows_fact = fact_ok or 0 <= fact_at < stale_at
+                stale_ok = stale_ok and labeled and follows_fact
+            fact_ok = fact_ok or fact_at >= 0
     return {
         "pass": path_ok and fact_ok and stale_ok,
         "paths": paths,
         "path_ok": path_ok,
         "fact_ok": fact_ok,
+        "stale_seen": stale_seen,
         "stale_ok": stale_ok,
     }
 
@@ -94,10 +101,26 @@ def main(argv: list[str]) -> int:
     RESULTS.mkdir(parents=True, exist_ok=True)
     rows = [grade_case(search, path) for path in sorted(CASES.iterdir()) if path.is_dir()]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    destination = RESULTS / ("baseline.jsonl" if "--baseline" in argv else f"{stamp}.jsonl")
-    with destination.open("w", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    # Publish only complete receipts. A hard link claims the name atomically,
+    # even when two graders finish in the same second.
+    with TemporaryDirectory(dir=RESULTS) as scratch:
+        staged = Path(scratch) / "receipt"
+        with staged.open("w", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        baseline = "--baseline" in argv
+        destination = RESULTS / ("baseline.jsonl" if baseline else f"{stamp}.jsonl")
+        suffix = 0
+        while True:
+            try:
+                os.link(staged, destination)
+                break
+            except FileExistsError:
+                if baseline:
+                    print(f"baseline already exists: {destination}", file=sys.stderr)
+                    return 1
+                suffix += 1
+                destination = RESULTS / f"{stamp}-{suffix}.jsonl"
     passed = sum(1 for row in rows if row["pass"])
     print(f"{passed}/{len(rows)} passed -> {destination}")
     return 0

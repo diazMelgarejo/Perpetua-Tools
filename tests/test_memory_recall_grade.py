@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
 
 
 def _grade():
@@ -69,3 +74,49 @@ def test_missing_path_fails():
     )
     assert verdict["pass"] is False
     assert verdict["path_ok"] is False
+
+
+def test_each_stale_line_needs_its_own_label() -> None:
+    """A labeled occurrence cannot excuse a later unlabeled occurrence."""
+    grade = _grade()
+    expected = {"path": "a", "fact": "current", "stale": "old"}
+    hits = [("a", "current"), ("b", "[RETRACTED] old")]
+    assert grade.judge(hits, expected)["pass"]
+    for extra in ("[ACCEPTED] old", "unrelated [SUPERSEDED] old"):
+        verdict = grade.judge([*hits, ("b", extra)], expected)
+        assert verdict["stale_seen"]
+        assert not verdict["stale_ok"]
+        assert not verdict["pass"]
+    assert not grade.judge(hits[:1], expected)["stale_seen"]
+
+
+def test_repeated_runs_preserve_receipts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Same-second runs retain both records and refuse baseline replacement."""
+    grade = _grade()
+    cases = tmp_path / "cases"
+    case = cases / "fixture"
+    case.mkdir(parents=True)
+    (case / "expected.md").write_text("path: a\nfact: current\nstale: old\n")
+    (case / "input.md").write_text("query")
+    results = tmp_path / "results"
+    monkeypatch.setattr(grade, "CASES", cases)
+    monkeypatch.setattr(grade, "RESULTS", results)
+    clock = Mock()
+    clock.now.return_value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(grade, "datetime", clock)
+    hits = [("a", "old")]
+    monkeypatch.setattr(grade, "load_search", lambda: lambda query: hits)
+
+    assert grade.main(["--baseline"]) == 0
+    baseline = results / "baseline.jsonl"
+    original = baseline.read_bytes()
+    assert grade.main([]) == 0
+    hits[:] = [("a", "current")]
+    assert grade.main(["--baseline"]) == 1
+    assert baseline.read_bytes() == original
+    assert grade.main([]) == 0
+    records = [json.loads(path.read_text()) for path in results.glob("2*.jsonl")]
+    assert sorted((row["pass"], row["stale_seen"]) for row in records) == [
+        (False, True),
+        (True, False),
+    ]
