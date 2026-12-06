@@ -285,15 +285,27 @@ def search_fts5(query: str):
                     rows = []
             if not rows:
                 rows = _like_rows(conn, query)
-        if ranked and 0 < len(rows) < TOP_UP_TO:
-            # Lesson rows share a filename; others are identified by file (snippets differ per query).
-            key = lambda r: r if r[1].startswith("[") else r[0]
-            seen = {key(r) for r in rows}
-            try:
-                extra = conn.execute(_RANKED_SQL, (" OR ".join(_quote_tokens(query).split(" ")),)).fetchall()
-            except sqlite3.OperationalError:
-                extra = []
-            rows += [r for r in extra if key(r) not in seen][:TOP_UP_TO - len(rows)]
+        terms = query.split()
+        if (ranked and 0 < len(rows) < TOP_UP_TO and len(terms) > 1
+                and all(re.fullmatch(r"\w+", term) and term not in {"AND", "OR", "NOT", "NEAR"}
+                        for term in terms)):
+            # Only broaden implicit keyword conjunctions. Explicit FTS syntax
+            # (phrases, exclusions, prefixes, column filters) is binding.
+            supplemental = " OR ".join(f'"{term}"' for term in terms)
+            extra = conn.execute(_RANKED_SQL, (supplemental,)).fetchall()
+
+            def identity(row):
+                """Lesson claims share a path; ordinary files have query-specific snippets."""
+                return row if row[0] == "semantic/LESSONS.md" and row[1].startswith("[") else row[0]
+
+            seen = {identity(row) for row in rows}
+            for row in _live_first(extra):
+                key = identity(row)
+                if key not in seen:
+                    rows.append(row)
+                    seen.add(key)
+                    if len(rows) == TOP_UP_TO:
+                        break
         if not rows and CJK_RE.search(query):
             rows = _like_rows(conn, query)
     return _live_first(rows)
@@ -314,7 +326,7 @@ def fallback_tool():
     return tool or "unavailable"
 
 
-def search_fallback(query: str):
+def _fallback_matches(query: str):
     """Run bounded rg/grep search and degrade to an empty result on timeout."""
     semantic = MEMORY_DIR / "semantic"
     source = semantic / "lessons.jsonl"
@@ -363,6 +375,11 @@ def search_fallback(query: str):
             continue
         rows.append((relative, f"(match in {Path(filename).name})"))
     return rows
+
+
+def search_fallback(query: str):
+    """Apply the same lesson lifecycle ordering as ranked search."""
+    return _live_first(_fallback_matches(query))
 
 
 search_grep = search_fallback

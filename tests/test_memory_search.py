@@ -463,3 +463,40 @@ def test_full_and_result_is_unchanged(monkeypatch, tmp_path):
     mod = _topup_module(monkeypatch, tmp_path, docs)
     names = [n for n, _ in mod.search_fts5("zebra mango")]
     assert len(names) == 6 and "semantic/z.md" not in names
+
+
+@pytest.mark.parametrize("query", ['"alpha beta"', "alpha NOT forbidden"])
+def test_explicit_constraints_survive_short_results(monkeypatch, tmp_path, query):
+    """A short result must still satisfy the caller's FTS expression."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "ok.md": "alpha beta", "excluded.md": "alpha forbidden",
+    })
+    assert [path for path, _ in mod.search_fts5(query)] == ["semantic/ok.md"]
+
+
+def test_live_candidates_survive_top_up_limit(monkeypatch, tmp_path):
+    """Repeated high-ranking retired matches cannot displace an eligible live hit."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    (semantic / "both.md").write_text("kiwi mango")
+    (semantic / "live.md").write_text("mango " + "filler " * 80)
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
+    retired = [{"id": str(i), "status": "retracted", "claim": f"mango mango mango {i}"} for i in range(6)]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, retired)))
+    mod.build_index()
+    names = [name for name, _ in mod.search_fts5("kiwi mango")]
+    assert names[:2] == ["semantic/both.md", "semantic/live.md"]
+
+
+def test_fallback_ranks_live_document_before_retracted_lesson(monkeypatch, tmp_path):
+    """Exercise the real external fallback and its structured lesson results together."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if mod.fallback_tool() == "unavailable":
+        pytest.skip("requires rg or grep")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    (semantic / "live.md").write_text("quasar")
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
+    (semantic / "lessons.jsonl").write_text(json.dumps({"id": "old", "status": "retracted", "claim": "quasar"}))
+    assert [p.name for p, _ in mod.search_fallback("quasar")] == ["live.md", "LESSONS.md"]
