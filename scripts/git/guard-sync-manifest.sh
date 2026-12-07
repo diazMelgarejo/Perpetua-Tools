@@ -49,6 +49,7 @@ GUARD_SYNC_EXECUTABLES=(
   verify-pr-body-not-clobbered.sh
   scrub_dsstore.sh
   check_markdown_lint.sh
+  private_literal_gate.py
 )
 
 # Non-executable policy/data files (mode 0644 when synced).

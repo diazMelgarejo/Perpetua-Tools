@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Canonical private-literal commit gate (stdlib only, Python >= 3.11).
+
+The forbidden values (machine stem, account token, owner identity, local path
+fragments) live only in a gitignored local registry, never in tracked files:
+
+* ``OPENCLAW_VERBOTEN_LITERALS`` (a path) if set, otherwise
+* ``.verboten-literals.local`` at the OpenClaw workspace root.
+
+Registry format: ``key=value`` lines. A line is a comment only when it starts
+with ``#`` after optional whitespace; a ``#`` inside a value is part of it.
+
+Keys and matching:
+
+* ``forbidden_attribution``: casefold substring, every scanned file.
+* ``verboten_word``: case-insensitive whole word, every scanned file.
+* ``private_phone``: digits in compact or grouped form, every scanned file.
+* ``owner_gmail``, ``owner_name``: casefold substring, only when the caller
+  opts in by passing ``identity_exempt_paths`` (the exempt file list is
+  repo-specific, so it is not hard-coded here).
+* ``local_path_fragment``, ``local_workspace_fragment``,
+  ``verboten_path_fragment``: casefold substring, only under ``.agent/``.
+
+CLI::
+
+    private_literal_gate.py --staged    # full staged blob of every staged path
+    private_literal_gate.py --tracked   # worktree files from git ls-files (CI)
+    private_literal_gate.py --status    # registry status only
+
+The gate is REQUIRED (fail closed) only on explicit opt-in:
+``OPENCLAW_PRIVATE_LITERALS_REQUIRED=1`` or
+``git config --global openclaw.privateLiteralsRequired true``. When required, a
+missing, unreadable, empty, or incomplete registry exits 1. Hits always exit 1.
+Output never contains a matched value.
+
+This file is orama-system canonical and byte-identical in downstream repos
+(see scripts/git/guard-sync-manifest.sh).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+VERBOTEN_LITERALS_FILE = ".verboten-literals.local"
+REQUIRED_ENV = "OPENCLAW_PRIVATE_LITERALS_REQUIRED"
+REQUIRED_GIT_CONFIG = "openclaw.privateLiteralsRequired"
+#: Keys that must be present when the gate is required.
+REQUIRED_KEYS = ("forbidden_attribution", "verboten_word")
+PATH_FRAGMENT_KEYS = ("local_path_fragment", "local_workspace_fragment", "verboten_path_fragment")
+IDENTITY_KEYS = ("owner_gmail", "owner_name")
+AGENT_PREFIX = ".agent/"
+ALLOWLIST_FILE = ".github/AUTHORIZED_CONTRIBUTORS.md"
+INCOMPLETE_MESSAGE = "private literal registry missing or incomplete"
+
+STATE_CONFIGURED = "configured"
+STATE_MISSING = "missing"
+STATE_UNREADABLE = "unreadable"
+STATE_EMPTY = "empty"
+
+
+def openclaw_workspace_root(root: Path) -> Path:
+    """Return the workspace directory that holds the local-only literal registry.
+
+    The ancestor walk finds it for checkouts beneath the OpenClaw tree. A worktree kept
+    elsewhere has no such ancestor, so ``OPENCLAW_ROOT`` (the exported pointer to the
+    workspace) is the fallback, used only when the walk finds nothing and only if the
+    registry file is really there. An ancestor, when found, still wins.
+    """
+    for candidate in (root, *root.parents):
+        if (candidate / "orama-system").is_dir():
+            return candidate
+    configured = os.getenv("OPENCLAW_ROOT")
+    if configured:
+        workspace = Path(configured).expanduser()
+        if (workspace / VERBOTEN_LITERALS_FILE).is_file():
+            return workspace
+    return root
+
+
+def registry_path(root: Path | None = None) -> Path:
+    """Return the registry file path (it may not exist)."""
+    configured = os.getenv("OPENCLAW_VERBOTEN_LITERALS")
+    if configured:
+        return Path(configured)
+    base = (root or Path.cwd()).resolve()
+    return openclaw_workspace_root(base) / VERBOTEN_LITERALS_FILE
+
+
+def _phone_pattern(token: str) -> re.Pattern[str]:
+    """Match a registered phone in compact or grouped form (digits only values)."""
+    if re.fullmatch(r"[0-9+ .()-]+", token):
+        digits = re.findall(r"[0-9]", token)
+        if digits:
+            return re.compile(r"[ .()-]*".join(digits))
+    return re.compile(re.escape(token), re.IGNORECASE)
+
+
+@dataclass
+class Registry:
+    """A loaded registry: its state and the values per key. Never printed."""
+
+    path: Path
+    state: str
+    values: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    _compiled: dict[str, object] = field(default_factory=dict, repr=False)
+
+    def get(self, key: str) -> tuple[str, ...]:
+        return tuple(self.values.get(key, ()))
+
+    @property
+    def key_count(self) -> int:
+        return len(self.values)
+
+    def _cf(self, *keys: str) -> list[str]:
+        return [v.casefold() for k in keys for v in self.get(k) if v]
+
+    def _cached(self, name: str, build):  # noqa: ANN001
+        if name not in self._compiled:
+            self._compiled[name] = build()
+        return self._compiled[name]
+
+    @property
+    def attribution(self) -> list[str]:
+        return self._cached("attribution", lambda: self._cf("forbidden_attribution"))
+
+    @property
+    def words(self) -> list[re.Pattern[str]]:
+        return self._cached(
+            "words",
+            lambda: [re.compile(r"\b" + re.escape(v) + r"\b", re.IGNORECASE) for v in self.get("verboten_word") if v],
+        )
+
+    @property
+    def phones(self) -> list[re.Pattern[str]]:
+        return self._cached("phones", lambda: [_phone_pattern(v) for v in self.get("private_phone") if v])
+
+    @property
+    def identity(self) -> list[tuple[str, bool]]:
+        """Identity tokens (casefolded) with a flag marking owner_gmail tokens."""
+        def build() -> list[tuple[str, bool]]:
+            out = [(v.casefold(), True) for v in self.get("owner_gmail") if v]
+            out += [(v.casefold(), False) for v in self.get("owner_name") if v]
+            return out
+
+        return self._cached("identity", build)
+
+    @property
+    def fragments(self) -> list[str]:
+        return self._cached("fragments", lambda: self._cf(*PATH_FRAGMENT_KEYS))
+
+
+def parse_registry(text: str) -> dict[str, tuple[str, ...]]:
+    """Parse ``key=value`` lines. Only a leading ``#`` makes a comment; values keep any ``#``."""
+    collected: dict[str, list[str]] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if key and value:
+            collected.setdefault(key, []).append(value)
+    return {k: tuple(v) for k, v in collected.items()}
+
+
+def load_registry(root: Path | None = None) -> Registry:
+    """Load the registry; a missing or unreadable file yields an empty registry with that state."""
+    path = registry_path(root)
+    if not path.is_file():
+        return Registry(path, STATE_MISSING)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return Registry(path, STATE_UNREADABLE)
+    values = parse_registry(text)
+    return Registry(path, STATE_CONFIGURED if values else STATE_EMPTY, values)
+
+
+def private_literal_values(key: str, root: Path | None = None) -> list[str]:
+    """Return the values stored under ``key`` (empty when the registry is unusable)."""
+    return list(load_registry(root).get(key))
+
+
+def registry_status(registry: Registry | None = None, root: Path | None = None) -> str:
+    """Return the content-free status label for the registry."""
+    reg = registry or load_registry(root)
+    if reg.state == STATE_CONFIGURED:
+        return f"configured ({reg.key_count} keys)"
+    if reg.state == STATE_MISSING and os.getenv("GITHUB_ACTIONS") == "true":
+        return "not provisioned (CI)"
+    return reg.state
+
+
+def is_required() -> bool:
+    """True only on explicit opt-in: env marker or the global git config marker."""
+    if os.getenv(REQUIRED_ENV) == "1":
+        return True
+    try:
+        proc = subprocess.run(
+            ["git", "config", "--global", "--type=bool", "--get", REQUIRED_GIT_CONFIG],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "true"
+
+
+def registry_problem(registry: Registry | None = None, root: Path | None = None) -> str | None:
+    """Return a failure message when the registry is unusable for a required gate, else None."""
+    reg = registry or load_registry(root)
+    if reg.state != STATE_CONFIGURED or any(not reg.get(key) for key in REQUIRED_KEYS):
+        return INCOMPLETE_MESSAGE
+    return None
+
+
+def scan_text(
+    rel_path: str,
+    text: str,
+    registry: Registry | None = None,
+    identity_exempt_paths: Collection[str] | None = None,
+    root: Path | None = None,
+) -> list[int]:
+    """Return the sorted 1-based line numbers of ``text`` that hit a registry literal.
+
+    ``identity_exempt_paths`` is None to skip the owner identity keys entirely, or the
+    collection of paths exempt from them (every other path is checked). Values are never
+    returned. ``root`` only locates the registry when ``registry`` is not given.
+    """
+    reg = registry or load_registry(root)
+    rel = rel_path.replace("\\", "/")
+    check_identity = identity_exempt_paths is not None and rel not in identity_exempt_paths
+    allowlisted = rel == ALLOWLIST_FILE
+    scan_fragments = rel.startswith(AGENT_PREFIX) and bool(reg.fragments)
+    if not (reg.attribution or reg.words or reg.phones or (check_identity and reg.identity) or scan_fragments):
+        return []
+    hits: list[int] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        folded = line.casefold()
+        hit = (
+            any(token in folded for token in reg.attribution)
+            or any(pattern.search(line) for pattern in reg.words)
+            or any(pattern.search(line) for pattern in reg.phones)
+        )
+        if not hit and check_identity:
+            for token, is_gmail in reg.identity:
+                if token not in folded:
+                    continue
+                # The approved-contributors file lists the real identity on exact lines.
+                if allowlisted and is_gmail and folded.strip() == f"cyre <{token}>":
+                    continue
+                hit = True
+                break
+        if not hit and scan_fragments:
+            hit = any(token in folded for token in reg.fragments)
+        if hit:
+            hits.append(number)
+    return hits
+
+
+def _is_binary(data: bytes) -> bool:
+    return b"\0" in data[:4096]
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", "-C", str(root), *args], check=False, capture_output=True)
+
+
+def staged_blobs(root: Path) -> Iterable[tuple[str, bytes]]:
+    """Yield (path, full staged blob) for every staged added/copied/modified/renamed path.
+
+    Reads the index blob (the bytes ``git commit-tree`` will record), never the worktree.
+    Submodule gitlinks are skipped. A git failure raises RuntimeError (fail closed).
+    """
+    diff = _git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--diff-filter=ACMR")
+    if diff.returncode != 0:
+        raise RuntimeError("git diff --cached failed")
+    fields = diff.stdout.split(b"\0")
+    index = 0
+    while index + 1 < len(fields) and fields[index]:
+        meta = fields[index].decode("ascii", "replace").split()
+        path = fields[index + 1].decode("utf-8", "surrogateescape")
+        index += 2
+        mode, blob = meta[1], meta[3]
+        if mode == "160000":
+            continue
+        shown = _git(root, "cat-file", "blob", blob)
+        if shown.returncode != 0:
+            raise RuntimeError(f"cannot read staged blob for {path}")
+        yield path, shown.stdout
+
+
+def tracked_blobs(root: Path) -> Iterable[tuple[str, bytes]]:
+    """Yield (path, worktree bytes) for every ``git ls-files`` path that is a regular file."""
+    listing = _git(root, "ls-files", "-z")
+    if listing.returncode != 0:
+        raise RuntimeError("git ls-files failed")
+    for raw in listing.stdout.split(b"\0"):
+        if not raw:
+            continue
+        path = raw.decode("utf-8", "surrogateescape")
+        target = root / path
+        if target.is_symlink() or not target.is_file():
+            continue
+        try:
+            yield path, target.read_bytes()
+        except OSError:
+            raise RuntimeError(f"cannot read tracked file {path}") from None
+
+
+def scan_blobs(
+    blobs: Iterable[tuple[str, bytes]],
+    registry: Registry,
+    identity_exempt_paths: Collection[str] | None = None,
+) -> list[tuple[str, int]]:
+    """Scan (path, bytes) pairs, skipping binaries; return (path, line) hits."""
+    found: list[tuple[str, int]] = []
+    for path, data in blobs:
+        if _is_binary(data):
+            continue
+        text = data.decode("utf-8", "replace")
+        for line in scan_text(path, text, registry, identity_exempt_paths):
+            found.append((path, line))
+    return found
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Private-literal commit gate")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--staged", action="store_true", help="scan the full staged blob of every staged path")
+    mode.add_argument("--tracked", action="store_true", help="scan worktree files from git ls-files (CI)")
+    mode.add_argument("--status", action="store_true", help="report registry status only")
+    parser.add_argument("--repo", default=".", help="repository root (default: current directory)")
+    args = parser.parse_args(argv)
+
+    toplevel = _git(Path(args.repo), "rev-parse", "--show-toplevel")
+    root = Path(toplevel.stdout.decode().strip()) if toplevel.returncode == 0 else Path(args.repo).resolve()
+    registry = load_registry(root)
+    print(f"private-literal registry: {registry_status(registry)}", file=sys.stderr)
+
+    if is_required():
+        problem = registry_problem(registry)
+        if problem:
+            print(f"error: {problem}", file=sys.stderr)
+            print(
+                "  Provision the local-only registry (forbidden_attribution and verboten_word keys) "
+                "or set OPENCLAW_VERBOTEN_LITERALS; --no-verify is not the way around it.",
+                file=sys.stderr,
+            )
+            return 1
+    if args.status:
+        return 0
+
+    try:
+        blobs = staged_blobs(root) if args.staged else tracked_blobs(root)
+        hits = scan_blobs(blobs, registry)
+    except RuntimeError as exc:
+        print(f"error: private-literal scan failed closed: {exc}", file=sys.stderr)
+        return 1
+    for path, line in hits:
+        print(f"private verboten literal in {path}:{line}", file=sys.stderr)
+    return 1 if hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

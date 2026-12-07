@@ -114,6 +114,49 @@ else
   bash "$SCRIPT_DIR/verify-staged-for-commit.sh"
 fi
 
+# Private-literal gate: scan the FULL staged blob of every staged path (the bytes
+# commit-tree will record), not the worktree. Fails closed on operator machines that
+# opted in (OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 or git config --global
+# openclaw.privateLiteralsRequired true). Never prints the matched value.
+literal_gate="$SCRIPT_DIR/private_literal_gate.py"
+[[ -f "$literal_gate" ]] || {
+  echo "error: private-literal gate missing: scripts/git/private_literal_gate.py (re-sync guards)" >&2
+  exit 1
+}
+if ! python3 "$literal_gate" --staged; then
+  echo "commit-clean: refusing to commit; private-literal gate failed (branch tip unchanged)" >&2
+  exit 1
+fi
+
+if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
+  bash "$SCRIPT_DIR/check_markdown_lint.sh" || {
+    echo "commit-clean: refusing to commit; markdown lint failed (branch tip unchanged)" >&2
+    exit 1
+  }
+fi
+
+# Repos that ship scripts/hooks/run_gates.sh (Perpetua-Tools) run the same gates as
+# pre-commit before commit-tree; repos without it (orama-system) skip this block.
+if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
+  if ! base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
+    echo "error: cannot compute merge-base with origin/main; run 'git fetch origin main' (deepen a shallow clone) and retry" >&2
+    exit 1
+  fi
+  run_gate() {
+    bash "$repo_root/scripts/hooks/run_gates.sh" "$@" || {
+      echo "commit-clean: refusing to commit; gate '$1' failed (branch tip unchanged)" >&2
+      exit 1
+    }
+  }
+  run_gate repo-hygiene "$repo_root"
+  run_gate memory-records
+  run_gate script-mode
+  run_gate episodic-append-only --base "$base" --index
+  if [[ -f "$repo_root/scripts/hooks/no_committed_lan_topology.py" ]]; then
+    run_gate lan-topology
+  fi
+fi
+
 tree="$(git write-tree)"
 
 merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"

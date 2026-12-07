@@ -5,6 +5,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 failures=0
 
+# Isolate from the host: no operator opt-in marker, no real registry.
+export GIT_CONFIG_GLOBAL=/dev/null
+unset OPENCLAW_PRIVATE_LITERALS_REQUIRED OPENCLAW_VERBOTEN_LITERALS GITHUB_ACTIONS
+
 fail() {
   echo "FAIL: $*" >&2
   failures=$((failures + 1))
@@ -45,7 +49,7 @@ git -C "$tmp" init -q
 git -C "$tmp" config user.name "Test User"
 git -C "$tmp" config user.email "codex@openai.com"
 mkdir -p "$tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$tmp/scripts/git/$helper"
 done
 printf 'base\n' >"$tmp/README.md"
@@ -102,7 +106,7 @@ git -C "$merge_tmp" init -q
 git -C "$merge_tmp" config user.name "Test User"
 git -C "$merge_tmp" config user.email "codex@openai.com"
 mkdir -p "$merge_tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$merge_tmp/scripts/git/$helper"
 done
 printf 'main\n' >"$merge_tmp/README.md"
@@ -231,7 +235,7 @@ git -C "$octopus_tmp" init -q
 git -C "$octopus_tmp" config user.name "Test User"
 git -C "$octopus_tmp" config user.email "codex@openai.com"
 mkdir -p "$octopus_tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$octopus_tmp/scripts/git/$helper"
 done
 printf 'base\n' >"$octopus_tmp/README.md"
@@ -281,7 +285,7 @@ git -C "$cline_tmp" init -q
 git -C "$cline_tmp" config user.name "cyre"
 git -C "$cline_tmp" config user.email "Lawrence@cyre.me"
 mkdir -p "$cline_tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh check_commit_message.sh audit_engine.py identity-policy.json; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_commit_message.sh audit_engine.py identity-policy.json; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$cline_tmp/scripts/git/$helper"
 done
 printf 'base\n' >"$cline_tmp/base.txt"
@@ -298,6 +302,70 @@ else
   fail "audit_relaxed must accept valid Cline-authored commit"
 fi
 rm -rf "$cline_tmp"
+
+# Private-literal gate: decisive acceptance test (fake values only, required mode).
+gate_tmp="$(mktemp -d)"
+gate_registry="$(mktemp)"
+printf 'forbidden_attribution=zzmachinestem\nverboten_word=zzsample\n' >"$gate_registry"
+git -C "$gate_tmp" init -q
+git -C "$gate_tmp" config user.name "Test User"
+git -C "$gate_tmp" config user.email "codex@openai.com"
+mkdir -p "$gate_tmp/scripts/git"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$gate_tmp/scripts/git/$helper"
+done
+printf 'base\n' >"$gate_tmp/README.md"
+git -C "$gate_tmp" add README.md
+git -C "$gate_tmp" commit -q -m "init"
+gate_head="$(git -C "$gate_tmp" rev-parse HEAD)"
+
+printf 'line one\nleaked ZZMachineStem here\n' >"$gate_tmp/notes.md"
+git -C "$gate_tmp" add notes.md
+printf 'clean worktree only\n' >"$gate_tmp/notes.md"   # staged blob still holds the literal
+gate_out="$(run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_registry" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "must be refused" 2>&1)" && gate_rc=0 || gate_rc=$?
+if [[ "$gate_rc" -eq 0 ]]; then
+  fail "commit-clean must refuse a staged private literal removed from the worktree"
+else
+  pass "commit-clean refuses a staged private literal (worktree already clean)"
+fi
+if [[ "$(git -C "$gate_tmp" rev-parse HEAD)" != "$gate_head" ]]; then
+  fail "branch tip must be unchanged after a private-literal refusal"
+else
+  pass "branch tip unchanged after refusal"
+fi
+if [[ "$gate_out" == *"notes.md:2"* ]]; then
+  pass "refusal output names the path and line"
+else
+  fail "refusal output must name notes.md:2"
+fi
+if [[ "${gate_out,,}" == *zzmachinestem* ]]; then
+  fail "refusal output must not contain the matched value"
+else
+  pass "refusal output omits the matched value"
+fi
+
+# Required mode with no registry refuses even a clean change.
+git -C "$gate_tmp" reset -q
+git -C "$gate_tmp" checkout -q -- . 2>/dev/null || true
+printf 'clean change\n' >"$gate_tmp/clean.md"
+git -C "$gate_tmp" add clean.md
+if run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_tmp/absent" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "no registry" >/dev/null 2>&1; then
+  fail "required mode with a missing registry must refuse"
+else
+  pass "required mode refuses when the registry is missing"
+fi
+
+# A clean staged change commits normally (orama path: no run_gates.sh).
+gate_sha="$(run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_registry" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "clean staged change" 2>/dev/null)" || gate_sha=""
+if [[ -n "$gate_sha" && "$(git -C "$gate_tmp" rev-parse HEAD)" == "$gate_sha" ]]; then
+  pass "clean staged change commits with the gate required"
+else
+  fail "clean staged change must commit when the registry is configured"
+fi
+rm -rf "$gate_tmp" "$gate_registry"
 
 if [[ "$failures" -gt 0 ]]; then
   echo "commit_clean_test: $failures failure(s)" >&2
