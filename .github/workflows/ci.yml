@@ -114,13 +114,18 @@ jobs:
         # today. If OPENCLAW_VERBOTEN_LITERALS_CONTENT is provisioned as a
         # repo secret (operator action, not this workflow), write it to an
         # ephemeral runner-temp file and point OPENCLAW_VERBOTEN_LITERALS at
-        # it for the rest of this job. No-op (and the scan stays empty, same
-        # as today) if the secret isn't set -- safe default for forked-repo
-        # PRs, which never receive secrets.
-        if: ${{ env.OPENCLAW_VERBOTEN_LITERALS_CONTENT != '' }}
+        # it for the rest of this job. The emptiness check is in the shell: a
+        # step's own `env` is not visible to its own `if:` expression, so the
+        # former `if: env.X != ''` guard never ran. No-op (the registry stays
+        # "not provisioned") if the secret is unset, e.g. fork PRs. The value
+        # is never echoed.
         env:
           OPENCLAW_VERBOTEN_LITERALS_CONTENT: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
         run: |
+          if [ -z "$OPENCLAW_VERBOTEN_LITERALS_CONTENT" ]; then
+            echo "private-literal registry secret not provisioned; skipping"
+            exit 0
+          fi
           literals_path="$RUNNER_TEMP/.verboten-literals.local"
           printf '%s\n' "$OPENCLAW_VERBOTEN_LITERALS_CONTENT" > "$literals_path"
           chmod 600 "$literals_path"
