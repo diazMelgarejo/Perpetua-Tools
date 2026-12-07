@@ -1,0 +1,48 @@
+{
+  "id": "f973c8254a0b",
+  "key": "manual_f973c8",
+  "name": "manual_f973c8",
+  "claim": "Before auditing or changing git state in this repo, consult recall for the task intent and read the sources that actually hold the rules: .agent/memory/semantic/REANCHOR_TRIAGE_MECHANICS_2026-10-23.md for scoping MSYS_NO_PATHCONV to one command, and .agent/memory/semantic/DOMAIN_KNOWLEDGE.md for the tree-twin rule that judges branches by content instead of ahead/behind counts (CLAUDE.md section 6 only points to scripts/git/reanchor_scan.sh, and docs/LESSONS.md holds neither rule). Run recall.py --quiet for read-only audits, because a plain recall.py appends a proactive-recall row to the tracked episodic log; use plain recall.py only in a session that already writes memory. Teach new lessons with learn.py one atomic rule at a time, correct a wrong lesson by superseding it with graduate.py --supersedes, and never hand-edit semantic LESSONS.md.",
+  "conditions": [
+    "git-audit",
+    "lessons",
+    "msys",
+    "process",
+    "quiet",
+    "read-first",
+    "read-only-audit",
+    "recall",
+    "supersede",
+    "tree-twin"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:41:52.750782+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:41:52.750782+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:41:52.750782+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:41:53.036138+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 review found two defects in the original: it cited CLAUDE.md section 6 and docs/LESSONS.md for rules neither holds (verified by grep), and it told read-only audits to run recall.py without --quiet, which appends to the tracked episodic log (recall.py --quiet logs nothing). The original row is kept; this accepted lesson supersedes it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-07T03:41:52.750782+00:00"
+      ],
+      "lessons_sha": "99c65191719d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:41:53.036138+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 review found two defects in the original: it cited CLAUDE.md section 6 and docs/LESSONS.md for rules neither holds (verified by grep), and it told read-only audits to run recall.py without --quiet, which appends to the tracked episodic log (recall.py --quiet logs nothing). The original row is kept; this accepted lesson supersedes it.",
+  "supersedes": "lesson_6d5e4f55d721"
+}
