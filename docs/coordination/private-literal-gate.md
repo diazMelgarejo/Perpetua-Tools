@@ -106,9 +106,11 @@ operator machine. Do not print the secret while setting it.
 
 ## Code the local agent implements
 
+Status: implemented in this PR, canonical gate in orama-system #540.
+
 Work on a branch from current `origin/main`, created after PR #535 merges (the
-plan names the same base). Do not put real registry values in the diff. Do not
-start until the operator confirms. The shared `scripts/git/` guards land in
+plan names the same base). Do not put real registry values in the diff. The shared
+`scripts/git/` guards land in
 orama-system first (see step 3).
 
 ### 1. Load `verboten_word`

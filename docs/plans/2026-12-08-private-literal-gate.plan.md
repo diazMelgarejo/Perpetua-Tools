@@ -1,6 +1,6 @@
 # Plan: Build the private-literal gate
 
-**Status:** Not started. Waiting for confirmation before any code.
+**Status:** Implemented in this PR, canonical gate in orama-system #540.
 **Spec:** `docs/coordination/private-literal-gate.md` (PR #535, open, not a draft)
 **Review that named the gap:**
 [PR #535 review 6216037939](https://github.com/diazMelgarejo/Perpetua-Tools/pull/535#pullrequestreview-6216037939)
@@ -272,7 +272,8 @@ bash scripts/git/commit-clean.sh -m "fix(hygiene): enforce private literals befo
 
 ## Open operator decisions
 
-- (a) Proceed with implementation. No code until the operator says yes.
+- (a) Proceed with implementation. Approved by the operator; implemented in this PR,
+  canonical gate in orama-system #540.
 - (b) Orama-first landing order for the shared guards, then sync to PT.
 - (c) The fail-closed trigger: recommended is an explicit operator-machine
   opt-in marker (environment variable, or a file written by
@@ -286,5 +287,4 @@ bash scripts/git/commit-clean.sh -m "fix(hygiene): enforce private literals befo
 
 ## Confirmation
 
-No code for Tasks 1 through 6 is written until the operator replies yes,
-proceed, or names a change.
+Tasks 1 through 6: implemented in this PR, canonical gate in orama-system #540.
