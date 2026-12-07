@@ -1,0 +1,49 @@
+{
+  "id": "f50393ea8916",
+  "key": "manual_f50393",
+  "name": "manual_f50393",
+  "claim": "Before auditing or changing git state in this repo, consult recall for the task intent and read the sources that actually hold the rules: .agent/memory/semantic/REANCHOR_TRIAGE_MECHANICS_2026-10-23.md for scoping MSYS_NO_PATHCONV to one command, and .agent/memory/semantic/DOMAIN_KNOWLEDGE.md for the tree-twin rule that judges branches by content instead of ahead/behind counts. CLAUDE.md section 6 already warns against ahead/behind counts and points to scripts/git/reanchor_scan.sh, but it does not hold the MSYS rule; docs/LESSONS.md holds neither rule. Run recall.py --quiet for read-only audits, because a plain recall.py appends a proactive-recall row to the tracked episodic log; use plain recall.py only in a session that already writes memory. Teach new lessons with learn.py one atomic rule at a time, correct a wrong lesson by superseding it with graduate.py --supersedes, and never hand-edit semantic LESSONS.md.",
+  "conditions": [
+    "claude-nuance",
+    "git-audit",
+    "lessons",
+    "msys",
+    "process",
+    "quiet",
+    "read-first",
+    "read-only-audit",
+    "recall",
+    "supersede",
+    "tree-twin"
+  ],
+  "evidence_ids": [
+    "2026-12-07T04:08:00.932844+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T04:08:00.932844+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-07T04:08:00.932844+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T04:08:05.580206+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "CodeRabbit residual on PR 534: lesson_f973c8254a0b claim already pointed at the correct semantic sources and --quiet, but its rationale repeated the overstatement that CLAUDE.md section 6 holds neither rule. CLAUDE.md section 6 does warn against ahead/behind and directs reanchor_scan.sh; the MSYS scoping rule is only in REANCHOR_TRIAGE_MECHANICS_2026-10-23.md, and the fuller tree-twin content is in DOMAIN_KNOWLEDGE.md. docs/LESSONS.md still holds neither (grep-verified). Original rows kept; this accepted lesson supersedes lesson_f973c8254a0b.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-07T04:08:00.932844+00:00"
+      ],
+      "lessons_sha": "3556b13c57c8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T04:08:05.580197+00:00",
+  "reviewer": "host-agent",
+  "rationale": "CodeRabbit residual on PR 534: lesson_f973c8254a0b claim already pointed at the correct semantic sources and --quiet, but its rationale repeated the overstatement that CLAUDE.md section 6 holds neither rule. CLAUDE.md section 6 does warn against ahead/behind and directs reanchor_scan.sh; the MSYS scoping rule is only in REANCHOR_TRIAGE_MECHANICS_2026-10-23.md, and the fuller tree-twin content is in DOMAIN_KNOWLEDGE.md. docs/LESSONS.md still holds neither (grep-verified). Original rows kept; this accepted lesson supersedes lesson_f973c8254a0b.",
+  "supersedes": "lesson_f973c8254a0b"
+}
