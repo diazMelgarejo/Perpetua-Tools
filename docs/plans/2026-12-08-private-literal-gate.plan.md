@@ -170,9 +170,12 @@ fi
 
 The guard on `run_gates.sh` is required because this file is shared with
 orama-system, which has no such script; orama's `commit_clean_test.sh` and
-PT's `verify-git-guards.sh` must keep passing. The `merge-base ... || HEAD`
-fallback silently weakens the episodic check in a shallow clone: fetch the
-base or fail. `lan-topology` is optional and currently absent from this repo
+PT's `verify-git-guards.sh` must keep passing. The episodic base is the
+merge base with `origin/main` when it resolves, else `HEAD` with a stderr
+warning (no `HEAD`: skip only the episodic gate, with a warning). The same rule
+applies in `commit-clean.sh` and `.githooks/pre-commit`; each commit is checked
+against its parent and CI re-checks the whole PR against the merge base.
+`lan-topology` is optional and currently absent from this repo
 (`scripts/hooks/no_committed_lan_topology.py` does not exist); `run_gates.sh`
 runs it only if the file appears. Any non-zero exit stops the commit.
 
@@ -215,8 +218,10 @@ Known test gaps to cover or record:
 
 - Update the exact-string path-only assertions in `tests/test_repo_hygiene.py`
   (near line 940 and others) when `:<line>` is added.
-- The `merge-base origin/main || HEAD` fallback weakens the episodic check in
-  shallow clones; test the fetch-or-fail behavior.
+- The episodic base falls back from the `origin/main` merge base to `HEAD` with
+  a stderr warning (no `HEAD`: skip the episodic gate with a warning), so
+  minimal clones are not blocked. Covered by `commit_clean_test.sh` and
+  `tests/test_pre_commit_memory_gates.py`.
 - A registry value containing `#` is truncated by the comment split.
 - The `owner_gmail`, `owner_name`, and `private_phone` keys are not covered by
   this plan and stay as they are unless the operator decides otherwise.

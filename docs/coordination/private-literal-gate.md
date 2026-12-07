@@ -186,8 +186,12 @@ Do not pass `--worktree`. That flag reads the file on disk, which can differ
 from the index `commit-tree` records. `check_episodic_append_only.py` has no
 `--index` flag yet. Add one that reads the staged JSONL blob (`git show :path`)
 and compares it to `--base`. `run_gates.sh` already forwards `"$@"` to that
-script, so it needs no change. The `merge-base origin/main || HEAD` fallback
-silently weakens the episodic check in a shallow clone; fetch the base or fail.
+script, so it needs no change. The episodic base is
+`git merge-base origin/main HEAD` when it resolves; otherwise it is `HEAD` and a
+one-line stderr warning is printed, and with no `HEAD` only the episodic gate is
+skipped with a warning. Both `commit-clean.sh` and `.githooks/pre-commit` use this rule:
+each commit is still checked against its parent, and CI's "Episodic append-only
+integrity" job re-checks the whole PR against the merge base.
 If any gate exits non-zero, do not create the commit. The address scan already
 defaults to the index. Leave that path alone.
 

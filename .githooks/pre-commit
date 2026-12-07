@@ -62,8 +62,18 @@ if [ -f "$ROOT/scripts/hooks/check_tracked_script_mode.py" ]; then
   gate script-mode script-mode
 fi
 
-BASE="$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD)"
-gate episodic-append-only episodic-append-only --base "$BASE" --index
+# Episodic append-only base (same rule as scripts/git/commit-clean.sh): merge-base with
+# origin/main when it resolves, else HEAD with a stderr warning (each commit is still
+# checked against its parent; CI re-checks the whole PR against the merge base).
+# With no HEAD (no commits yet) only the episodic gate is skipped, with a warning.
+if BASE="$(git merge-base origin/main HEAD 2>/dev/null)" && [ -n "$BASE" ]; then
+  gate episodic-append-only episodic-append-only --base "$BASE" --index
+elif BASE="$(git rev-parse --verify -q HEAD 2>/dev/null)" && [ -n "$BASE" ]; then
+  echo "warning: origin/main unavailable; episodic append-only base is HEAD (CI re-checks against the merge base)" >&2
+  gate episodic-append-only episodic-append-only --base "$BASE" --index
+else
+  echo "warning: origin/main and HEAD unavailable; skipping episodic append-only gate (CI re-checks against the merge base)" >&2
+fi
 
 # Staged-blob private-literal scan (canonical gate synced from orama-system). It reads the
 # index bytes, so a literal staged and then removed from the worktree is still refused.
