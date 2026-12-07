@@ -1,0 +1,41 @@
+{
+  "id": "e8fd0edf2761",
+  "key": "manual_e8fd0e",
+  "name": "manual_e8fd0e",
+  "claim": "Gate-denied candidates skip their availability probe entirely: record the blocked entry and continue, so a denied candidate never reaches its backend (including one-shot cloud probes).",
+  "conditions": [
+    "probe-skip",
+    "qualification-gate",
+    "denied-candidate"
+  ],
+  "evidence_ids": [
+    "2026-11-15T23:12:49.074190+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-15T23:12:49.074190+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-11-15T23:12:49.074190+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:42:16.754009+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 candidate sweep 2026-12-07, cluster fail-closed-security: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-15, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-11-15T23:12:49.074190+00:00"
+      ],
+      "lessons_sha": "4ade04e6b2d0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:42:16.754009+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 candidate sweep 2026-12-07, cluster fail-closed-security: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-15, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+  "supersedes": null
+}

@@ -1,0 +1,41 @@
+{
+  "id": "35de991f1652",
+  "key": "manual_35de99",
+  "name": "manual_35de99",
+  "claim": "Verify service lifetime after its command runner exits; disable scheduler installation, one-shot dispatch, background research watchers and outbox flushing separately during listener-only recovery.",
+  "conditions": [
+    "LAN listener restoration",
+    "runner child cleanup",
+    "startup side effects"
+  ],
+  "evidence_ids": [
+    "2026-11-07T06:36:25.479840+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-07T06:36:25.479840+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-11-07T06:36:25.479840+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:42:20.412467+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 candidate sweep 2026-12-07, cluster qualification-evidence: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-07, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-11-07T06:36:25.479840+00:00"
+      ],
+      "lessons_sha": "415ecb8a4119"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:42:20.412467+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 candidate sweep 2026-12-07, cluster qualification-evidence: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-07, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+  "supersedes": null
+}
