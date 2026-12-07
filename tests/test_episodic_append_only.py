@@ -43,9 +43,11 @@ class EpisodicAppendOnlyTests(unittest.TestCase):
         self.git("commit", "-qm", "fixture")
         return self.git("rev-parse", "HEAD")
 
-    def check(self, *, base: str | None = None, head: str | None = None) -> subprocess.CompletedProcess[str]:
+    def check(
+        self, *, base: str | None = None, head: str | None = None, mode: str = "--worktree"
+    ) -> subprocess.CompletedProcess[str]:
         """Helper: check."""
-        target = ["--worktree"] if head is None else ["--head", head]
+        target = [mode] if head is None else ["--head", head]
         return subprocess.run(
             [sys.executable, str(CHECKER), "--repo", str(self.repo),
              f"--base={base or self.base}", *target],
@@ -64,6 +66,42 @@ class EpisodicAppendOnlyTests(unittest.TestCase):
         for result in (self.check(), self.check(head=self.commit())):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["appended_records"], 1)
+
+    def test_index_mode_is_mutually_exclusive_with_other_targets(self) -> None:
+        """Check that --index cannot be combined with --worktree or --head."""
+        for other in (["--worktree"], ["--head", self.base]):
+            result = subprocess.run(
+                [sys.executable, str(CHECKER), "--repo", str(self.repo),
+                 f"--base={self.base}", "--index", *other],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_index_exact_append_passes(self) -> None:
+        """Check that a staged exact append passes with --index."""
+        self.log.write_bytes(self.original + b'{"id":3}\n')
+        self.git("add", LOG_PATH)
+        result = self.check(mode="--index")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["appended_records"], 1)
+
+    def test_index_rejects_staged_edit_hidden_by_restored_worktree(self) -> None:
+        """A staged edit to history fails --index even when the worktree matches the base."""
+        self.log.write_bytes(self.original.replace(b"unchanged", b"rewritten"))
+        self.git("add", LOG_PATH)
+        self.log.write_bytes(self.original)  # worktree restored; index still holds the edit
+        worktree = self.check(mode="--worktree")
+        self.assertEqual(worktree.returncode, 0, "worktree mode shows the gap")
+        index = self.check(mode="--index")
+        self.assertEqual(index.returncode, 1, index.stderr)
+        self.assertIn("prefix", index.stderr)
+
+    def test_index_rejects_missing_staged_log(self) -> None:
+        """Check that a log removed from the index fails --index."""
+        self.git("rm", "-q", "--cached", LOG_PATH)
+        result = self.check(mode="--index")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("missing", result.stderr)
 
     def test_unchanged_log_passes(self) -> None:
         """Check that unchanged log passes."""

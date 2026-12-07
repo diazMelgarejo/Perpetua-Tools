@@ -65,9 +65,10 @@ class PreCommitMemoryGateTests(unittest.TestCase):
         self.assertIn('"${1:-$ROOT}"', text)
         self.assertNotIn('"${2:-$ROOT}"', text)
 
-    def test_pre_commit_episodic_gate_uses_worktree_not_committed_head(self) -> None:
+    def test_pre_commit_episodic_gate_uses_index_not_worktree_or_head(self) -> None:
         text = (ROOT / ".githooks" / "pre-commit").read_text(encoding="utf-8")
-        self.assertIn("--worktree", text)
+        self.assertIn("--base \"$BASE\" --index", text)
+        self.assertNotIn("--worktree", text)
         self.assertNotIn("--head HEAD", text)
 
     def test_graduated_candidate_without_terminal_reviewer_is_rejected(self) -> None:

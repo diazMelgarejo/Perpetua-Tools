@@ -63,7 +63,13 @@ if [ -f "$ROOT/scripts/hooks/check_tracked_script_mode.py" ]; then
 fi
 
 BASE="$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD)"
-gate episodic-append-only episodic-append-only --base "$BASE" --worktree
+gate episodic-append-only episodic-append-only --base "$BASE" --index
+
+# Staged-blob private-literal scan (canonical gate synced from orama-system). It reads the
+# index bytes, so a literal staged and then removed from the worktree is still refused.
+if [ -f "$ROOT/scripts/git/private_literal_gate.py" ]; then
+  gate private-literals private-literals
+fi
 
 FAILED=0
 for i in "${!GATE_NAMES[@]}"; do

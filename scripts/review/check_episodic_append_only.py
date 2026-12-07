@@ -49,6 +49,21 @@ def committed_log(repo: Path, commit: str, *, required: bool) -> bytes:
     return git_bytes(repo, "cat-file", "blob", oid.decode("ascii"))
 
 
+def index_log(repo: Path) -> bytes:
+    """Read the staged blob, i.e. the bytes ``git commit-tree`` would record."""
+    entry = git_bytes(repo, "ls-files", "--stage", "-z", "--", LOG_PATH)
+    if not entry:
+        raise IntegrityError("staged memory file is missing")
+    records = entry.rstrip(b"\0").split(b"\0")
+    if len(records) != 1:
+        raise IntegrityError("memory has unmerged index entries")
+    metadata, path = records[0].split(b"\t", 1)
+    mode, oid, stage = metadata.split()
+    if path != LOG_PATH.encode() or stage != b"0" or mode != b"100644":
+        raise IntegrityError("memory must be a regular blob with mode 100644")
+    return git_bytes(repo, "cat-file", "blob", oid.decode("ascii"))
+
+
 def working_log(repo: Path) -> bytes:
     """Read bytes directly, rejecting symlinks and executable worktree files."""
     path = repo / LOG_PATH
@@ -123,18 +138,25 @@ def verify(base: bytes, head: bytes) -> dict[str, int | str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Check explicit immutable revisions or a deliberately selected worktree."""
+    """Check explicit immutable revisions a deliberately selected worktree, or the staged index."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--base", required=True)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--head")
     target.add_argument("--worktree", action="store_true")
+    target.add_argument(
+        "--index", action="store_true",
+        help="check the staged blob (what git commit-tree records), not the worktree",
+    )
     args = parser.parse_args(argv)
     try:
         base_sha = resolve_commit(args.repo, args.base)
         base = committed_log(args.repo, base_sha, required=False)
-        if args.worktree:
+        if args.index:
+            head_sha = "index"
+            head = index_log(args.repo)
+        elif args.worktree:
             head_sha = "worktree"
             head = working_log(args.repo)
         else:
