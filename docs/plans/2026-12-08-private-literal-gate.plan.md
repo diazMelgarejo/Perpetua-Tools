@@ -240,7 +240,7 @@ bash scripts/git/verify-git-guards.sh
 
 Stage the final edits, then run the staged Markdown gate explicitly before the commit helper.
 Before pushing, lint every changed Markdown file covered by the PR workflow (PT memory
-`lesson_769c815044b9`).
+`lesson_2e6c39c24e18`).
 
 ```bash
 git add <paths>
