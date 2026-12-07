@@ -367,6 +367,78 @@ else
 fi
 rm -rf "$gate_tmp" "$gate_registry"
 
+# PT-style block (stub scripts/hooks/run_gates.sh) with no origin/main: commit-clean must
+# fall back to HEAD with a stderr warning and pass --base <HEAD sha> to the episodic gate.
+base_tmp="$(mktemp -d)"
+git -C "$base_tmp" init -q
+git -C "$base_tmp" config user.name "Test User"
+git -C "$base_tmp" config user.email "codex@openai.com"
+mkdir -p "$base_tmp/scripts/git" "$base_tmp/scripts/hooks"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$base_tmp/scripts/git/$helper"
+done
+cat >"$base_tmp/scripts/hooks/run_gates.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$(dirname "$0")/../../gate-args.log"
+STUB
+chmod 0755 "$base_tmp/scripts/hooks/run_gates.sh"
+printf 'base\n' >"$base_tmp/README.md"
+git -C "$base_tmp" add README.md
+git -C "$base_tmp" commit -q -m "init"
+base_head="$(git -C "$base_tmp" rev-parse HEAD)"
+if git -C "$base_tmp" rev-parse --verify -q origin/main >/dev/null 2>&1; then
+  fail "fixture must have no origin/main"
+fi
+printf 'change\n' >"$base_tmp/change.md"
+git -C "$base_tmp" add change.md
+base_err="$base_tmp/stderr.log"
+base_sha="$(run_in_repo "$base_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "fallback base" 2>"$base_err")" && base_rc=0 || base_rc=$?
+if [[ "$base_rc" -eq 0 && -n "$base_sha" && "$(git -C "$base_tmp" rev-parse HEAD)" == "$base_sha" ]]; then
+  pass "commit-clean proceeds without origin/main (HEAD fallback)"
+else
+  fail "commit-clean must proceed without origin/main (rc=${base_rc})"
+fi
+if grep -q 'warning: origin/main unavailable; episodic append-only base is HEAD' "$base_err"; then
+  pass "HEAD fallback warning appears on stderr"
+else
+  fail "HEAD fallback warning must appear on stderr"
+fi
+if grep -qx "episodic-append-only --base ${base_head} --index" "$base_tmp/gate-args.log"; then
+  pass "episodic gate receives --base <HEAD sha>"
+else
+  fail "episodic gate must receive --base ${base_head}"
+fi
+rm -rf "$base_tmp"
+
+# No HEAD at all (no commits yet): only the episodic gate is skipped, with a warning.
+nohead_tmp="$(mktemp -d)"
+git -C "$nohead_tmp" init -q
+git -C "$nohead_tmp" config user.name "Test User"
+git -C "$nohead_tmp" config user.email "codex@openai.com"
+mkdir -p "$nohead_tmp/scripts/git" "$nohead_tmp/scripts/hooks"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$nohead_tmp/scripts/git/$helper"
+done
+cat >"$nohead_tmp/scripts/hooks/run_gates.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$(dirname "$0")/../../gate-args.log"
+STUB
+chmod 0755 "$nohead_tmp/scripts/hooks/run_gates.sh"
+printf 'first\n' >"$nohead_tmp/first.md"
+git -C "$nohead_tmp" add first.md
+nohead_err="$nohead_tmp/stderr.log"
+if run_in_repo "$nohead_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "root commit" >/dev/null 2>"$nohead_err"; then
+  pass "commit-clean proceeds with no HEAD"
+else
+  fail "commit-clean must proceed with no HEAD"
+fi
+if grep -q 'skipping episodic append-only gate' "$nohead_err" && ! grep -q 'episodic-append-only' "$nohead_tmp/gate-args.log"; then
+  pass "no-HEAD case warns and skips only the episodic gate"
+else
+  fail "no-HEAD case must warn and skip the episodic gate"
+fi
+rm -rf "$nohead_tmp"
+
 if [[ "$failures" -gt 0 ]]; then
   echo "commit_clean_test: $failures failure(s)" >&2
   exit 1

@@ -138,9 +138,18 @@ fi
 # Repos that ship scripts/hooks/run_gates.sh (Perpetua-Tools) run the same gates as
 # pre-commit before commit-tree; repos without it (orama-system) skip this block.
 if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
-  if ! base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
-    echo "error: cannot compute merge-base with origin/main; run 'git fetch origin main' (deepen a shallow clone) and retry" >&2
-    exit 1
+  # Episodic append-only base (same rule as PT .githooks/pre-commit): merge-base with
+  # origin/main when it resolves, else HEAD with a stderr warning (each commit is still
+  # checked against its parent; CI re-checks the whole PR against the merge base).
+  # With no HEAD (no commits yet) only the episodic gate is skipped, with a warning.
+  base=""
+  if base="$(git merge-base origin/main HEAD 2>/dev/null)" && [[ -n "$base" ]]; then
+    :
+  elif base="$(git rev-parse --verify -q HEAD 2>/dev/null)" && [[ -n "$base" ]]; then
+    echo "warning: origin/main unavailable; episodic append-only base is HEAD (CI re-checks against the merge base)" >&2
+  else
+    base=""
+    echo "warning: origin/main and HEAD unavailable; skipping episodic append-only gate (CI re-checks against the merge base)" >&2
   fi
   run_gate() {
     bash "$repo_root/scripts/hooks/run_gates.sh" "$@" || {
@@ -151,7 +160,9 @@ if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
   run_gate repo-hygiene "$repo_root"
   run_gate memory-records
   run_gate script-mode
-  run_gate episodic-append-only --base "$base" --index
+  if [[ -n "$base" ]]; then
+    run_gate episodic-append-only --base "$base" --index
+  fi
   if [[ -f "$repo_root/scripts/hooks/no_committed_lan_topology.py" ]]; then
     run_gate lan-topology
   fi
