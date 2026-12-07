@@ -279,7 +279,12 @@ def _live_first(rows: list) -> list:
 
 
 def search_fts5(query: str):
-    """Search FTS5; quote tokens on syntax errors, then fall back to LIKE."""
+    """Search FTS5; quote tokens on syntax errors, then fall back to LIKE.
+
+    Recovery keeps FTS5's own grouping: implicit AND binds before NOT, so the retried
+    `alpha NOT forbidden? NEAR` means `alpha NOT (forbidden AND near)` and still returns
+    `alpha forbidden`. Put nothing after a NOT operand that must exclude every match.
+    """
     if needs_rebuild():
         build_index()
     with sqlite3.connect(INDEX_PATH) as conn:

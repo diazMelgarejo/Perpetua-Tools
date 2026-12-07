@@ -593,6 +593,23 @@ def test_punctuation_retry_treats_bare_near_as_a_word(monkeypatch, tmp_path):
 
 
 @pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_not_with_trailing_term_contract(monkeypatch, tmp_path):
+    """Recovery contract: `alpha NOT forbidden? NEAR` excludes only docs with BOTH terms.
+
+    SQLite rejects the raw query at `?`; the retry `"alpha" NOT "forbidden?" NEAR` reads
+    bare NEAR as a word and binds the implicit AND before NOT, so it means
+    `alpha NOT (forbidden AND near)`. A caller who needs every `forbidden` excluded must
+    not append further terms after the NOT operand.
+    """
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha", "af.md": "alpha forbidden",
+        "an.md": "alpha near", "afn.md": "alpha forbidden near",
+    })
+    got = sorted(name for name, _ in mod.search_fts5("alpha NOT forbidden? NEAR"))
+    assert got == ["semantic/a.md", "semantic/af.md", "semantic/an.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_punctuation_retry_preserves_fts5_not_grouping(monkeypatch, tmp_path):
     """FTS5 parses `a NOT b c` as `a NOT (b AND c)`; the retry must not narrow that."""
     mod = _topup_module(monkeypatch, tmp_path, {
