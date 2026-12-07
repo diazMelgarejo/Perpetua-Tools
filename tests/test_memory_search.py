@@ -568,3 +568,58 @@ def test_retired_and_rows_do_not_consume_top_up_slots(monkeypatch, tmp_path):
     assert names[:5] == live
     assert names[5:] == ["semantic/LESSONS.md"] * 4
     assert mod.search_fts5("kiwi pear") == []
+
+
+def _raw_fts_names(mod, expression):
+    """Filenames from raw ranked FTS5 for a known-valid expression."""
+    with sqlite3.connect(mod.INDEX_PATH) as conn:
+        return sorted(name for name, _ in conn.execute(mod._RANKED_SQL, (expression,)).fetchall())
+
+
+_NEAR_DOCS = {
+    "both.md": "alpha forbidden", "tail.md": "alpha forbidden near",
+    "near.md": "alpha near", "extra.md": "alpha extra", "other.md": "unrelated",
+}
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_treats_bare_near_as_a_word(monkeypatch, tmp_path):
+    """FTS5 NEAR is an operator only as NEAR(...); a bare NEAR is an ordinary term."""
+    mod = _topup_module(monkeypatch, tmp_path, _NEAR_DOCS)
+    expected = _raw_fts_names(mod, 'alpha NOT "forbidden?" "NEAR"')
+    assert expected  # the equivalent valid query is non-empty
+    got = sorted(name for name, _ in mod.search_fts5("alpha NOT forbidden? NEAR"))
+    assert got == expected
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_preserves_fts5_not_grouping(monkeypatch, tmp_path):
+    """FTS5 parses `a NOT b c` as `a NOT (b AND c)`; the retry must not narrow that."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "both.md": "alpha forbidden", "pair.md": "alpha forbidden extra",
+        "extra.md": "alpha extra", "other.md": "unrelated",
+    })
+    expected = _raw_fts_names(mod, 'alpha NOT "forbidden" extra')
+    # Only the doc containing BOTH excluded terms is dropped.
+    assert expected == ["semantic/both.md", "semantic/extra.md"]
+    got = sorted(name for name, _ in mod.search_fts5("alpha NOT forbidden? extra"))
+    assert got == expected
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_bare_near_does_not_block_like_fallback(monkeypatch, tmp_path):
+    """A bare NEAR is a word, so it must not disable the LIKE fallback."""
+    mod = _topup_module(monkeypatch, tmp_path, {"hit.md": "alpha-beta near", "miss.md": "unrelated"})
+    # FTS5 finds nothing for the quoted phrase `alpha bet`, so only LIKE can match.
+    expected = [name for name, _ in mod.search_fts5("alpha-bet near")]
+    assert expected == ["semantic/hit.md"]
+    assert [name for name, _ in mod.search_fts5("alpha-bet NEAR")] == expected
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_bare_near_does_not_block_top_up(monkeypatch, tmp_path):
+    docs = {"both.md": "zebra near", "z1.md": "zebra one", "z2.md": "zebra two",
+            "n1.md": "near one", "n2.md": "near two", "n3.md": "near three"}
+    mod = _topup_module(monkeypatch, tmp_path, docs)
+    assert ([n for n, _ in mod.search_fts5("zebra NEAR")]
+            == [n for n, _ in mod.search_fts5("zebra near")])

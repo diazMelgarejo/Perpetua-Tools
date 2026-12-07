@@ -234,14 +234,21 @@ _RANKED_SQL = (
 )
 
 
-FTS_OPERATORS = frozenset({"AND", "OR", "NOT", "NEAR"})  # FTS5 operators are case-sensitive
+# NEAR is an operator only as the group NEAR(...), so a bare NEAR is a word; implicit AND binds
+# tighter than NOT (`a NOT b c` = `a NOT (b AND c)`). Operators are case-sensitive.
+FTS_OPERATORS = frozenset({"AND", "OR", "NOT"})
 _RETIRED_PREFIXES = ("[SUPERSEDED] ", "[RETRACTED] ")
+
+
+def _is_operator(tok: str) -> bool:
+    """AND/OR/NOT, or a NEAR( group opener; a bare NEAR is just a word."""
+    return tok in FTS_OPERATORS or tok.startswith("NEAR(")
 
 
 def _quote_tokens(query: str) -> str:
     """Quote each whitespace token as an FTS5 string, keeping operators bare."""
     return " ".join(
-        tok if tok in FTS_OPERATORS else '"' + tok.replace('"', '""') + '"'
+        tok if _is_operator(tok) else '"' + tok.replace('"', '""') + '"'
         for tok in query.split()
     )
 
@@ -290,7 +297,7 @@ def search_fts5(query: str):
                 except sqlite3.OperationalError:
                     rows = []
             # LIKE cannot honour an exclusion, so operator queries never use it.
-            if not rows and not any(tok in FTS_OPERATORS for tok in query.split()):
+            if not rows and not any(_is_operator(tok) for tok in query.split()):
                 rows = _like_rows(conn, query)
 
         def live_count():
@@ -298,7 +305,7 @@ def search_fts5(query: str):
 
         terms = query.split()
         if (ranked and rows and live_count() < TOP_UP_TO and len(terms) > 1
-                and all(re.fullmatch(r"\w+", term) and term not in FTS_OPERATORS
+                and all(re.fullmatch(r"\w+", term) and not _is_operator(term)
                         for term in terms)):
             # Only broaden implicit keyword conjunctions. Explicit FTS syntax
             # (phrases, exclusions, prefixes, column filters) is binding.
@@ -320,7 +327,7 @@ def search_fts5(query: str):
                     rows.append(row)
                     seen.add(key)
         if (not rows and CJK_RE.search(query)
-                and not any(tok in FTS_OPERATORS for tok in query.split())):
+                and not any(_is_operator(tok) for tok in query.split())):
             rows = _like_rows(conn, query)
     return _live_first(rows)
 
