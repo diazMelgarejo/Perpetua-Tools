@@ -17,7 +17,7 @@ commit that GitHub can store.
 
 | Gate | What it blocks |
 | --- | --- |
-| `repo-hygiene` | `/Users/<name>/`, `/home/<name>/`, `C:\Users\<name>\`; full RFC1918, loopback, ULA, and CGNAT addresses; exact fragments loaded from the local registry |
+| `repo-hygiene` | Absolute personal home paths on macOS, Linux, and Windows; full RFC1918, loopback, ULA, and CGNAT addresses; exact fragments loaded from the local registry |
 | `memory-records` | Shape of `.agent/memory` candidate records |
 | `episodic-append-only` | Rewrites of historical JSONL rows |
 | `lan-topology` | Optional earlier exit for the same address classes |
