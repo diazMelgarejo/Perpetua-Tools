@@ -85,7 +85,8 @@ to any of these files.
 
 ### Task 1: Whole-word key and line numbers
 
-Implement the matching and registry parser once in the canonical stdlib module. Both repository hygiene checkers call it:
+Implement the matching and registry parser once in the canonical stdlib module.
+Both repository hygiene checkers call it:
 
 - Load `verboten_word` through `private_literal_values()`.
 - Match each value as `\b` plus `re.escape(value)` plus `\b`, with
