@@ -24,8 +24,10 @@ commit that GitHub can store.
 | markdownlint | Line length and markdown structure |
 
 CI runs `python3 scripts/review/repo_hygiene.py .` on the same checker.
-Error text is `private verboten literal in <path>:<line>`. It must stay that
-way. Never print the matched value.
+Today `scan_private_verboten_literals()` reports
+`private verboten literal in tracked file: <path>` and does not include a
+line number. The follow-up adds `:<line>` and still must not print the
+matched value.
 
 ## Why a clean hygiene run is not enough
 
@@ -59,8 +61,9 @@ MSYS path conversion. Do not ban that example.
    registry.
 5. `commit-clean.sh` must run the same gates as pre-commit before
    `commit-tree`. `--no-verify` is not the way around a missing registry.
-6. A commit that touches `.agent/` on the operator machine fails if the
-   registry file is absent. CI may still no-op when the secret is unset.
+6. On the operator machine, every commit fails if the registry file is
+   absent, including a commit that does not touch `.agent/`. CI may still
+   no-op when the secret is unset.
 7. Do not hand-edit `.agent/memory/semantic/LESSONS.md` or rewrite historical
    JSONL rows. Teach or supersede through `learn.py` / `graduate.py`.
 
@@ -74,7 +77,7 @@ when that file sits inside this repo. Do not `git add` it.
 Add two lines. Type the real values. Do not paste them into chat, a commit,
 or a pull request. Do not commit a copy of the file.
 
-```
+```text
 forbidden_attribution=<machine stem, any case>
 verboten_word=<short account token, any case>
 ```
@@ -108,12 +111,20 @@ In `scripts/review/repo_hygiene_core.py`:
 - Compile each value as a whole-word, case-insensitive pattern.
 - Run that scan from `scan_private_verboten_literals()` across every tracked
   file, and from `scan_agent_private_surface()` for `.agent/` files.
-- On a hit, append the existing path-and-line error. Do not include the value.
+- On a hit, report `private verboten literal in tracked file: <path>:<line>`.
+  Do not include the value. That line number is new. The function today
+  reports the path only.
+
+Scan the index, not the worktree. `scan_private_verboten_literals()` currently
+reads the file on disk. A stem staged in the index and then deleted from the
+worktree would pass and still be committed. Read `git show :<path>` (the blob
+`commit-tree` will record) for every staged path.
 
 ### 2. Fail closed locally
 
-When the staged or committed paths include anything under `.agent/` and the
-registry file is missing:
+When the registry file is missing, fail the scan for every commit, not only
+commits that change `.agent/`. A machine stem in any other tracked file must
+not pass just because the registry is empty.
 
 - On a machine where the operator identity is configured, exit non-zero with
   "private literal registry missing".
@@ -122,16 +133,32 @@ registry file is missing:
 
 ### 3. Call the gates from `commit-clean.sh`
 
-Before `git commit-tree`, run:
+`commit-clean.sh` uses `set -u` and the name `repo_root`. It does not define
+`REPO_ROOT` or `BASE`. Assign the base, then run every pre-commit check
+before `git commit-tree`. Markdown lint is a separate script, not a
+`run_gates.sh` name. `script-mode` is a gate.
 
 ```bash
-bash scripts/hooks/run_gates.sh repo-hygiene "$REPO_ROOT"
+if base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
+  :
+else
+  base="$(git rev-parse HEAD)"
+fi
+bash scripts/git/check_markdown_lint.sh
+bash scripts/hooks/run_gates.sh repo-hygiene "$repo_root"
 bash scripts/hooks/run_gates.sh memory-records
-bash scripts/hooks/run_gates.sh episodic-append-only --base "$BASE" --worktree
+bash scripts/hooks/run_gates.sh script-mode
+bash scripts/hooks/run_gates.sh episodic-append-only --base "$base" --index
+if [[ -f "$repo_root/scripts/hooks/no_committed_lan_topology.py" ]]; then
+  bash scripts/hooks/run_gates.sh lan-topology
+fi
 ```
 
-`BASE` is `git merge-base origin/main HEAD` when that ref exists, otherwise
-`HEAD`. If any gate exits non-zero, do not create the commit.
+Do not pass `--worktree`. That flag reads the file on disk, which can differ
+from the index `commit-tree` records. `check_episodic_append_only.py` has no
+`--index` flag yet. Add one that reads the staged JSONL blob (`git show :path`)
+and compares it to `--base`. If any gate exits non-zero, do not create the
+commit. The address scan already defaults to the index. Leave that path alone.
 
 ### 4. Tests
 
@@ -170,11 +197,12 @@ against `main`.
 
 ## Writing memory after this date
 
-Before staging a memory note, search the staged diff for a home path, a
-drive-letter path other than the `C:\c\` example, an account form
-`name/name`, and a dotted octet move (`.N -> .N`). Replace them with the
-placeholders in rule 3. If a scan fails, fix the line. Do not weaken the
-pattern to make the commit pass.
+Stage the note first. Then search the staged diff (`git diff --cached`) for a
+home path, a drive-letter path other than the `C:\c\` example, an account form
+`name/name`, and a dotted octet move (`.N -> .N`). A search before `git add`
+does not see the new note. Replace matches with the placeholders in rule 3.
+If a scan fails, fix the line and stage it again. Do not weaken the pattern
+to make the commit pass.
 
 ## Out of scope
 
