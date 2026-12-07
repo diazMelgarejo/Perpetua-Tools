@@ -1,0 +1,44 @@
+{
+  "id": "6d5e4f55d721",
+  "key": "manual_6d5e4f",
+  "name": "manual_6d5e4f",
+  "claim": "Before auditing or changing git state in this repo, run recall.py for the task intent and read CLAUDE.md section 6 and docs/LESSONS.md: the rules to scope MSYS_NO_PATHCONV to one command and to judge branches by tree-twin scan instead of ahead/behind counts were already recorded, and an audit that skipped them re-learned both by failure. Teach new lessons with learn.py one atomic rule at a time and never hand-edit LESSONS.md.",
+  "conditions": [
+    "git-audit",
+    "learn.py",
+    "lessons",
+    "process",
+    "read-first",
+    "recall"
+  ],
+  "evidence_ids": [
+    "2026-12-07T02:53:10.005761+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T02:53:10.005761+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T02:53:10.005761+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T02:53:10.220700+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "One session produced a hand-written lessons entry and two avoidable Git Bash mistakes because recall.py was not run and the repo rules were not read first; the owner corrected the process.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T02:53:10.005761+00:00"
+      ],
+      "lessons_sha": "d86a956e195a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T02:53:10.220700+00:00",
+  "reviewer": "learn.py",
+  "rationale": "One session produced a hand-written lessons entry and two avoidable Git Bash mistakes because recall.py was not run and the repo rules were not read first; the owner corrected the process.",
+  "supersedes": null
+}

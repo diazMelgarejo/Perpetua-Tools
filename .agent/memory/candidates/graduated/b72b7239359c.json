@@ -1,0 +1,44 @@
+{
+  "id": "b72b7239359c",
+  "key": "manual_b72b72",
+  "name": "manual_b72b72",
+  "claim": "publish-clean-branch.sh runs verify-git-guards.sh, which fails on a machine without the Cursor sessionStart hook and the user-level hooks.json; fix it with scripts/cursor/install-user-git-environment.sh (idempotent) instead of bypassing the gate. Snapshot sibling repos first, because it applies guards across them. On Windows, bash scripts that call python3 need a python3 shim on PATH.",
+  "conditions": [
+    "cursor",
+    "installer",
+    "publish-clean-branch",
+    "python3-shim",
+    "verify-git-guards",
+    "windows"
+  ],
+  "evidence_ids": [
+    "2026-12-07T02:53:11.236468+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T02:53:11.236468+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T02:53:11.236468+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T02:53:11.448482+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The publisher stopped on two Cursor-hook checks on 2026-12-07; the installer created the hooks file and left every sibling repo head, dirty state and hooksPath unchanged.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T02:53:11.236468+00:00"
+      ],
+      "lessons_sha": "033d9df097bb"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T02:53:11.448482+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The publisher stopped on two Cursor-hook checks on 2026-12-07; the installer created the hooks file and left every sibling repo head, dirty state and hooksPath unchanged.",
+  "supersedes": null
+}

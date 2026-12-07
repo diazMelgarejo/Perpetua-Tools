@@ -1,0 +1,44 @@
+{
+  "id": "3d9ea9611c8a",
+  "key": "manual_3d9ea9",
+  "name": "manual_3d9ea9",
+  "claim": "A scratch or verification step must never fall through to the real checkout: use cd X || exit and assert the destination exists. A failed cd in cd X && loop; echo ... skips the loop but still runs the echo and every later command in the original directory, and git worktree add | tail -1 hides a failed add. Verify git status and git worktree list before reporting a clean result.",
+  "conditions": [
+    "cd",
+    "fall-through",
+    "scratch",
+    "shell",
+    "verification",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-07T02:53:09.398780+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T02:53:09.398780+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T02:53:09.398780+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T02:53:09.604754+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A failed worktree add plus a cd chain skipped the intended loop and ran the remaining commands in the primary checkout; only read-only commands ran there.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T02:53:09.398780+00:00"
+      ],
+      "lessons_sha": "b9edac8e2b6c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T02:53:09.604754+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A failed worktree add plus a cd chain skipped the intended loop and ran the remaining commands in the primary checkout; only read-only commands ran there.",
+  "supersedes": null
+}
