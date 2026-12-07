@@ -238,10 +238,13 @@ python3 scripts/review/repo_hygiene.py .
 bash scripts/git/verify-git-guards.sh
 ```
 
-Commit with:
+Stage the final edits, then run the staged Markdown gate explicitly before the commit helper.
+Before pushing, lint every changed Markdown file covered by the PR workflow (PT memory
+`lesson_769c815044b9`).
 
 ```bash
 git add <paths>
+bash scripts/git/check_markdown_lint.sh
 bash scripts/git/verify-staged-for-commit.sh
 bash scripts/git/commit-clean.sh -m "fix(hygiene): enforce private literals before commit-tree"
 ```
