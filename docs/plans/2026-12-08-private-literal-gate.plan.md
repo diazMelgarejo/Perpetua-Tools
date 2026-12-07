@@ -38,7 +38,7 @@ test stages a literal, removes it from the worktree, and still fails.
   JSONL blob to `--base`. `--worktree` stays available. `commit-clean.sh`
   does not call it.
 - On the operator machine, a missing, unreadable, or incomplete registry
-  fails the commit. The trigger is an open operator decision (below). CI with
+  fails the commit. Use the explicit operator marker in Task 4. CI with
   no registry secret keeps today's no-op, so forks still run.
 - The scan prints a status line that reveals no contents:
   `private-literal registry: configured (<n> keys)`, `missing`, `empty`, or
@@ -62,7 +62,9 @@ test stages a literal, removes it from the worktree, and still fails.
 
 | File | Action | Why |
 | --- | --- | --- |
-| `scripts/review/repo_hygiene_core.py` | UPDATE | Whole-word key, line numbers, added-line index scan |
+| `scripts/git/private_literal_gate.py` | SYNC from orama-system | Shared standard-library scanner for full staged blobs, matching and redacted diagnostics |
+| `scripts/review/repo_hygiene_core.py` | UPDATE | Delegate PT scanning to the synced module |
+| `scripts/git/install-local-hooks.sh` | UPDATE via the canonical guard workflow | Support the operator-machine marker |
 | `scripts/review/check_episodic_append_only.py` | UPDATE | `--index` reads the staged JSONL blob |
 | `scripts/git/commit-clean.sh` | UPDATE, orama-system first | Run the gates before `write-tree`; orama-canonical, then synced here |
 | `tests/test_repo_hygiene.py` | UPDATE | Fake-token and index-versus-worktree cases |
@@ -83,7 +85,7 @@ to any of these files.
 
 ### Task 1: Whole-word key and line numbers
 
-In `scripts/review/repo_hygiene_core.py`:
+Implement the matching and registry parser once in the canonical stdlib module. Both repository hygiene checkers call it:
 
 - Load `verboten_word` through `private_literal_values()`.
 - Match each value as `\b` plus `re.escape(value)` plus `\b`, with
@@ -131,11 +133,9 @@ staged rewrite of a historical byte. `--worktree` still reads the disk file.
 
 ### Task 4: Fail closed only on the operator machine
 
-**Open operator decision.** Keying on `GITHUB_ACTIONS` unset is wrong: cloud,
-Codex, and Cursor agents also leave it unset, so they would fail while the
-text says they stay no-op. Recommended option: an explicit opt-in marker (an
-environment variable, or a file written by
-`scripts/git/install-local-hooks.sh`) declares "this is the operator machine".
+The marker is either `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1` or the Git config
+key written by `install-local-hooks.sh --operator-machine`. Test both entry
+points. The registry parser must preserve embedded `#` in a value.
 
 - With the marker: a missing registry, an unreadable registry (today
   `OSError` returns `[]`, `repo_hygiene_core.py` near lines 473-479), or a
@@ -154,6 +154,7 @@ cases without a usable registry fail.
 After `verify-staged-for-commit.sh` and before `git write-tree`:
 
 ```bash
+# Run the shared staged-blob gate here in both repositories.
 if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
   if base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
     :
@@ -217,17 +218,16 @@ Known test gaps to cover or record:
   (near line 940 and others) when `:<line>` is added.
 - The `merge-base origin/main || HEAD` fallback weakens the episodic check in
   shallow clones; test the fetch-or-fail behavior.
-- A registry value containing `#` is truncated by the comment split.
+- Include a registry value with an embedded `#` and verify its full value matches.
 - The `owner_gmail`, `owner_name`, and `private_phone` keys are not covered by
   this plan and stay as they are unless the operator decides otherwise.
 
 ## Branch
 
-Branch the implementation from `origin/main` after PR #535 merges. The runbook
-names the same base. This plan file lives on the documentation pull request.
-The implementation is a later pull request, with the shared `scripts/git/`
-change landing in orama-system first. Do not implement it inside the
-documentation-only diff unless the operator asks for that.
+First land the canonical module and helper in orama-system and record the
+source commit. Stack the PT implementation on #535 and target PT `main`.
+Sync the module and helper byte-for-byte from that source. Keep PT's
+episodic index reader and checker integration in the PT changeset.
 
 ## Validation
 
@@ -249,7 +249,7 @@ bash scripts/git/commit-clean.sh -m "fix(hygiene): enforce private literals befo
 
 | Risk | Likelihood | Mitigation |
 | --- | --- | --- |
-| A missing registry blocks cloud and CI commits | Medium | Fail only where the operator opt-in marker is present (open decision). Do not key this off git identity or `GITHUB_ACTIONS` alone. |
+| A missing registry blocks cloud and CI commits | Medium | Fail only where the operator opt-in marker is present (Task 4). Do not key this off git identity or `GITHUB_ACTIONS` alone. |
 | Scanning full staged blobs re-flags literals already on `main` in touched files | Low | Intended: the touched file is being republished. CI keeps the worktree scan. |
 | Shared `commit-clean.sh` change breaks orama or PT guard tests | Medium | Land in orama-system first; guard calls on `run_gates.sh` existing. |
 | A word boundary misses a token next to punctuation | Low | Test the account form with the fake token on each side of a slash. |
@@ -270,21 +270,14 @@ bash scripts/git/commit-clean.sh -m "fix(hygiene): enforce private literals befo
 - [ ] `C:\c\` still passes
 - [ ] The commands in Validation pass
 
-## Open operator decisions
+## Implementation handoff
 
-- (a) Proceed with implementation. No code until the operator says yes.
-- (b) Orama-first landing order for the shared guards, then sync to PT.
-- (c) The fail-closed trigger: recommended is an explicit operator-machine
-  opt-in marker (environment variable, or a file written by
-  `scripts/git/install-local-hooks.sh`). Not `GITHUB_ACTIONS` alone.
-- (d) Orama parity. orama-system has its own scanner and commit helper, and
-  its CI lacks PT's registry-secret provisioning step (PT
-  `.github/workflows/ci.yml`, which writes
-  `OPENCLAW_VERBOTEN_LITERALS_CONTENT` only when set). Decide whether both
-  repos promise the same publication protection. If yes, both need the
-  staged-content acceptance cases.
+Orama owns the shared module and its guard-sync manifest entry. Its CI plan
+provisions the registry from the optional secret and reports configuration
+status without contents. Exercise the actual commit helper in Orama's
+`commit_clean_test.sh` as well as PT's acceptance suite. Run the common gate
+in both repos before tree creation; condition only the PT-specific gates on
+their availability. Retain the ordinary pre-commit path as a second entry point.
 
-## Confirmation
-
-No code for Tasks 1 through 6 is written until the operator replies yes,
-proceed, or names a change.
+This documentation records the design. Implementation and operator provisioning
+are subsequent tasks. The M1 evidence work can proceed independently.

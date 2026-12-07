@@ -106,14 +106,16 @@ operator machine. Do not print the secret while setting it.
 
 ## Code the local agent implements
 
-Work on a branch from current `origin/main`, created after PR #535 merges (the
-plan names the same base). Do not put real registry values in the diff. Do not
-start until the operator confirms. The shared `scripts/git/` guards land in
-orama-system first (see step 3).
+Orama-system owns the planned stdlib module `scripts/git/private_literal_gate.py`
+and its entry in `scripts/git/guard-sync-manifest.sh`. Orama's checker, CI
+secret provisioning and real commit-helper test land there first. PT then
+stacks its implementation on #535, targeting `main`, and syncs the module
+and helper byte-identically. Use the [implementation plan](../plans/2026-12-08-private-literal-gate.plan.md)
+for repository-specific files and acceptance cases.
 
 ### 1. Load `verboten_word`
 
-In `scripts/review/repo_hygiene_core.py`:
+In the canonical module called by PT’s `scripts/review/repo_hygiene_core.py`:
 
 - Read `verboten_word` through `private_literal_values()`.
 - Compile each value as a whole-word, case-insensitive pattern.
@@ -138,10 +140,9 @@ not pass just because the registry is empty.
 
 - On the operator machine, exit non-zero with "private literal registry
   missing" when the registry is missing, unreadable, or lacks the required
-  keys. The recommended trigger is an explicit opt-in marker (an environment
-  variable, or a file written by `scripts/git/install-local-hooks.sh`) that
-  declares the machine an operator machine. Open operator decision; see the
-  plan.
+  keys. Set the explicit marker through
+  `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1` or the Git config key written by
+  `install-local-hooks.sh --operator-machine`. Preserve embedded `#` in registry values.
 - Without the marker, run the scan with whatever registry exists and report
   its status. CI and cloud agents stay no-op when no registry is provisioned.
 - Print a status line that reveals no contents: `private-literal registry:
