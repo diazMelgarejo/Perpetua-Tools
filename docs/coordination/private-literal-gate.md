@@ -20,10 +20,12 @@ commit that GitHub can store.
 | `repo-hygiene` | Absolute personal home paths on macOS, Linux, and Windows; full RFC1918, loopback, ULA, and CGNAT addresses; exact fragments loaded from the local registry |
 | `memory-records` | Shape of `.agent/memory` candidate records |
 | `episodic-append-only` | Rewrites of historical JSONL rows |
-| `lan-topology` | Optional earlier exit for the same address classes |
+| `lan-topology` | Optional earlier exit for the same address classes. Currently absent: `scripts/hooks/no_committed_lan_topology.py` does not exist in this repo, and `.githooks/pre-commit` skips the gate silently |
 | markdownlint | Line length and markdown structure |
 
-CI runs `python3 scripts/review/repo_hygiene.py .` on the same checker.
+CI runs `python3 scripts/review/repo_hygiene.py .` on the same checker. The
+checker is Perpetua-Tools only (`repo_hygiene_core.py`); orama-system has its
+own, separate `scripts/review/repo_hygiene.py`, so the two are not one checker.
 Today `scan_private_verboten_literals()` reports
 `private verboten literal in tracked file: <path>` and does not include a
 line number. The follow-up adds `:<line>` and still must not print the
@@ -37,7 +39,8 @@ matched value.
 2. The registry is `.verboten-literals.local` at the OpenClaw workspace root
    (the directory that contains `orama-system/`), or the file named by
    `OPENCLAW_VERBOTEN_LITERALS`. It is gitignored. If that file is missing,
-   the fragment lists are empty and the scan passes.
+   the fragment lists are empty and the scan passes. An unreadable file
+   (`OSError`) also returns an empty list, so it fails open the same way.
 3. CI writes `OPENCLAW_VERBOTEN_LITERALS_CONTENT` to a temp file only when
    the secret is set. Forks and unprovisioned runners scan nothing. The
    operator machine must fail closed.
@@ -62,8 +65,11 @@ MSYS path conversion. Do not ban that example.
 5. `commit-clean.sh` must run the same gates as pre-commit before
    `commit-tree`. `--no-verify` is not the way around a missing registry.
 6. On the operator machine, every commit fails if the registry file is
-   absent, including a commit that does not touch `.agent/`. CI may still
-   no-op when the secret is unset.
+   absent, unreadable, or lacks the required keys, including a commit that
+   does not touch `.agent/`. CI may still no-op when the secret is unset.
+   How the code recognizes "the operator machine" is an open operator
+   decision in the plan; it must not be inferred from `GITHUB_ACTIONS` alone,
+   because cloud and agent sandboxes also leave it unset.
 7. Do not hand-edit `.agent/memory/semantic/LESSONS.md` or rewrite historical
    JSONL rows. Teach or supersede through `learn.py` / `graduate.py`.
 
@@ -100,8 +106,10 @@ operator machine. Do not print the secret while setting it.
 
 ## Code the local agent implements
 
-Work on a branch from current `origin/main`. Do not put real registry values
-in the diff.
+Work on a branch from current `origin/main`, created after PR #535 merges (the
+plan names the same base). Do not put real registry values in the diff. Do not
+start until the operator confirms. The shared `scripts/git/` guards land in
+orama-system first (see step 3).
 
 ### 1. Load `verboten_word`
 
@@ -117,8 +125,10 @@ In `scripts/review/repo_hygiene_core.py`:
 
 Scan the index, not the worktree. `scan_private_verboten_literals()` currently
 reads the file on disk. A stem staged in the index and then deleted from the
-worktree would pass and still be committed. Read `git show :<path>` (the blob
-`commit-tree` will record) for every staged path.
+worktree would pass and still be committed. At commit time, scan the full
+staged blob (`git show :<path>`, the bytes `commit-tree` will record) of every
+staged path, not only the added lines. CI has an empty index and keeps the
+whole-tracked-file worktree scan.
 
 ### 2. Fail closed locally
 
@@ -126,10 +136,17 @@ When the registry file is missing, fail the scan for every commit, not only
 commits that change `.agent/`. A machine stem in any other tracked file must
 not pass just because the registry is empty.
 
-- On a machine where the operator identity is configured, exit non-zero with
-  "private literal registry missing".
-- On CI, when `OPENCLAW_VERBOTEN_LITERALS` is unset, keep today's no-op so
-  forks without the secret still run.
+- On the operator machine, exit non-zero with "private literal registry
+  missing" when the registry is missing, unreadable, or lacks the required
+  keys. The recommended trigger is an explicit opt-in marker (an environment
+  variable, or a file written by `scripts/git/install-local-hooks.sh`) that
+  declares the machine an operator machine. Open operator decision; see the
+  plan.
+- Without the marker, run the scan with whatever registry exists and report
+  its status. CI and cloud agents stay no-op when no registry is provisioned.
+- Print a status line that reveals no contents: `private-literal registry:
+  configured (<n> keys)`, `missing`, `empty`, or `not provisioned (CI)`. A
+  green check must be able to tell a configured scan from an empty one.
 
 ### 3. Call the gates from `commit-clean.sh`
 
@@ -137,6 +154,15 @@ not pass just because the registry is empty.
 `REPO_ROOT` or `BASE`. Assign the base, then run every pre-commit check
 before `git commit-tree`. Markdown lint is a separate script, not a
 `run_gates.sh` name. `script-mode` is a gate.
+
+`commit-clean.sh`, `check_markdown_lint.sh`, and `verify-staged-for-commit.sh`
+are orama-canonical, byte-identical copies listed in orama-system
+`scripts/git/guard-sync-manifest.sh`. Land this change in orama-system first,
+then run `bash ../orama-system/scripts/git/sync-attribution-guard-scripts.sh .`
+(CLAUDE.md section 6). Never hand-edit the copy here. orama has no
+`scripts/hooks/run_gates.sh`, so guard each call in the shared script, for
+example `[[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]`, so orama's
+`commit_clean_test.sh` and PT's `verify-git-guards.sh` keep passing.
 
 ```bash
 if base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
@@ -157,8 +183,11 @@ fi
 Do not pass `--worktree`. That flag reads the file on disk, which can differ
 from the index `commit-tree` records. `check_episodic_append_only.py` has no
 `--index` flag yet. Add one that reads the staged JSONL blob (`git show :path`)
-and compares it to `--base`. If any gate exits non-zero, do not create the
-commit. The address scan already defaults to the index. Leave that path alone.
+and compares it to `--base`. `run_gates.sh` already forwards `"$@"` to that
+script, so it needs no change. The `merge-base origin/main || HEAD` fallback
+silently weakens the episodic check in a shallow clone; fetch the base or fail.
+If any gate exits non-zero, do not create the commit. The address scan already
+defaults to the index. Leave that path alone.
 
 ### 4. Tests
 
@@ -172,6 +201,19 @@ Use a fake token such as `zzsample` and a fake stem such as `zzmachinestem`.
 - A hit report contains the path and line number and does not contain
   `zzsample` or `zzmachinestem`.
 - The `C:\c\` Git Bash sentence is allowed.
+- Registry status line cases: configured operator, missing, empty, and
+  unprovisioned fork CI each print the matching status and no contents.
+- Acceptance test: stage a synthetic forbidden value, remove it from the
+  worktree only, run the real `scripts/git/commit-clean.sh`. It must refuse,
+  leave the branch tip unchanged, and print the path and line but not the
+  value. Repeat through the ordinary `.githooks/pre-commit` path, and run the
+  staged (`--index`) episodic check with a staged historical-row edit restored
+  only in the worktree.
+- Update the exact-string path-only assertions in `tests/test_repo_hygiene.py`
+  (for example near line 940) when `:<line>` is added.
+- Known gaps: a registry value containing `#` is truncated by the comment
+  split; the `owner_gmail`, `owner_name`, and `private_phone` keys stay as they
+  are unless the operator asks otherwise.
 
 Do not use a real account token, a real machine name, or a real home path
 as the fixture.
