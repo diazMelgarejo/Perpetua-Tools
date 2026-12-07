@@ -252,7 +252,7 @@ Timeline of the restoration session; the durable lessons live in
   side. Windows pin remains 364490e8.
 
 
-## Addendum 10 (2026-11-26): reverse-path refusal recorded; probe port fix landed; Linux leg closed via CI
+## Addendum 10 (2026-11-26): reverse-path refusal recorded; probe port fix committed locally (awaits operator push or PR); Linux leg closed via CI
 
 - Bridge check: Mac 8443 TCP actively refused (10061, 3x) at 2026-11-26T14:16:19Z UTC -
   stop-before-credentials honored; refusal report delivered to the pull surface + queued
@@ -265,7 +265,7 @@ Timeline of the restoration session; the durable lessons live in
   to macOS) - NO WSL install needed. Receipt citation attached to the queue record.
 - C6 budget DECIDED: 150 ms native-only scheduled p95 (adversarial suite + service-account
   checks still required); historical 136.3-139.1 ms does not qualify.
-- PERMANENT FIX LANDED: probe_lan_peer.py --portal-port default now TLS-aware (mirrors
+- PERMANENT FIX COMMITTED LOCALLY (not pushed): probe_lan_peer.py --portal-port default now TLS-aware (mirrors
   lan_peer_assign._default_portal_port; functional test 4/4: 8002/8002/8443/9443). Local
   branch fix/probe-tls-aware-portal-port commit 27e659e (off docs/census-erratum). Closes
   the helper-defaulted-to-8002 failure mode. Push/PR needs operator (standing hold).
@@ -282,7 +282,7 @@ Timeline of the restoration session; the durable lessons live in
 - Pre-verified ALL technical preconditions: oramasys qual clone branch
   2026-11-15-001-c6-windows-private-dacl-owner-rights HEAD 73bd0e644d21 CLEAN; harness
   benchmark_revocation_availability.py present (9af57b39...); phylax 2c11d1582053 CLEAN;
-  PT venv python (52b06c43...) 3.13.14/SQLite 3.53.1; C:/c6-evidence exists (NTFS, outside
+  PT venv python (52b06c43...) 3.13.14/SQLite 3.53.1; $EVIDENCE_ROOT (the operator's local evidence root; path withheld) exists (NTFS, outside
   the workspace, owned by the operator account).
 - The ONLY missing piece is the owner decision, which agents cannot make: Reading A = a
   dedicated service identity via an authorized mechanism (README-as-written), or Reading B =
@@ -302,7 +302,7 @@ Timeline of the restoration session; the durable lessons live in
 
 - The operator ran RUN-C6-SERVICE-ACCOUNT.ps1 under Reading B (the operator's own Windows logon,
   operator-approved as the intended context - the same context all peer services run in).
-  All 4 cells exit 0; evidence preserved in C:/c6-evidence/c6-service-account-2381b4dfc07a4de6a863be970c2af25b
+  All 4 cells exit 0; evidence preserved in $EVIDENCE_ROOT/c6-service-account-2381b4dfc07a4de6a863be970c2af25b
   (metadata: oramasys 73bd0e6, phylax 2c11d15, harness 9af57b39, python 52b06c43, SQLite 3.53.1).
 - MEASURED: scheduled p95 142.54/147.06/148.78 ms (PASSES the decided 150 ms native budget,
   c3 tight); sched p99 167-179 (PASS <= 250); successful-call send p95 139.62/145.12/146.45
@@ -321,7 +321,7 @@ Timeline of the restoration session; the durable lessons live in
   outcome sent; out.json carries runtime receipt + refresh spans + error classes.
 
 
-## Addendum 13 (2026-11-26): remaining C6 gates executed where the environment allows
+## Addendum 13 (2026-11-28, later): remaining C6 gates executed where the environment allows
 
 - ADVERSARIAL SUITE RUN on Windows vs the pinned candidate: 186 passed / 2 failed. Both
   failures are environment artifacts, dissected with proof: (a) vendored-vectors hash -
