@@ -34,9 +34,9 @@ def load_search():
     return module.search_fts5
 
 
-def read_expected(path: Path) -> dict[str, str]:
+def parse_expected(text: str) -> dict[str, str]:
     fields: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         if ":" not in line:
             continue
         key, value = line.split(":", 1)
@@ -44,9 +44,19 @@ def read_expected(path: Path) -> dict[str, str]:
     return fields
 
 
+def load_expected(case_dir: Path) -> tuple[dict[str, str], str]:
+    """Read expected.md once; return its criteria and the SHA-256 of those same bytes."""
+    snapshot = (case_dir / "expected.md").read_bytes()
+    return parse_expected(snapshot.decode("utf-8")), hashlib.sha256(snapshot).hexdigest()
+
+
+def read_expected(path: Path) -> dict[str, str]:
+    return parse_expected(path.read_bytes().decode("utf-8"))
+
+
 def expected_digest(case_dir: Path) -> str:
     """SHA-256 of the case's expected.md bytes: the grading criterion a receipt used."""
-    return hashlib.sha256((case_dir / "expected.md").read_bytes()).hexdigest()
+    return load_expected(case_dir)[1]
 
 
 def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TOP_K) -> dict:
@@ -86,7 +96,7 @@ def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TO
 
 
 def grade_case(search, case_dir: Path) -> dict:
-    expected = read_expected(case_dir / "expected.md")
+    expected, digest = load_expected(case_dir)
     query = (case_dir / "input.md").read_text(encoding="utf-8").strip()
     started = time.perf_counter()
     hits = search(query)
@@ -95,7 +105,7 @@ def grade_case(search, case_dir: Path) -> dict:
     verdict.update(
         {
             "case": case_dir.name,
-            "expected_sha256": expected_digest(case_dir),
+            "expected_sha256": digest,
             "query": query,
             "held_out": expected.get("held_out", "no") == "yes",
             "stale_defined": bool(expected.get("stale")),
@@ -133,7 +143,7 @@ def utilization_rows(search, case_dirs: list[Path]) -> list[dict]:
     """
     rows = []
     for case_dir in case_dirs:
-        expected = read_expected(case_dir / "expected.md")
+        expected, digest = load_expected(case_dir)
         query = (case_dir / "input.md").read_text(encoding="utf-8").strip()
         started = time.perf_counter()
         hits = list(search(query))
@@ -146,7 +156,7 @@ def utilization_rows(search, case_dirs: list[Path]) -> list[dict]:
             verdict = judge(arm_hits, expected)
             rows.append({
                 "case_id": case_dir.name,
-                "expected_sha256": expected_digest(case_dir),
+                "expected_sha256": digest,
                 "arm": arm,
                 "passed": verdict["pass"],
                 "latency_ms": latency_ms,
@@ -154,6 +164,30 @@ def utilization_rows(search, case_dirs: list[Path]) -> list[dict]:
                 "stale_hit": stale_hit,
             })
     return rows
+
+
+def publish_receipt(rows: list[dict], name: str, stem: str, replaceable: bool = True) -> Path | None:
+    """Publish a complete receipt under `name`, or `stem-N.jsonl` when taken.
+
+    A hard link claims the name atomically, even when two graders finish in the
+    same second. Returns None when `replaceable` is False and `name` exists.
+    """
+    with TemporaryDirectory(dir=RESULTS) as scratch:
+        staged = Path(scratch) / "receipt"
+        with staged.open("w", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        destination = RESULTS / name
+        suffix = 0
+        while True:
+            try:
+                os.link(staged, destination)
+                return destination
+            except FileExistsError:
+                if not replaceable:
+                    return None
+                suffix += 1
+                destination = RESULTS / f"{stem}-{suffix}.jsonl"
 
 
 def main(argv: list[str]) -> int:
@@ -166,36 +200,21 @@ def main(argv: list[str]) -> int:
         ]
         rows = utilization_rows(search, chosen)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        destination = RESULTS / f"utilization-{stamp}.jsonl"
-        with destination.open("x", encoding="utf-8") as handle:
-            for row in rows:
-                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        stem = f"utilization-{stamp}"
+        destination = publish_receipt(rows, f"{stem}.jsonl", stem)
         off = sum(1 for row in rows if row["arm"] == "off" and row["passed"])
         top = sum(1 for row in rows if row["arm"] == "top1" and row["passed"])
         print(f"utilization off {off}/{len(chosen)} top1 {top}/{len(chosen)} -> {destination}")
         return 0
     rows = [grade_case(search, path) for path in sorted(CASES.iterdir()) if path.is_dir()]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    # Publish only complete receipts. A hard link claims the name atomically,
-    # even when two graders finish in the same second.
-    with TemporaryDirectory(dir=RESULTS) as scratch:
-        staged = Path(scratch) / "receipt"
-        with staged.open("w", encoding="utf-8") as handle:
-            for row in rows:
-                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-        baseline = "--baseline" in argv
-        destination = RESULTS / ("baseline.jsonl" if baseline else f"{stamp}.jsonl")
-        suffix = 0
-        while True:
-            try:
-                os.link(staged, destination)
-                break
-            except FileExistsError:
-                if baseline:
-                    print(f"baseline already exists: {destination}", file=sys.stderr)
-                    return 1
-                suffix += 1
-                destination = RESULTS / f"{stamp}-{suffix}.jsonl"
+    baseline = "--baseline" in argv
+    destination = publish_receipt(
+        rows, "baseline.jsonl" if baseline else f"{stamp}.jsonl", stamp, replaceable=not baseline
+    )
+    if destination is None:
+        print(f"baseline already exists: {RESULTS / 'baseline.jsonl'}", file=sys.stderr)
+        return 1
     passed = sum(1 for row in rows if row["pass"])
     print(f"{passed}/{len(rows)} passed -> {destination}")
     print(summarize(rows))

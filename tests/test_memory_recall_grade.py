@@ -188,3 +188,76 @@ def test_rows_carry_expected_digest(tmp_path: Path) -> None:
     assert rows and all(row["expected_sha256"] == digest for row in rows)
     (case / "expected.md").write_text(body + "held_out: no\n")
     assert grade.grade_case(search, case)["expected_sha256"] != digest
+
+
+def test_digest_and_criteria_come_from_one_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A concurrent rewrite of expected.md cannot split the criteria from its digest."""
+    import hashlib
+
+    grade = _grade()
+    case = tmp_path / "001-fixture"
+    case.mkdir()
+    first = b"path: a\nfact: current\nstale: old\n"
+    second = b"path: a\nfact: other\nstale: old\n"
+    (case / "expected.md").write_bytes(first)
+    (case / "input.md").write_text("query")
+    real_read_bytes = Path.read_bytes
+    reads = []
+
+    def racing_read_bytes(self):
+        data = real_read_bytes(self)
+        if self.name == "expected.md":
+            reads.append(self)
+            self.write_bytes(second)
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", racing_read_bytes)
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (
+        (_ for _ in ()).throw(AssertionError("expected.md re-read as text"))
+        if self.name == "expected.md" else real_read_bytes(self).decode()
+    ))
+    search = lambda query: [("a", "current")]
+    verdict = grade.grade_case(search, case)
+    assert len(reads) == 1
+    assert verdict["expected_sha256"] == hashlib.sha256(first).hexdigest()
+    assert verdict["pass"]
+
+
+def test_utilization_arms_share_one_expected_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    grade = _grade()
+    case = tmp_path / "001-fixture"
+    case.mkdir()
+    (case / "expected.md").write_text("path: a\nfact: current\n")
+    (case / "input.md").write_text("query")
+    real_read_bytes = Path.read_bytes
+    reads = []
+
+    def counting(self):
+        if self.name == "expected.md":
+            reads.append(self)
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", counting)
+    rows = grade.utilization_rows(lambda query: [("a", "current")], [case])
+    assert len(reads) == 1
+    assert len({row["expected_sha256"] for row in rows}) == 1
+
+
+def test_same_second_utilization_receipts_both_survive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    grade = _grade()
+    cases = tmp_path / "cases"
+    for name in ("001-a", "002-b", "003-c"):
+        case = cases / name
+        case.mkdir(parents=True)
+        (case / "expected.md").write_text("path: a\nfact: current\n")
+        (case / "input.md").write_text("query")
+    results = tmp_path / "results"
+    monkeypatch.setattr(grade, "CASES", cases)
+    monkeypatch.setattr(grade, "RESULTS", results)
+    clock = Mock()
+    clock.now.return_value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(grade, "datetime", clock)
+    monkeypatch.setattr(grade, "load_search", lambda: lambda query: [("a", "current")])
+    assert grade.main(["--utilization"]) == 0
+    assert grade.main(["--utilization"]) == 0
+    assert len(list(results.glob("utilization-*.jsonl"))) == 2
