@@ -245,12 +245,23 @@ def _is_operator(tok: str) -> bool:
     return tok in FTS_OPERATORS or tok.startswith("NEAR(")
 
 
+def _quote_token(tok: str) -> str:
+    """Quote one token's word, leaving grouping parens and operators bare."""
+    if _is_operator(tok):
+        return tok
+    core = tok.lstrip("(").rstrip(")")
+    if not core:
+        return tok  # paren-only token: never emit an empty FTS5 string
+    lead = tok[: len(tok) - len(tok.lstrip("("))]
+    trail = tok[len(lead) + len(core):]
+    if _is_operator(core):
+        return tok
+    return lead + '"' + core.replace('"', '""') + '"' + trail
+
+
 def _quote_tokens(query: str) -> str:
-    """Quote each whitespace token as an FTS5 string, keeping operators bare."""
-    return " ".join(
-        tok if _is_operator(tok) else '"' + tok.replace('"', '""') + '"'
-        for tok in query.split()
-    )
+    """Quote each whitespace token as an FTS5 string, keeping operators and grouping parens bare."""
+    return " ".join(_quote_token(tok) for tok in query.split())
 
 
 TOP_UP_TO = 5  # matches the recall grade's top-k

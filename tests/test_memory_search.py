@@ -640,3 +640,22 @@ def test_bare_near_does_not_block_top_up(monkeypatch, tmp_path):
     mod = _topup_module(monkeypatch, tmp_path, docs)
     assert ([n for n, _ in mod.search_fts5("zebra NEAR")]
             == [n for n, _ in mod.search_fts5("zebra near")])
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_keeps_parens_outside_quotes(monkeypatch, tmp_path):
+    """Grouping parens survive the quoted retry so NOT excludes the whole OR group."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha forbidden", "b.md": "beta allowed",
+    })
+    assert mod._quote_tokens("(alpha OR beta) NOT forbidden?") == (
+        '("alpha" OR "beta") NOT "forbidden?"'
+    )
+    names = [path for path, _ in mod.search_fts5("(alpha OR beta) NOT forbidden?")]
+    assert names == ["semantic/b.md"]
+
+
+def test_quote_tokens_never_emits_empty_string_for_paren_only_tokens(monkeypatch, tmp_path):
+    mod, _memory = _load_module(monkeypatch, tmp_path)
+    assert mod._quote_tokens("( alpha )") == '( "alpha" )'
+    assert '""' not in mod._quote_tokens("(( alpha ))")
