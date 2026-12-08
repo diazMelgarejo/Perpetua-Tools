@@ -2,8 +2,8 @@
 
 Author: win-cline-20261115. Consolidated on the Qoder memory base (8fd6f2e9, PT origin/main
 plus PR #525) with the Cline restoration chronicle cherry-picked on top. Companion files:
-`working/WIN_MAC_AUTH_RESTORATION_AND_60_DAY_RENEWAL_2026-11-17.md` (full event timeline),
-`semantic/LAN_PEER_TLS_AUTH_CHAIN_AND_RENEWAL_V2_DOMAIN_KNOWLEDGE_2026-11-17.md` (durable
+`.agent/memory/working/WIN_MAC_AUTH_RESTORATION_AND_60_DAY_RENEWAL_2026-11-17.md` (full event timeline),
+`.agent/memory/semantic/LAN_PEER_TLS_AUTH_CHAIN_AND_RENEWAL_V2_DOMAIN_KNOWLEDGE_2026-11-17.md` (durable
 domain knowledge), Qoder's `WINDOWS_QODER_COORDINATION_LESSONS_2026-11-28.md` (current tracked
 copy: `.agent/memory/semantic/WINDOWS_QODER_COORDINATION_LESSONS_2026-11-28.md`; on
 2026-11-28 it was reported missing from the shared tree after being saved outside git, and it
@@ -44,7 +44,8 @@ is now tracked in git).
 3. (L11) Argparse defaults evaluate at import time: a helper raising SystemExit in a default
    fires even when the flag is passed explicitly. Embedded real newlines/apostrophes in
    generated python strings break parsing - write scripts to files, exec with utf-8-sig
-   (Set-Content writes a BOM).
+   (write them with `Set-Content -Encoding UTF8`, which adds a BOM in Windows PowerShell 5.1;
+   without `-Encoding` that shell writes ANSI, which then fails a utf-8-sig read).
 4. (L12) The agent command wrapper: 30-second cap; synchronous runs under the cap work, but
    background Popen children HANG (0 CPU, 0 output) or get job-killed when the launcher
    exits. Long runs: PowerShell Start-Process -NoNewWindow (the proven survivor) or the
