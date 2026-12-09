@@ -106,6 +106,17 @@ jobs:
       - name: Cursor bootstrap scripts are git mode 100755
         run: python3 scripts/hooks/check_tracked_script_mode.py
 
+      - name: Bash 3.2 compatibility (shell lines this PR adds)
+        # Forward-only: existing lines are never re-checked. The range diff needs the
+        # merge base, so the shallow checkout is deepened first.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --quiet --unshallow origin 2>/dev/null || true
+          git fetch --no-tags --quiet origin "$BASE_SHA"
+          python3 scripts/git/check_bash32_compat.py --range "$BASE_SHA" HEAD
+
       - name: Provision verboten-literals for CI
         # CI checks out this repo in isolation, so repo_hygiene.py's
         # openclaw_workspace_root() ancestor walk never finds a sibling
@@ -116,11 +127,16 @@ jobs:
         # ephemeral runner-temp file and point OPENCLAW_VERBOTEN_LITERALS at
         # it for the rest of this job. No-op (and the scan stays empty, same
         # as today) if the secret isn't set -- safe default for forked-repo
-        # PRs, which never receive secrets.
-        if: ${{ env.OPENCLAW_VERBOTEN_LITERALS_CONTENT != '' }}
+        # PRs, which never receive secrets. The emptiness check is in the shell:
+        # a step's own env is not visible to its `if:` expression, so an `if:`
+        # on it never ran this step.
         env:
           OPENCLAW_VERBOTEN_LITERALS_CONTENT: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
         run: |
+          if [ -z "$OPENCLAW_VERBOTEN_LITERALS_CONTENT" ]; then
+            echo "private-literal registry secret not provisioned; skipping"
+            exit 0
+          fi
           literals_path="$RUNNER_TEMP/.verboten-literals.local"
           printf '%s\n' "$OPENCLAW_VERBOTEN_LITERALS_CONTENT" > "$literals_path"
           chmod 600 "$literals_path"
