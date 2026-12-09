@@ -1,0 +1,43 @@
+{
+  "id": "1d50a2c06aea",
+  "key": "manual_1d50a2",
+  "name": "manual_1d50a2",
+  "claim": "Before replaying an old commit onto main, compare its content with the current copy on main for each file: a commit with the same subject may already have landed through an earlier PR and been corrected since, so replaying the original would revert the corrections. Use git cherry plus a line diff against origin/main and replay only the commits whose content is absent.",
+  "conditions": [
+    "cherry-pick",
+    "duplicate",
+    "git-cherry",
+    "replay",
+    "superseded"
+  ],
+  "evidence_ids": [
+    "2026-12-07T02:53:10.622930+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T02:53:10.622930+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T02:53:10.622930+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T02:53:10.832538+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A 215-line synthesis commit on a diverged local main duplicated a merged PR whose later commits narrowed its DACL and localhost claims; replaying it would have undone that correction.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T02:53:10.622930+00:00"
+      ],
+      "lessons_sha": "a1df9c33e0b3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T02:53:10.832538+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A 215-line synthesis commit on a diverged local main duplicated a merged PR whose later commits narrowed its DACL and localhost claims; replaying it would have undone that correction.",
+  "supersedes": null
+}

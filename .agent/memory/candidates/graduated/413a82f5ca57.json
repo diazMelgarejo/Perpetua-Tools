@@ -1,0 +1,43 @@
+{
+  "id": "413a82f5ca57",
+  "key": "manual_413a82",
+  "name": "manual_413a82",
+  "claim": "Discover a custom NVM_DIR from the environment, or from a --nvm-dir flag, and pass that nvm root into the code that rewrites and inspects launch-agent plists; otherwise versioned node paths under a custom nvm root are neither rewritten nor detected as drift.",
+  "conditions": [
+    "NVM_DIR",
+    "custom-node-root",
+    "drift-detection",
+    "nvm",
+    "plist-rewrite"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:51:42.509920+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:51:42.509920+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:51:42.509920+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:51:42.751414+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Derived 2026-12-07 from commits e30bfecf (P-3) and f89db4f5. openclaw_runtime.py reads NVM_DIR, exposes --nvm-dir and takes an nvm argument in rewrite_arguments; tests test_custom_nvm_dir_is_discovered and test_custom_nvm_dir_rewrites_and_inspects_plist cover it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T03:51:42.509920+00:00"
+      ],
+      "lessons_sha": "356a37d2c0fd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:51:42.751414+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Derived 2026-12-07 from commits e30bfecf (P-3) and f89db4f5. openclaw_runtime.py reads NVM_DIR, exposes --nvm-dir and takes an nvm argument in rewrite_arguments; tests test_custom_nvm_dir_is_discovered and test_custom_nvm_dir_rewrites_and_inspects_plist cover it.",
+  "supersedes": null
+}

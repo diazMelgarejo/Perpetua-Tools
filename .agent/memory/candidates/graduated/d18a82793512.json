@@ -1,0 +1,41 @@
+{
+  "id": "d18a82793512",
+  "key": "manual_d18a82",
+  "name": "manual_d18a82",
+  "claim": "After an interrupted multi-agent run, re-read Gossip and live PR heads, preserve independently published validation and every actor contribution, then validate the semantic union before a single coordinated push; green baselines and skipped reviews are not security approval.",
+  "conditions": [
+    "interrupted integration",
+    "moving PR heads",
+    "security baseline"
+  ],
+  "evidence_ids": [
+    "2026-11-09T02:18:55.918198+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-09T02:18:55.918198+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-11-09T02:18:55.918198+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:42:22.510065+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 candidate sweep 2026-12-07, cluster multi-agent-integration: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-09, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-11-09T02:18:55.918198+00:00"
+      ],
+      "lessons_sha": "38d6f39b0fd8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:42:22.510065+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 candidate sweep 2026-12-07, cluster multi-agent-integration: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-09, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+  "supersedes": null
+}

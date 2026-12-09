@@ -250,3 +250,94 @@ Timeline of the restoration session; the durable lessons live in
 - ef080f01 nuance: the Mac's local private/ca.key is the 8df85bdf interim key, NOT ef080f01
   (pubkey comparison before any destructive step) - inventory correction queued on their
   side. Windows pin remains 364490e8.
+
+
+## Addendum 10 (2026-11-26): reverse-path refusal recorded; probe port fix committed locally (awaits operator push or PR); Linux leg closed via CI
+
+- Bridge check: Mac 8443 TCP actively refused (10061, 3x) at 2026-11-26T14:16:19Z UTC -
+  stop-before-credentials honored; refusal report delivered to the pull surface + queued
+  (2026-11-26-win-reverse-path-refusal-report.md, 8cad45f0...). Prior up-window had
+  delivered everything (65; Mac reverse receipt: 313 Windows-origin drops, 0 missing,
+  symmetric both directions).
+- Env audit CLEAN per the issuer-pin-recovery note: only PEER_CA_FILE/PEER_CA_SHA256 =
+  approved 364490e8 CA (User scope); no stale 53c1ef1f pin, no proxy.
+- PICKUP-03 Linux leg CLOSED via Orama CI run 45172234404 (71/1/0 at c65475e0, identical
+  to macOS) - NO WSL install needed. Receipt citation attached to the queue record.
+- C6 budget DECIDED: 150 ms native-only scheduled p95 (adversarial suite + service-account
+  checks still required); historical 136.3-139.1 ms does not qualify.
+- PERMANENT FIX COMMITTED LOCALLY (not pushed): probe_lan_peer.py --portal-port default now TLS-aware (mirrors
+  lan_peer_assign._default_portal_port; functional test 4/4: 8002/8002/8443/9443). Local
+  branch fix/probe-tls-aware-portal-port commit 27e659e (off docs/census-erratum). Closes
+  the helper-defaulted-to-8002 failure mode. Push/PR needs operator (standing hold).
+- Shared-tree etiquette: the orama-system checkout was on another agent's branch
+  (fix/posix-stale-mac-discovery-20261123) - committed on my branch and RESTORED their
+  checkout.
+- GOSSIP_SHARED_SECRET rotation still recommended (env-dump exposure).
+
+
+## Addendum 11 (2026-11-26): C6 service-account run - pre-verified runbook published
+
+- The operator asked how to run the C6 service-account qualification (RUN-C6-SERVICE-ACCOUNT.ps1
+  + README + the No-C6-is-not-complete review).
+- Pre-verified ALL technical preconditions: oramasys qual clone branch
+  2026-11-15-001-c6-windows-private-dacl-owner-rights HEAD 73bd0e644d21 CLEAN; harness
+  benchmark_revocation_availability.py present (9af57b39...); phylax 2c11d1582053 CLEAN;
+  PT venv python (52b06c43...) 3.13.14/SQLite 3.53.1; $EVIDENCE_ROOT (the operator's local evidence root; path withheld) exists (NTFS, outside
+  the workspace, owned by the operator account).
+- The ONLY missing piece is the owner decision, which agents cannot make: Reading A = a
+  dedicated service identity via an authorized mechanism (README-as-written), or Reading B =
+  the operator confirms the interactive context (the operator's own Windows logon — the context all peer
+  services actually run in) as the intended execution context. Reading B makes the run
+  contextually honest but is the operator call alone.
+- Runbook with the verbatim command published:
+  canonical-fixes/2026-11-26-c6-service-account-runbook-preverified.md (80ccd11d...);
+  delivered (queued) + self-dropped + gossiped.
+- Session will NOT run it as the operator's interactive logon without the explicit Reading-B operator decision
+  (review finding 1: whoami-match is not service-account proof).
+- Assessment gates: native sched p95 <= 150 ms, successful-call p95 <= 60 ms, sched
+  p99 <= 250 ms + full runbook gates; exit 0 not qualification.
+
+
+## Addendum 12 (2026-11-28): C6 SERVICE-ACCOUNT RUN EXECUTED + ASSESSED
+
+- The operator ran RUN-C6-SERVICE-ACCOUNT.ps1 under Reading B (the operator's own Windows logon,
+  operator-approved as the intended context - the same context all peer services run in).
+  All 4 cells exit 0; evidence preserved in $EVIDENCE_ROOT/c6-service-account-2381b4dfc07a4de6a863be970c2af25b
+  (metadata: oramasys 73bd0e6, phylax 2c11d15, harness 9af57b39, python 52b06c43, SQLite 3.53.1).
+- MEASURED: scheduled p95 142.54/147.06/148.78 ms (PASSES the decided 150 ms native budget,
+  c3 tight); sched p99 167-179 (PASS <= 250); successful-call send p95 139.62/145.12/146.45
+  ms (FAILS the 60 ms gate, ~2.4x, NOT relaxed for Windows); first-try unavail 0-0.042%
+  (PASS <= 1%); final errors 0/2400 but binomial upper-95 0.1247% > 0.1% (not established);
+  refresh ok 3/3, p95 109.67 <= 1000 (small sample); SQLITE_BUSY recorded as class+code;
+  FD capacity not_checked (runbook: not checked != qualified).
+- VERDICT: C6 remains NOT QUALIFIED - strongest Windows evidence yet. The successful-call
+  miss is the runbook trigger for a reviewed next measured design. Remaining gates:
+  adversarial suite, unchanged-baseline control, serving-off verification, C7/C8
+  serving-interpreter receipt, native FD capacity, operator auth + C3d.
+- Assessment: canonical-fixes/2026-11-28-win-c6-service-account-run-assessment.md
+  (22e3faa1...) + ASSESSMENT.md inside the evidence dir; delivered live to the Mac.
+- The analyzer pattern for future runs: samples carry scheduled_s/started_s/finished_s
+  (seconds); scheduled = finished-scheduled; successful-call send = finished-started for
+  outcome sent; out.json carries runtime receipt + refresh spans + error classes.
+
+
+## Addendum 13 (2026-11-28, later): remaining C6 gates executed where the environment allows
+
+- ADVERSARIAL SUITE RUN on Windows vs the pinned candidate: 186 passed / 2 failed. Both
+  failures are environment artifacts, dissected with proof: (a) vendored-vectors hash -
+  autocrlf=true CRLF checkout corrupts the hash-pinned file (419 CRLFs); the git blob
+  matches the oracle EXACTLY and the test passes after blob restore; (b) the nacl/phylax
+  import-graph check cannot run green in any local Windows env (PT venv carries PyNaCl for
+  the oracle; stripped env cannot import) - Mac-oracle-validated. ZERO fail-open in 186
+  trust/rollback/concurrency tests.
+- SERVING-OFF VERIFIED independently: env + fresh child unset; no grant-serving process or
+  listener (only coordination/portal listeners 8443/8002/8001/8000).
+- C7/C8 RECEIPTS captured from both actual service interpreters (PT venv 3.13.14 rc 0 with
+  crypto build evidence; uv 3.14.7 rc 0 with cffi not-installed recorded).
+- FD CAPACITY DEMONSTRATED: 7500 concurrent sockets (>= 7367 required), closed cleanly.
+- UNCHANGED-BASELINE CONTROL: operator-held - background launches of the full cell hang in
+  the agent wrapper (4 methods tried; 0 CPU, 0 output), synchronous needs ~60-90 s > the
+  30 s command cap. Operator one-liner published in the assessment (baseline worktree
+  prepared at 3004d653, the unchanged base of 73bd0e6).
+- Assessment updated (ab205a86...) in canonical-fixes + the evidence dir; delivered to the
+  Mac (live) + pull surface + gossip.

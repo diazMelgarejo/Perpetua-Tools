@@ -1,0 +1,43 @@
+{
+  "id": "7f5d5a8b59db",
+  "key": "manual_7f5d5a",
+  "name": "manual_7f5d5a",
+  "claim": "Run every preflight that can refuse, such as a collision at the destination where state will be moved aside, before the step that stops the service, so a refusal leaves the running service untouched. In the OpenClaw runtime installer the aside-path collision check runs before launchctl bootout.",
+  "conditions": [
+    "aside-collision",
+    "bootout",
+    "launchctl",
+    "preflight",
+    "refuse-before-stop"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:51:41.220454+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:51:41.220454+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:51:41.220454+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:51:41.440949+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Derived 2026-12-07 from commit e30bfecf (review findings P-1 and P-7) and the installer, where the aside-path check precedes the bootout; test_aside_collision_preflight_fails_before_bootout covers it. Related but distinct from the accepted lesson about launchd scripts stranded by moving state aside.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T03:51:41.220454+00:00"
+      ],
+      "lessons_sha": "74959c1b9506"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:51:41.440949+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Derived 2026-12-07 from commit e30bfecf (review findings P-1 and P-7) and the installer, where the aside-path check precedes the bootout; test_aside_collision_preflight_fails_before_bootout covers it. Related but distinct from the accepted lesson about launchd scripts stranded by moving state aside.",
+  "supersedes": null
+}

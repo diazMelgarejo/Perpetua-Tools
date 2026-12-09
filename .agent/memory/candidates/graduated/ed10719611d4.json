@@ -1,0 +1,43 @@
+{
+  "id": "ed10719611d4",
+  "key": "manual_ed1071",
+  "name": "manual_ed1071",
+  "claim": "When rewriting launch-agent ProgramArguments to a stable node link, treat package-manager aliases such as /opt/homebrew/bin/node and /usr/local/bin/node like versioned nvm paths, because they also point at a node version that changes on upgrade.",
+  "conditions": [
+    "homebrew",
+    "launch-agent",
+    "node-alias",
+    "rewrite-arguments",
+    "stable-link"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:51:43.163970+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:51:43.163970+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:51:43.163970+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:51:43.400405+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Derived 2026-12-07 from commit e30bfecf (P-4). rewrite_arguments maps both alias paths to the stable link; test_homebrew_node_alias_is_rewritten_to_link covers it. The upgrade rationale is the installer's stated purpose of never naming a node version, not a separate measurement.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T03:51:43.163970+00:00"
+      ],
+      "lessons_sha": "b253d41d0bbc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:51:43.400405+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Derived 2026-12-07 from commit e30bfecf (P-4). rewrite_arguments maps both alias paths to the stable link; test_homebrew_node_alias_is_rewritten_to_link covers it. The upgrade rationale is the installer's stated purpose of never naming a node version, not a separate measurement.",
+  "supersedes": null
+}

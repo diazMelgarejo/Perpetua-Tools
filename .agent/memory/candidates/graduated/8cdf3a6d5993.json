@@ -1,0 +1,45 @@
+{
+  "id": "8cdf3a6d5993",
+  "key": "manual_8cdf3a",
+  "name": "manual_8cdf3a",
+  "claim": "When an install script accepts an explicit version for a dependency that a package pin also governs, its pin lookup must return distinct outcomes: pinned, confirmed unpinned, unreadable, and lookup unavailable. Confirmed unpinned means no tarball pin and every installed package.json either absent or readable without that dependency (for example {}). A present package.json that is malformed, unreadable, not an object, or whose dependencies value is not an object is unreadable: it refuses an explicit version before any package mutation and also stops the automatic path instead of falling back to a default version. Allow the explicit version when it equals the pin or the pin is confirmed absent; when the lookup tool itself is unavailable, refuse an explicit version but let the automatic path use its documented default.",
+  "conditions": [
+    "automatic-default",
+    "explicit-version",
+    "fail-closed",
+    "install-script",
+    "malformed-package-json",
+    "pin-lookup",
+    "unreadable-pin"
+  ],
+  "evidence_ids": [
+    "2026-12-09T07:01:51.494335+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-09T07:01:51.494335+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-09T07:01:51.494335+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-09T07:01:51.707380+00:00",
+      "action": "graduated",
+      "reviewer": "claude-opus-5.5-remediation",
+      "notes": "Review 6255434645 on PR 534: lesson_99335dc6d753 defined confirmed unpinned as only an absent package.json, excluding readable manifests without a pin that the script accepts, and claimed malformed manifests refuse, while a non-object dependencies value raised AttributeError into the unpinned status and the automatic path still selected the default on a malformed fork manifest. Fixed in scripts/install-openclaw-runtime.sh (status 2 stops both paths; python3 unavailable is status 3) and verified 2026-12-09 by test_plan_refuses_malformed_fork_manifest_instead_of_the_default, test_explicit_openclaw_rejects_non_object_dependencies, test_explicit_openclaw_allows_readable_manifest_without_a_pin and test_plan_without_python_falls_back_to_default_openclaw.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-09T07:01:51.494335+00:00"
+      ],
+      "lessons_sha": "e57f981bb5c0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-09T07:01:51.707361+00:00",
+  "reviewer": "claude-opus-5.5-remediation",
+  "rationale": "Review 6255434645 on PR 534: lesson_99335dc6d753 defined confirmed unpinned as only an absent package.json, excluding readable manifests without a pin that the script accepts, and claimed malformed manifests refuse, while a non-object dependencies value raised AttributeError into the unpinned status and the automatic path still selected the default on a malformed fork manifest. Fixed in scripts/install-openclaw-runtime.sh (status 2 stops both paths; python3 unavailable is status 3) and verified 2026-12-09 by test_plan_refuses_malformed_fork_manifest_instead_of_the_default, test_explicit_openclaw_rejects_non_object_dependencies, test_explicit_openclaw_allows_readable_manifest_without_a_pin and test_plan_without_python_falls_back_to_default_openclaw.",
+  "supersedes": "lesson_99335dc6d753"
+}

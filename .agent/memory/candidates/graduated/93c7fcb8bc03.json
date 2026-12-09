@@ -1,0 +1,44 @@
+{
+  "id": "93c7fcb8bc03",
+  "key": "manual_93c7fc",
+  "name": "manual_93c7fc",
+  "claim": "In Git Bash with path conversion on, an argument shaped ref/name:path, such as git cat-file -e origin/main:<file>, is rewritten into a semicolon-joined path list and reports files that exist as absent. Before trusting any absent or missing result, run a positive control (a file known to exist) in the same command, and prefer git ls-tree or git grep, which take no ref:path argument.",
+  "conditions": [
+    "cat-file",
+    "false-negative",
+    "git-bash",
+    "path-conversion",
+    "positive-control",
+    "ref-path"
+  ],
+  "evidence_ids": [
+    "2026-12-07T02:53:08.825948+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T02:53:08.825948+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T02:53:08.825948+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T02:53:09.037131+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A false absent on three existing memory files nearly misclassified them as new content in a replay audit; a known-present README control exposed the mangled argument.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T02:53:08.825948+00:00"
+      ],
+      "lessons_sha": "47215e66a543"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T02:53:09.037131+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A false absent on three existing memory files nearly misclassified them as new content in a replay audit; a known-present README control exposed the mangled argument.",
+  "supersedes": null
+}

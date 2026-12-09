@@ -1,0 +1,43 @@
+{
+  "id": "92e1af5ceda0",
+  "key": "manual_92e1af",
+  "name": "manual_92e1af",
+  "claim": "On a fresh gateway install, defer repairing the launch agent's runtime link until after onboarding completes, so the repair does not run before the onboarding step that creates or rewrites the service definition it edits.",
+  "conditions": [
+    "defer-repair",
+    "fresh-gateway",
+    "launch-agent",
+    "onboarding",
+    "openclaw"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:51:41.853000+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:51:41.853000+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:51:41.853000+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:51:42.076557+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Derived 2026-12-07 from commit e30bfecf (review finding P-2); the evidence is the commit message and test_fresh_gateway_defers_link_until_after_onboarding, not a reading of the onboarding code, so this stays provisional.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T03:51:41.853000+00:00"
+      ],
+      "lessons_sha": "29e5d2099f47"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:51:42.076557+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Derived 2026-12-07 from commit e30bfecf (review finding P-2); the evidence is the commit message and test_fresh_gateway_defers_link_until_after_onboarding, not a reading of the onboarding code, so this stays provisional.",
+  "supersedes": null
+}
