@@ -59,6 +59,11 @@ if ! bash "$REPO_ROOT/scripts/git/ensure_hooks_installed.sh"; then
   exit 1
 fi
 
+# Claude Code shell-hygiene hooks (user-level, enforce mode). Idempotent; skips in CI; never fatal.
+if [[ -f "$SCRIPT_DIR/ensure_shell_hooks.sh" ]]; then
+  bash "$SCRIPT_DIR/ensure_shell_hooks.sh" "$REPO_ROOT" || true
+fi
+
 if [[ "$operator_machine" -eq 1 ]]; then
   # Opt-in only (never the default: cloud agents run this script). Marks this machine so
   # scripts/git/private_literal_gate.py fails closed when the local registry is absent.
