@@ -118,29 +118,67 @@ jobs:
           python3 scripts/git/check_bash32_compat.py --range "$BASE_SHA" HEAD
 
       - name: Provision verboten-literals for CI
-        # CI checks out this repo in isolation, so repo_hygiene.py's
-        # openclaw_workspace_root() ancestor walk never finds a sibling
-        # orama-system/ directory the way a local multi-repo checkout does --
-        # the private-literal scan silently checks against nothing on CI
-        # today. If OPENCLAW_VERBOTEN_LITERALS_CONTENT is provisioned as a
-        # repo secret (operator action, not this workflow), write it to an
-        # ephemeral runner-temp file and point OPENCLAW_VERBOTEN_LITERALS at
-        # it for the rest of this job. No-op (and the scan stays empty, same
-        # as today) if the secret isn't set -- safe default for forked-repo
-        # PRs, which never receive secrets. The emptiness check is in the shell:
-        # a step's own env is not visible to its `if:` expression, so an `if:`
-        # on it never ran this step.
+        # CI checks out this repo in isolation, so the registry must come from repo
+        # secrets (operator action). Additive: OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12
+        # is the reviewed list and OPENCLAW_VERBOTEN_LITERALS_CONTENT (2026-11-15) is kept
+        # untouched. The enforced scan uses the reviewed list when it is set, else the
+        # older one. Both are also written as a union for the advisory comparison step
+        # below. Files live in runner temp, mode 600; values are never echoed. Emptiness
+        # is checked in the shell because a step's own env is invisible to its `if:`.
+        # Forked PRs receive no secrets, so the step is a no-op there.
         env:
-          OPENCLAW_VERBOTEN_LITERALS_CONTENT: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
+          LITERALS_REVIEWED: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12 }}
+          LITERALS_PREVIOUS: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
         run: |
-          if [ -z "$OPENCLAW_VERBOTEN_LITERALS_CONTENT" ]; then
-            echo "private-literal registry secret not provisioned; skipping"
+          if [ -z "$LITERALS_REVIEWED" ] && [ -z "$LITERALS_PREVIOUS" ]; then
+            echo "private-literal registry secrets not provisioned; skipping"
             exit 0
           fi
-          literals_path="$RUNNER_TEMP/.verboten-literals.local"
-          printf '%s\n' "$OPENCLAW_VERBOTEN_LITERALS_CONTENT" > "$literals_path"
-          chmod 600 "$literals_path"
-          echo "OPENCLAW_VERBOTEN_LITERALS=$literals_path" >> "$GITHUB_ENV"
+          umask 077
+          # Keep only registry keys the gate reads; any other line (for example an API key
+          # stored in the operator's local file) is dropped and never written to disk.
+          keep_keys() {
+            grep -E '^[[:space:]]*(#|(forbidden_attribution|verboten_word|private_phone|owner_gmail|owner_name|local_path_fragment|local_workspace_fragment|verboten_path_fragment)[[:space:]]*=)' || true
+          }
+          reviewed="$RUNNER_TEMP/verboten-reviewed.local"
+          union="$RUNNER_TEMP/verboten-union.local"
+          enforced="$RUNNER_TEMP/.verboten-literals.local"
+          : > "$reviewed"
+          if [ -n "$LITERALS_REVIEWED" ]; then printf '%s\n' "$LITERALS_REVIEWED" | keep_keys > "$reviewed"; fi
+          { [ -n "$LITERALS_REVIEWED" ] && printf '%s\n' "$LITERALS_REVIEWED"
+            [ -n "$LITERALS_PREVIOUS" ] && printf '%s\n' "$LITERALS_PREVIOUS"; } | keep_keys > "$union" || true
+          if [ -n "$LITERALS_REVIEWED" ]; then cp "$reviewed" "$enforced"; else cp "$union" "$enforced"; fi
+          echo "enforced registry: $([ -n "$LITERALS_REVIEWED" ] && echo reviewed || echo previous)"
+          echo "OPENCLAW_VERBOTEN_LITERALS=$enforced" >> "$GITHUB_ENV"
+          echo "VERBOTEN_REVIEWED_FILE=$reviewed" >> "$GITHUB_ENV"
+          echo "VERBOTEN_UNION_FILE=$union" >> "$GITHUB_ENV"
+
+      - name: Private literals only in the previous list (advisory)
+        # Reports, as path:line and a count, the tracked-file hits that the union of both
+        # secrets finds but the reviewed list alone does not. It never fails the job and
+        # never prints a value. Use it to decide whether to fold entries from the
+        # 2026-11-15 secret into the reviewed one before retiring or enforcing it.
+        if: ${{ always() }}
+        run: |
+          if [ -z "${VERBOTEN_UNION_FILE:-}" ] || [ ! -s "$VERBOTEN_UNION_FILE" ]; then
+            echo "no registry secrets provisioned; nothing to compare"
+            exit 0
+          fi
+          scan() {
+            OPENCLAW_VERBOTEN_LITERALS="$1" python3 scripts/git/private_literal_gate.py --tracked 2>&1 \
+              | grep '^private verboten literal in ' | sort -u || true
+          }
+          scan "$VERBOTEN_REVIEWED_FILE" > "$RUNNER_TEMP/hits-reviewed.txt"
+          scan "$VERBOTEN_UNION_FILE" > "$RUNNER_TEMP/hits-union.txt"
+          extra="$(comm -13 "$RUNNER_TEMP/hits-reviewed.txt" "$RUNNER_TEMP/hits-union.txt")"
+          count="$(printf '%s' "$extra" | grep -c . || true)"
+          echo "hits from the reviewed list: $(grep -c . "$RUNNER_TEMP/hits-reviewed.txt" || true)"
+          echo "extra hits only from the previous list: $count"
+          if [ "$count" -gt 0 ]; then
+            printf '%s\n' "$extra"
+            echo "::warning::$count tracked-file hit(s) come only from the previous registry secret"
+          fi
+          exit 0
 
       - name: Repo hygiene gate
         env:
