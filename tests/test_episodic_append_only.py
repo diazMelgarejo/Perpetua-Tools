@@ -163,5 +163,53 @@ class EpisodicAppendOnlyTests(unittest.TestCase):
         self.assert_rejected("prefix")
 
 
+    def check_index(self) -> subprocess.CompletedProcess[str]:
+        """Helper: run the checker against the staged index blob."""
+        return subprocess.run(
+            [sys.executable, str(CHECKER), "--repo", str(self.repo), f"--base={self.base}", "--index"],
+            text=True, capture_output=True, check=False,
+        )
+
+    def test_index_passes_a_staged_append(self) -> None:
+        """--index validates the staged bytes commit-tree will record."""
+        self.log.write_bytes(self.original + b'{"id":3}\n')
+        self.git("add", LOG_PATH)
+        result = self.check_index()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["appended_records"], 1)
+        self.assertEqual(report["head_commit"], "index")
+
+    def test_index_rejects_a_staged_rewrite_restored_only_in_the_worktree(self) -> None:
+        """A historical edit staged and then undone on disk still fails --index."""
+        self.log.write_bytes(self.original.replace(b"unchanged", b"rewritten"))
+        self.git("add", LOG_PATH)
+        self.log.write_bytes(self.original)
+        result = self.check_index()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("prefix", result.stderr)
+        self.assertEqual(self.check().returncode, 0, "--worktree still reads the disk file")
+
+    def test_index_ignores_an_unstaged_worktree_edit(self) -> None:
+        """--index reads the index, not the disk: an unstaged rewrite is not what gets committed."""
+        self.log.write_bytes(self.original.replace(b"unchanged", b"rewritten"))
+        result = self.check_index()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["appended_records"], 0)
+
+    def test_index_rejects_a_staged_deletion(self) -> None:
+        """Removing the log from the index fails closed."""
+        self.git("rm", "-q", "--cached", LOG_PATH)
+        result = self.check_index()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("missing", result.stderr)
+
+    def test_index_rejects_a_staged_executable_mode(self) -> None:
+        """The staged entry must be a regular 100644 blob."""
+        self.git("update-index", "--chmod=+x", LOG_PATH)
+        result = self.check_index()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("100644", result.stderr)
+
 if __name__ == "__main__":
     unittest.main()
