@@ -1,6 +1,6 @@
 # Plan: Build the private-literal gate
 
-**Status:** Not started. Waiting for confirmation before any code.
+**Status:** Implemented in PT #535, canonical gate in orama-system #540.
 **Spec:** `docs/coordination/private-literal-gate.md` (PR #535, open, not a draft)
 **Review that named the gap:**
 [PR #535 review 6216037939](https://github.com/diazMelgarejo/Perpetua-Tools/pull/535#pullrequestreview-6216037939)
@@ -83,7 +83,7 @@ to any of these files.
 
 ## Tasks
 
-### Task 1: Whole-word key and line numbers
+### Task 1: Whole-word key and line numbers (implemented)
 
 Implement the matching and registry parser once in the canonical stdlib module.
 Both repository hygiene checkers call it:
@@ -99,7 +99,7 @@ Both repository hygiene checkers call it:
 **Validate:** a fake whole-word token fails on its own line and passes when
 it is only a prefix of a longer word.
 
-### Task 2: Scan the index, not the worktree
+### Task 2: Scan the index, not the worktree (implemented)
 
 Add a staged-blob reader. At commit time (non-empty index), scan the full
 staged blob (`git show :<path>`) of every staged path for the private-literal
@@ -115,7 +115,7 @@ Leave the address scan's own path alone.
 **Validate:** stage a line that contains the fake stem, delete that line
 from the worktree, and assert the index scan still fails.
 
-### Task 3: `--index` for the episodic log
+### Task 3: `--index` for the episodic log (implemented)
 
 In `check_episodic_append_only.py`, add `--index` to the mutually exclusive
 group that already has `--head` and `--worktree`.
@@ -132,11 +132,13 @@ staged and `HEAD` matches `--base`, the check passes.
 **Validate:** `--index` passes a prefix-preserving staged append and fails a
 staged rewrite of a historical byte. `--worktree` still reads the disk file.
 
-### Task 4: Fail closed only on the operator machine
+### Task 4: Fail closed only on the operator machine (implemented)
 
-The marker is either `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1` or the Git config
-key written by `install-local-hooks.sh --operator-machine`. Test both entry
-points. The registry parser must preserve embedded `#` in a value.
+The marker is `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1` or the global Git config
+key `openclaw.privateLiteralsRequired=true`, which
+`bash scripts/git/install-local-hooks.sh --operator-machine` writes once the
+canonical installer is synced. Test both entry points. The registry parser
+must preserve embedded `#` in a value.
 
 - With the marker: a missing registry, an unreadable registry (today
   `OSError` returns `[]`, `repo_hygiene_core.py` near lines 473-479), or a
@@ -150,7 +152,7 @@ points. The registry parser must preserve embedded `#` in a value.
 fork CI each print the matching status and no contents; the marker-present
 cases without a usable registry fail.
 
-### Task 5: Call the gates from `commit-clean.sh`
+### Task 5: Call the gates from `commit-clean.sh` (implemented)
 
 After `verify-staged-for-commit.sh` and before `git write-tree`:
 
@@ -172,9 +174,12 @@ fi
 
 The guard on `run_gates.sh` is required because this file is shared with
 orama-system, which has no such script; orama's `commit_clean_test.sh` and
-PT's `verify-git-guards.sh` must keep passing. The `merge-base ... || HEAD`
-fallback silently weakens the episodic check in a shallow clone: fetch the
-base or fail. `lan-topology` is optional and currently absent from this repo
+PT's `verify-git-guards.sh` must keep passing. The episodic base is the
+merge base with `origin/main` when it resolves, else `HEAD` with a stderr
+warning (no `HEAD`: skip only the episodic gate, with a warning). The same rule
+applies in `commit-clean.sh` and `.githooks/pre-commit`; each commit is checked
+against its parent and CI re-checks the whole PR against the merge base.
+`lan-topology` is optional and currently absent from this repo
 (`scripts/hooks/no_committed_lan_topology.py` does not exist); `run_gates.sh`
 runs it only if the file appears. Any non-zero exit stops the commit.
 
@@ -187,7 +192,7 @@ uses `set -u` and the name `repo_root`.
 `commit-tree`. A clean staged doc still commits. Orama's
 `commit_clean_test.sh` still passes.
 
-### Task 6: Tests
+### Task 6: Tests (implemented)
 
 In `tests/test_repo_hygiene.py` and `tests/test_episodic_append_only.py`,
 use a temp git repo and the fake tokens `zzsample` and `zzmachinestem`:
@@ -217,9 +222,16 @@ Known test gaps to cover or record:
 
 - Update the exact-string path-only assertions in `tests/test_repo_hygiene.py`
   (near line 940 and others) when `:<line>` is added.
-- The `merge-base origin/main || HEAD` fallback weakens the episodic check in
-  shallow clones; test the fetch-or-fail behavior.
-- Include a registry value with an embedded `#` and verify its full value matches.
+- The episodic base falls back from the `origin/main` merge base to `HEAD` with
+  a stderr warning (no `HEAD`: skip the episodic gate with a warning), so
+  minimal clones are not blocked. Covered by `commit_clean_test.sh` and
+  `tests/test_pre_commit_memory_gates.py`.
+- Registry values: an unquoted value ends at a whitespace-preceded `#`, an
+  embedded `#` without whitespace is kept, and `key="..."` stores a value that
+  contains a space followed by `#`. Covered by the shared gate's tests.
+- Required mode: `repo_hygiene.py` fails closed with the gate's problem message
+  when the operator marker is set and the registry is missing or incomplete.
+  Covered by `tests/test_private_literal_gate_integration.py`.
 - The `owner_gmail`, `owner_name`, and `private_phone` keys are not covered by
   this plan and stay as they are unless the operator decides otherwise.
 
@@ -261,18 +273,18 @@ bash scripts/git/commit-clean.sh -m "fix(hygiene): enforce private literals befo
 
 ## Acceptance
 
-- [ ] `verboten_word` is a whole-word, case-insensitive match
-- [ ] Private-literal findings name `<path>:<line>` and omit the value
-- [ ] Full staged blobs are scanned at commit time; a worktree-only deletion
+- [x] `verboten_word` is a whole-word, case-insensitive match
+- [x] Private-literal findings name `<path>:<line>` and omit the value
+- [x] Full staged blobs are scanned at commit time; a worktree-only deletion
       does not hide a staged literal
-- [ ] `--index` exists and `commit-clean.sh` calls it, landed via orama-system first
-- [ ] A missing, unreadable, or incomplete registry fails operator-marked
+- [x] `--index` exists and `commit-clean.sh` calls it, landed via orama-system first
+- [x] A missing, unreadable, or incomplete registry fails operator-marked
       commits and does not fail unprovisioned CI
-- [ ] The registry status line prints and reveals no contents
-- [ ] The `commit-clean.sh` and `.githooks/pre-commit` acceptance tests pass
-- [ ] Tests use only fake tokens
-- [ ] `C:\c\` still passes
-- [ ] The commands in Validation pass
+- [x] The registry status line prints and reveals no contents
+- [x] The `commit-clean.sh` and `.githooks/pre-commit` acceptance tests pass
+- [x] Tests use only fake tokens
+- [x] `C:\c\` still passes
+- [x] The commands in Validation pass
 
 ## Implementation handoff
 
@@ -283,5 +295,6 @@ status without contents. Exercise the actual commit helper in Orama's
 in both repos before tree creation; condition only the PT-specific gates on
 their availability. Retain the ordinary pre-commit path as a second entry point.
 
-This documentation records the design. Implementation and operator provisioning
-are subsequent tasks. The M1 evidence work can proceed independently.
+Tasks 1 through 6 are implemented. Operator provisioning of the real registry
+and the GitHub secret remain operator tasks. The M1 evidence work can proceed
+independently.

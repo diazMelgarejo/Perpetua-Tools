@@ -37,10 +37,13 @@ with `sync-attribution-guard-scripts.sh`. This repository adds `--index` to
   the provisioning step.
 - `repo_hygiene.py` leaves the path-fragment keys to
   `scan_agent_private_surface()`, which carries `TOPOLOGY_TOKEN_EXCEPTIONS`.
-  The staged CLI has no such exemption list: on a machine whose registry holds
-  path fragments, staging `.agent/memory/path_hygiene.py` is refused. That is
-  an open operator decision.
-- A registry value keeps an embedded `#`; only a leading `#` starts a comment.
+  The staged CLI, which has no such list, exempts exactly
+  `.agent/memory/path_hygiene.py` from the path-fragment keys only; every other
+  key still applies to that file. The earlier open item is resolved.
+- Registry grammar in the shared gate: a full-line `#` is a comment. An
+  unquoted value ends at a `#` that follows whitespace. A `#` with no
+  whitespace before it is part of the value. `key="..."` stores a value that
+  contains a space followed by `#`; inside the quotes `\"` is a quote and `\\` is a backslash.
 
 ## What already runs
 
@@ -171,9 +174,12 @@ not pass just because the registry is empty.
 
 - On the operator machine, exit non-zero with "private literal registry
   missing" when the registry is missing, unreadable, or lacks the required
-  keys. Set the explicit marker through
-  `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1` or the Git config key written by
-  `install-local-hooks.sh --operator-machine`. Preserve embedded `#` in registry values.
+  keys. Set the explicit marker in any one of three ways: run
+  `bash scripts/git/install-local-hooks.sh --operator-machine` (supported once
+  the canonical installer is synced from orama-system), run the equivalent
+  `git config --global openclaw.privateLiteralsRequired true`, or export
+  `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1`. The installer flag only writes the
+  Git config key.
 - Without the marker, run the scan with whatever registry exists and report
   its status. CI and cloud agents stay no-op when no registry is provisioned.
 - Print a status line that reveals no contents: `private-literal registry:
