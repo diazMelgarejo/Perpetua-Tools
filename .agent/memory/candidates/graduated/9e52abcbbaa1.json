@@ -1,0 +1,77 @@
+{
+  "id": "9e52abcbbaa1",
+  "key": "manual_9e52ab",
+  "name": "manual_9e52ab",
+  "claim": "Extends lesson_0b69db40f5bc: OR top-up applies only to non-empty ranked results whose terms are all plain words (no punctuation such as glm-4.7-flash, no FTS operators, phrases, prefixes or column filters) and never to LIKE results; retired rows never count toward the live top-up target; a punctuation retry keeps uppercase AND/OR/NOT/NEAR as operators and never falls back to LIKE for operator queries.",
+  "conditions": [
+    "all",
+    "applies",
+    "back",
+    "column",
+    "count",
+    "extends",
+    "falls",
+    "filters",
+    "flash",
+    "fts",
+    "glm-4",
+    "keeps",
+    "lesson_0b69db40f5bc",
+    "like",
+    "live",
+    "near",
+    "never",
+    "non-empty",
+    "only",
+    "operator",
+    "operators",
+    "phrases",
+    "plain",
+    "prefixes",
+    "punctuation",
+    "queries",
+    "ranked",
+    "results",
+    "retired",
+    "retry",
+    "rows",
+    "such",
+    "target",
+    "terms",
+    "top-up",
+    "toward",
+    "uppercase",
+    "whose",
+    "words"
+  ],
+  "evidence_ids": [
+    "2026-12-06T22:49:46.692032+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-06T22:49:46.692032+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-06T22:49:46.692032+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-06T22:49:46.848626+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Review 6213665163 on PR 531 plus tests test_punctuation_retry_keeps_not_operator_binding, test_operator_query_never_falls_back_to_like and test_retired_and_rows_do_not_consume_top_up_slots; extends lesson_0b69db40f5bc, which overstated OR top-up.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-06T22:49:46.692032+00:00"
+      ],
+      "lessons_sha": "2c49cb046faa"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-06T22:49:46.848605+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Review 6213665163 on PR 531 plus tests test_punctuation_retry_keeps_not_operator_binding, test_operator_query_never_falls_back_to_like and test_retired_and_rows_do_not_consume_top_up_slots; extends lesson_0b69db40f5bc, which overstated OR top-up.",
+  "supersedes": null
+}
