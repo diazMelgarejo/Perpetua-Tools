@@ -5,6 +5,10 @@ The full scanner implementation is retained in ``repo_hygiene_core.py``,
 including the staged prohibited-address gate (RFC1918, loopback, ULA, CGNAT).
 This entrypoint owns the identity boundary because CI cannot depend on
 operator-local ``.verboten-literals.local`` state. Pre-commit execs this file.
+
+Canonical rules: orama bin/orama-system/cidf/SKILL.md (LINT-006, LINT-007),
+orama docs/v2/47-portable-memory-local-topology-invariant.md, and the private-literal
+runbook docs/coordination/private-literal-gate.md.
 """
 from __future__ import annotations
 

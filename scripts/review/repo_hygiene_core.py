@@ -16,6 +16,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+_GIT_SCRIPTS = Path(__file__).resolve().parent.parent / "git"
+if str(_GIT_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_GIT_SCRIPTS))
+import private_literal_gate  # noqa: E402  (orama-system canonical, byte-synced)
+
 
 APPROVED_IDENTITIES = {
     ("cyre", "Lawrence@cyre.me"),
@@ -304,7 +309,7 @@ GENERATED_ARTIFACT_EXCEPTIONS: frozenset[str] = frozenset({
     "packages/alphaclaw-mcp/build/index.js",
     "packages/alphaclaw-mcp/build/is-direct-execution.js",
 })
-VERBOTEN_LITERALS_FILE = ".verboten-literals.local"
+VERBOTEN_LITERALS_FILE = private_literal_gate.VERBOTEN_LITERALS_FILE
 EMAIL_LITERAL_RE = re.compile(
     r"(?<![\w.+-])"
     r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
@@ -452,45 +457,18 @@ def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def openclaw_workspace_root(root: Path) -> Path:
     """Return the workspace directory that holds the local-only literal registry.
 
-    The ancestor walk finds it for checkouts beneath the OpenClaw tree. A worktree kept
-    elsewhere has no such ancestor, which used to make the lookup miss the registry so
-    every local gate ran with no forbidden fragments and passed while CI, which injects
-    the registry, failed. ``OPENCLAW_ROOT`` is the exported pointer to the workspace, so
-    it is the fallback, used only when the walk finds nothing and only if the registry
-    file is really there. An ancestor, when found, still wins.
+    Delegates to scripts/git/private_literal_gate.py, the single implementation
+    (ancestor walk first, then ``OPENCLAW_ROOT`` only when the registry is really there).
     """
-    for candidate in (root, *root.parents):
-        if (candidate / "orama-system").is_dir():
-            return candidate
-    configured = os.getenv("OPENCLAW_ROOT")
-    if configured:
-        workspace = Path(configured).expanduser()
-        if (workspace / VERBOTEN_LITERALS_FILE).is_file():
-            return workspace
-    return root
+    return private_literal_gate.openclaw_workspace_root(root)
 
 
 def private_literal_values(root: Path, key: str) -> list[str]:
-    configured_path = os.getenv("OPENCLAW_VERBOTEN_LITERALS")
-    path = Path(configured_path) if configured_path else openclaw_workspace_root(root) / VERBOTEN_LITERALS_FILE
-    if not path.is_file():
-        return []
-    values: list[str] = []
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    for raw in lines:
-        raw = raw.split("#", 1)[0].strip()
-        if not raw or "=" not in raw:
-            continue
-        raw_key, value = raw.split("=", 1)
-        if raw_key.strip() != key:
-            continue
-        value = value.strip()
-        if value:
-            values.append(value)
-    return values
+    """Return the registry values stored under ``key`` (shared gate parser).
+
+    Only a leading ``#`` starts a comment; a ``#`` inside a value is part of it.
+    """
+    return list(private_literal_gate.private_literal_values(key, root))
 
 
 def local_topology_fragments(root: Path) -> list[str]:
@@ -541,38 +519,29 @@ def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def _registered_phone_patterns(root: Path) -> list[re.Pattern[str]]:
-    """Match each registered phone in compact or grouped form."""
-    patterns = []
-    for token in private_literal_values(root, "private_phone"):
-        if re.fullmatch(r"[0-9+ .()-]+", token):
-            digits = re.findall(r"[0-9]", token)
-            if digits:
-                patterns.append(re.compile(r"[ .()-]*".join(digits)))
-                continue
-        patterns.append(re.compile(re.escape(token), re.IGNORECASE))
-    return patterns
-
-
 def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
-    gmail_tokens = {t.casefold() for t in private_literal_values(root, "owner_gmail")}
-    other_tokens = [
-        token.casefold()
-        for key in ("owner_name", "forbidden_attribution")
-        for token in private_literal_values(root, key)
-    ]
-    tokens = list(gmail_tokens) + other_tokens
-    phone_patterns = _registered_phone_patterns(root)
-    if not (tokens or phone_patterns):
-        return []
-    # Narrow, mechanically-defined exception: AUTHORIZED_CONTRIBUTORS.md's whole
-    # purpose is to list the real approved identity. Exempt ONLY a complete
-    # line that exactly matches "cyre <owner_gmail>" (after stripping
-    # surrounding whitespace) in that one file -- not a substring match
-    # anywhere in the text, and only for the owner_gmail token specifically.
-    # owner_name, forbidden_attribution, and any other occurrence of the
-    # email (embedded in a longer line, appearing elsewhere in the file, or
-    # anywhere in any other file) still block.
+    """Report ``path:line`` for tracked files that contain private-registry literals.
+
+    Loading and matching live in scripts/git/private_literal_gate.py (shared with
+    commit-clean.sh and pre-commit): ``forbidden_attribution`` is a casefold substring and
+    ``verboten_word`` a whole word, in every file; ``private_phone`` matches grouped digits;
+    the owner identity keys are skipped in IDENTITY_DOC_EXCEPTIONS, and in
+    ``.github/AUTHORIZED_CONTRIBUTORS.md`` only the exact approved owner_gmail line is
+    allowed. The matched value is never reported.
+
+    The path-fragment keys are left to scan_agent_private_surface, which owns the
+    ``.agent/`` topology policy and its TOPOLOGY_TOKEN_EXCEPTIONS.
+    """
+    loaded = private_literal_gate.load_registry(root)
+    registry = private_literal_gate.Registry(
+        loaded.path,
+        loaded.state,
+        {
+            key: values
+            for key, values in loaded.values.items()
+            if key not in private_literal_gate.PATH_FRAGMENT_KEYS
+        },
+    )
     errors: list[str] = []
     for rel in files:
         path = root / rel
@@ -582,42 +551,10 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        if any(pattern.search(text) for pattern in phone_patterns):
-            errors.append(f"private verboten literal in tracked file: {rel}")
-            continue
-        if rel in IDENTITY_DOC_EXCEPTIONS:
-            continue
-        is_allowlisted_file = rel == ".github/AUTHORIZED_CONTRIBUTORS.md"
-        allowlisted_lines = (
-            {line.strip().casefold() for line in text.splitlines()}
-            if is_allowlisted_file
-            else set()
-        )
-        text_lc = text.casefold()
-        hit = False
-        for token in tokens:
-            if token not in text_lc:
-                continue
-            if (
-                is_allowlisted_file
-                and token in gmail_tokens
-                and f"cyre <{token}>" in allowlisted_lines
-            ):
-                # Every occurrence of this exact gmail token in the file must
-                # itself be confined to an exact allowlisted line -- check by
-                # removing all exact-match lines and re-testing, rather than
-                # a blanket substring replace.
-                remaining_lc = "\n".join(
-                    line
-                    for line in text.splitlines()
-                    if line.strip().casefold() != f"cyre <{token}>"
-                ).casefold()
-                if token not in remaining_lc:
-                    continue
-            hit = True
-            break
-        if hit:
-            errors.append(f"private verboten literal in tracked file: {rel}")
+        for line in private_literal_gate.scan_text(
+            rel, text, registry, identity_exempt_paths=IDENTITY_DOC_EXCEPTIONS
+        ):
+            errors.append(f"private verboten literal in tracked file: {rel}:{line}")
     return errors
 
 
@@ -1149,6 +1086,10 @@ def main() -> int:
 
     root = Path(args.repo).resolve()
     files = tracked_files(root)
+    print(
+        f"private-literal registry: {private_literal_gate.registry_status(root=root)}",
+        file=sys.stderr,
+    )
 
     errors: list[str] = []
     errors.extend(check_identity(root))
