@@ -66,6 +66,9 @@ def test_crash_or_invalid_json_never_returns_a_result(llm: ModuleType, monkeypat
 def test_timeout_closes_pipes_without_resource_warning(llm: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     """An interrupted worker releases its pipe resources as well as its process."""
     children = _substitute_child(monkeypatch, llm, "import sys,time; sys.stdin.read(); time.sleep(30)")
+    # Finalize garbage left by earlier tests before recording, so the gc.collect()
+    # below can only surface ResourceWarnings from this worker's own resources.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ResourceWarning)
         with pytest.raises(subprocess.TimeoutExpired):

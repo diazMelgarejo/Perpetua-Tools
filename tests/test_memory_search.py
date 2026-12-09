@@ -138,6 +138,31 @@ def test_search_marks_current_retracted_lesson_and_ignores_old_claim(monkeypatch
     assert not mod.search_fts5("nebula")
 
 
+def test_fallback_orders_superseded_lesson_after_the_live_claim(monkeypatch, tmp_path):
+    """rg/grep fallback uses the same live-before-superseded order as FTS."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    rows = [
+        {"id": "old", "status": "accepted", "claim": "uses SSH to GPU_BOX by default sharedtoken"},
+        {
+            "id": "new",
+            "status": "accepted",
+            "claim": "auto uses http-local sharedtoken",
+            "supersedes": "old",
+        },
+    ]
+    (semantic / "lessons.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in rows) + "\n",
+        encoding="utf-8",
+    )
+    (semantic / "LESSONS.md").write_text("preamble\n", encoding="utf-8")
+    found = mod.search_fallback("sharedtoken")
+    assert found
+    assert found[0][1].startswith("[ACCEPTED]")
+    assert any(text.startswith("[SUPERSEDED]") for _, text in found[1:])
+
+
 def test_fallback_search_uses_current_structured_lessons(monkeypatch, tmp_path):
     """Fallback search also labels retracted results and excludes stale markdown."""
     mod, memory = _load_module(monkeypatch, tmp_path)
@@ -352,3 +377,339 @@ def test_fallback_search_matches_non_adjacent_terms(monkeypatch, tmp_path):
 
     results = mod.search_fallback("quantum orbital")
     assert any("[ACCEPTED]" in snippet and "alignment" in snippet for _, snippet in results)
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+@pytest.mark.parametrize(
+    "query, phrase",
+    [
+        ("60-day validity", "60-day validity"),
+        ("glm-4.7-flash", "glm-4.7-flash"),
+        ("zebrafish affinity?", "zebrafish affinity"),
+    ],
+)
+def test_punctuated_query_uses_ranked_fts_with_snippet_at_match(monkeypatch, tmp_path, query, phrase):
+    """Hyphens, dots and a trailing ? are FTS5 syntax; they must not drop to the file-head LIKE path."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    padding = "filler " * 200
+    (semantic / "TARGET.md").write_text(
+        f"# Head of file\n{padding}\nThe leaf has 60-day validity; model glm-4.7-flash is current; "
+        f"enforce zebrafish affinity per node.\n",
+        encoding="utf-8",
+    )
+    (semantic / "OTHER.md").write_text("unrelated words only\n", encoding="utf-8")
+    mod.build_index()
+    results = mod.search_fts5(query)
+    assert [name for name, _ in results] == ["semantic/TARGET.md"]
+    snippet = results[0][1]
+    assert ">>>" in snippet  # ranked snippet() output, not the file head
+    for token in phrase.replace("-", " ").replace(".", " ").split():
+        assert token in snippet
+    assert "Head of file" not in snippet
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_like_fallback_snippet_is_centered_on_the_match(monkeypatch, tmp_path):
+    """When ranked FTS cannot answer, the LIKE path must not return the file head."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    (semantic / "TARGET.md").write_text("Head of file\n" + "filler " * 200 + "\nneedle-x7 lives here\n", encoding="utf-8")
+    mod.build_index()
+    results = mod.search_fts5("eedle-x7")  # partial word: no FTS token matches; LIKE still does
+    assert [name for name, _ in results] == ["semantic/TARGET.md"]
+    assert "Head of file" not in results[0][1]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_search_ranks_superseded_and_retracted_below_live_rows(monkeypatch, tmp_path):
+    """Lifecycle labels order results: live rows first, superseded/retracted last."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    rows = [
+        {"id": "old", "status": "accepted", "claim": "quasar quasar quasar default"},
+        {"id": "gone", "status": "retracted", "claim": "quasar quasar default"},
+        {"id": "new", "status": "accepted", "supersedes": "old",
+         "claim": "quasar default " + " ".join(["filler"] * 30)},
+        {"id": "live", "status": "accepted", "claim": "quasar " + " ".join(["filler"] * 40)},
+    ]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n", encoding="utf-8")
+    mod.build_index()
+    labels = [text.split("]")[0] + "]" for _, text in mod.search_fts5("quasar")]
+    assert sorted(labels) == ["[ACCEPTED]", "[ACCEPTED]", "[RETRACTED]", "[SUPERSEDED]"]
+    assert set(labels[:2]) == {"[ACCEPTED]"}
+    assert set(labels[2:]) == {"[RETRACTED]", "[SUPERSEDED]"}
+
+
+def _topup_module(monkeypatch, tmp_path, docs):
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    for name, text in docs.items():
+        (semantic / name).write_text(text, encoding="utf-8")
+    mod.build_index()
+    return mod
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_short_and_result_is_topped_up_with_or_rows_after_and_rows(monkeypatch, tmp_path):
+    docs = {"both.md": "zebra mango together", "z1.md": "zebra zebra zebra only",
+            "z2.md": "zebra again", "m1.md": "mango alone", "m2.md": "mango mango more",
+            "m3.md": "mango third", "z3.md": "zebra last"}
+    mod = _topup_module(monkeypatch, tmp_path, docs)
+    names = [n for n, _ in mod.search_fts5("zebra mango")]
+    assert names[0] == "semantic/both.md"
+    assert len(names) == mod.TOP_UP_TO == 5
+    assert len(set(names)) == 5
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_no_and_match_is_not_topped_up(monkeypatch, tmp_path):
+    mod = _topup_module(monkeypatch, tmp_path, {"z.md": "zebra", "m.md": "mango"})
+    assert mod.search_fts5("zebra mango") == []
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_full_and_result_is_unchanged(monkeypatch, tmp_path):
+    docs = {f"b{i}.md": "zebra mango" for i in range(6)}
+    docs["z.md"] = "zebra only"
+    mod = _topup_module(monkeypatch, tmp_path, docs)
+    names = [n for n, _ in mod.search_fts5("zebra mango")]
+    assert len(names) == 6 and "semantic/z.md" not in names
+
+
+@pytest.mark.parametrize("query", ['"alpha beta"', "alpha NOT forbidden"])
+def test_explicit_constraints_survive_short_results(monkeypatch, tmp_path, query):
+    """A short result must still satisfy the caller's FTS expression."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "ok.md": "alpha beta", "excluded.md": "alpha forbidden",
+    })
+    assert [path for path, _ in mod.search_fts5(query)] == ["semantic/ok.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_live_candidates_survive_top_up_limit(monkeypatch, tmp_path):
+    """Repeated high-ranking retired matches cannot displace an eligible live hit."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    (semantic / "both.md").write_text("kiwi mango")
+    (semantic / "live.md").write_text("mango " + "filler " * 80)
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
+    retired = [{"id": str(i), "status": "retracted", "claim": f"mango mango mango {i}"} for i in range(6)]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, retired)))
+    mod.build_index()
+    names = [name for name, _ in mod.search_fts5("kiwi mango")]
+    assert names[:2] == ["semantic/both.md", "semantic/live.md"]
+
+
+def test_fallback_ranks_live_document_before_retracted_lesson(monkeypatch, tmp_path):
+    """Exercise the real external fallback and its structured lesson results together."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if mod.fallback_tool() == "unavailable":
+        pytest.skip("requires rg or grep")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    (semantic / "live.md").write_text("quasar")
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
+    (semantic / "lessons.jsonl").write_text(json.dumps({"id": "old", "status": "retracted", "claim": "quasar"}))
+    assert [p.name for p, _ in mod.search_fallback("quasar")] == ["live.md", "LESSONS.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_keeps_not_operator_binding(monkeypatch, tmp_path):
+    """A trailing ? forces the quoted retry; NOT must stay an operator, not a literal."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha forbidden", "b.md": "alpha other",
+    })
+    names = [path for path, _ in mod.search_fts5("alpha NOT forbidden?")]
+    assert "semantic/a.md" not in names
+    assert names == ["semantic/b.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_operator_query_never_falls_back_to_like(monkeypatch, tmp_path):
+    """If the operator retry cannot answer, return nothing: LIKE cannot honour NOT."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": "alpha? or more"})
+    assert mod.search_fts5("OR alpha?") == []  # operator retry still a syntax error
+    assert mod.search_fts5("alph NOT more") == []  # valid FTS, no match: LIKE would hit
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_retired_and_rows_do_not_consume_top_up_slots(monkeypatch, tmp_path):
+    """Four retracted AND matches must not leave room for only one live OR row."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    if not mod.check_fts5():
+        pytest.skip("SQLite FTS5 unavailable")
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    for i in range(5):
+        (semantic / f"live{i}.md").write_text(f"mango {i} " + "filler " * 40)
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n")
+    retired = [{"id": str(i), "status": "retracted", "claim": f"kiwi mango {i}"} for i in range(4)]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, retired)))
+    mod.build_index()
+    rows = mod.search_fts5("kiwi mango")
+    names = [name for name, _ in rows]
+    live = [name for name, text in rows if not text.startswith(("[SUPERSEDED] ", "[RETRACTED] "))]
+    assert sorted(live) == [f"semantic/live{i}.md" for i in range(5)]
+    assert names[:5] == live
+    assert names[5:] == ["semantic/LESSONS.md"] * 4
+    assert mod.search_fts5("kiwi pear") == []
+
+
+def _raw_fts_names(mod, expression):
+    """Filenames from raw ranked FTS5 for a known-valid expression."""
+    with sqlite3.connect(mod.INDEX_PATH) as conn:
+        return sorted(name for name, _ in conn.execute(mod._RANKED_SQL, (expression,)).fetchall())
+
+
+_NEAR_DOCS = {
+    "both.md": "alpha forbidden", "tail.md": "alpha forbidden near",
+    "near.md": "alpha near", "extra.md": "alpha extra", "other.md": "unrelated",
+}
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_treats_bare_near_as_a_word(monkeypatch, tmp_path):
+    """FTS5 NEAR is an operator only as NEAR(...); a bare NEAR is an ordinary term."""
+    mod = _topup_module(monkeypatch, tmp_path, _NEAR_DOCS)
+    expected = _raw_fts_names(mod, 'alpha NOT "forbidden?" "NEAR"')
+    assert expected  # the equivalent valid query is non-empty
+    got = sorted(name for name, _ in mod.search_fts5("alpha NOT forbidden? NEAR"))
+    assert got == expected
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_not_with_trailing_term_contract(monkeypatch, tmp_path):
+    """Recovery contract: `alpha NOT forbidden? NEAR` excludes only docs with BOTH terms.
+
+    SQLite rejects the raw query at `?`; the retry `"alpha" NOT "forbidden?" NEAR` reads
+    bare NEAR as a word and binds the implicit AND before NOT, so it means
+    `alpha NOT (forbidden AND near)`. A caller who needs every `forbidden` excluded must
+    not append further terms after the NOT operand.
+    """
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha", "af.md": "alpha forbidden",
+        "an.md": "alpha near", "afn.md": "alpha forbidden near",
+    })
+    got = sorted(name for name, _ in mod.search_fts5("alpha NOT forbidden? NEAR"))
+    assert got == ["semantic/a.md", "semantic/af.md", "semantic/an.md"]
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_preserves_fts5_not_grouping(monkeypatch, tmp_path):
+    """FTS5 parses `a NOT b c` as `a NOT (b AND c)`; the retry must not narrow that."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "both.md": "alpha forbidden", "pair.md": "alpha forbidden extra",
+        "extra.md": "alpha extra", "other.md": "unrelated",
+    })
+    expected = _raw_fts_names(mod, 'alpha NOT "forbidden" extra')
+    # Only the doc containing BOTH excluded terms is dropped.
+    assert expected == ["semantic/both.md", "semantic/extra.md"]
+    got = sorted(name for name, _ in mod.search_fts5("alpha NOT forbidden? extra"))
+    assert got == expected
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_bare_near_does_not_block_like_fallback(monkeypatch, tmp_path):
+    """A bare NEAR is a word, so it must not disable the LIKE fallback."""
+    mod = _topup_module(monkeypatch, tmp_path, {"hit.md": "alpha-beta near", "miss.md": "unrelated"})
+    # FTS5 finds nothing for the quoted phrase `alpha bet`, so only LIKE can match.
+    expected = [name for name, _ in mod.search_fts5("alpha-bet near")]
+    assert expected == ["semantic/hit.md"]
+    assert [name for name, _ in mod.search_fts5("alpha-bet NEAR")] == expected
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_bare_near_does_not_block_top_up(monkeypatch, tmp_path):
+    docs = {"both.md": "zebra near", "z1.md": "zebra one", "z2.md": "zebra two",
+            "n1.md": "near one", "n2.md": "near two", "n3.md": "near three"}
+    mod = _topup_module(monkeypatch, tmp_path, docs)
+    assert ([n for n, _ in mod.search_fts5("zebra NEAR")]
+            == [n for n, _ in mod.search_fts5("zebra near")])
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_keeps_parens_outside_quotes(monkeypatch, tmp_path):
+    """Grouping parens survive the quoted retry so NOT excludes the whole OR group."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha forbidden", "b.md": "beta allowed",
+    })
+    assert mod._quote_tokens("(alpha OR beta) NOT forbidden?") == (
+        '("alpha" OR "beta") NOT "forbidden?"'
+    )
+    names = [path for path, _ in mod.search_fts5("(alpha OR beta) NOT forbidden?")]
+    assert names == ["semantic/b.md"]
+
+
+def test_quote_tokens_never_emits_empty_string_for_paren_only_tokens(monkeypatch, tmp_path):
+    mod, _memory = _load_module(monkeypatch, tmp_path)
+    assert mod._quote_tokens("( alpha )") == '( "alpha" )'
+    assert '""' not in mod._quote_tokens("(( alpha ))")
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_keeps_embedded_parens_inside_quotes(monkeypatch, tmp_path):
+    """An embedded `)` whose `(` is in the same token stays inside the quoted word."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": "alpha beta", "b.md": "gamma"})
+    assert mod._quote_tokens("alpha(beta)") == '"alpha(beta)"'
+    assert mod._quote_tokens("(alpha OR beta) NOT forbidden?") == '("alpha" OR "beta") NOT "forbidden?"'
+    assert [path for path, _ in mod.search_fts5("alpha(beta)")] == ["semantic/a.md"]
+
+
+@pytest.mark.parametrize("query", ["alpha (NOT beta)", "alpha NOT(beta?)", "alpha AND(beta?)"])
+def test_operators_attached_to_parens_never_fall_back_to_like(monkeypatch, tmp_path, query):
+    """An operator glued to a paren is still an operator, so LIKE cannot ignore the exclusion."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": f"literal text: {query}"})
+    if mod.check_fts5():
+        assert all(path != "semantic/a.md" or "NOT" not in query
+                   for path, _ in mod.search_fts5(query))
+    assert mod._query_has_operator(query)
+
+
+@pytest.mark.parametrize("query", ["alpha (NOT beta) 漢", "alpha NOT(beta?) 漢"])
+def test_cjk_fallback_refuses_paren_attached_operators(monkeypatch, tmp_path, query):
+    """CJK LIKE must share the operator gate so exclusions never become literal matches."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": f"literal text: {query}"})
+    assert mod._query_has_operator(query)
+    assert [path for path, _ in mod.search_fts5(query)] == []
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_retry_splits_an_operator_from_its_group(monkeypatch, tmp_path):
+    """`NOT(beta?)` is retried as `NOT ("beta?")`, so the exclusion still applies."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha beta", "b.md": "alpha gamma",
+    })
+    assert mod._quote_tokens("alpha NOT(beta?)") == '"alpha" NOT ("beta?")'
+    assert [path for path, _ in mod.search_fts5("alpha NOT(beta?)")] == ["semantic/b.md"]
+
+
+def test_provisional_row_superseded_by_accepted_correction_is_retired(monkeypatch, tmp_path):
+    """Search agrees with the rendered view: a provisional row replaced by an accepted one is superseded."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    rows = [{"id": "old", "status": "provisional", "claim": "older pulsar"},
+            {"id": "gone", "status": "retracted", "claim": "retracted pulsar"},
+            {"id": "new", "status": "accepted", "claim": "newer pulsar", "supersedes": "old"},
+            {"id": "newer", "status": "accepted", "claim": "fix pulsar", "supersedes": "gone"}]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n", encoding="utf-8")
+    assert {text for _, text in mod.search_fallback("pulsar")} == {
+        "[SUPERSEDED] older pulsar", "[RETRACTED] retracted pulsar",
+        "[ACCEPTED] newer pulsar", "[ACCEPTED] fix pulsar",
+    }
