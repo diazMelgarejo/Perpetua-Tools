@@ -227,6 +227,7 @@ class PhoneNumberPattern:
         return False
 
     def search(self, text: str) -> re.Match[str] | None:
+        """Return the first reportable phone-number match in ``text``, or None."""
         for found in self._CANDIDATE.finditer(text):
             number = found["number"]
             if self._is_fiction(re.findall(r"\d+", number)):
@@ -443,6 +444,7 @@ WORKFLOW_WRITE_MARKERS = (
 
 
 def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``git -C root ...`` without raising and return the completed process (text, UTF-8)."""
     git_exe = shutil.which("git") or shutil.which("git.cmd") or "git"
     return subprocess.run(
         [git_exe, "-C", str(root), *args],
@@ -486,6 +488,7 @@ def local_topology_fragments(root: Path) -> list[str]:
 
 
 def tracked_files(root: Path) -> list[str]:
+    """List the repository's tracked paths; raise RuntimeError if ``git ls-files`` fails."""
     proc = run_git(root, "ls-files")
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or "git ls-files failed")
@@ -493,6 +496,7 @@ def tracked_files(root: Path) -> list[str]:
 
 
 def is_binary(path: Path) -> bool:
+    """Return True when the first 4 KiB holds a NUL byte or the file cannot be read."""
     try:
         chunk = path.read_bytes()[:4096]
     except OSError:
@@ -501,6 +505,10 @@ def is_binary(path: Path) -> bool:
 
 
 def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
+    """Report tracked text files containing a forbidden identity token.
+
+    Files in IDENTITY_DOC_EXCEPTIONS, binary files and non-UTF-8 files are skipped.
+    """
     errors: list[str] = []
     for rel in files:
         if rel in IDENTITY_DOC_EXCEPTIONS:
@@ -771,6 +779,7 @@ def scan_mojibake(root: Path, files: list[str]) -> list[str]:
 
 
 def check_private_generated_tracking(files: list[str]) -> list[str]:
+    """Report each tracked path that is a private or generated config file."""
     return [
         f"private/generated config is tracked: {rel}"
         for rel in files
@@ -779,6 +788,7 @@ def check_private_generated_tracking(files: list[str]) -> list[str]:
 
 
 def check_generated_artifact_tracking(files: list[str]) -> list[str]:
+    """Report tracked paths that match a generated-artifact pattern, minus exceptions."""
     errors: list[str] = []
     for rel in files:
         if rel in GENERATED_ARTIFACT_EXCEPTIONS:
@@ -789,6 +799,7 @@ def check_generated_artifact_tracking(files: list[str]) -> list[str]:
 
 
 def _line_has_secret_placeholder(line: str) -> bool:
+    """Return True when the line holds one of the SECRET_PLACEHOLDER_MARKERS."""
     return any(marker in line for marker in SECRET_PLACEHOLDER_MARKERS)
 
 
@@ -824,6 +835,7 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
 
 
 def check_git_internal_junk(root: Path) -> list[str]:
+    """Report macOS ``.DS_Store`` files found inside ``.git/refs``."""
     git_dir = root / ".git"
     refs_dir = git_dir / "refs"
     if not refs_dir.exists():
@@ -835,6 +847,10 @@ def check_git_internal_junk(root: Path) -> list[str]:
 
 
 def check_identity(root: Path) -> list[str]:
+    """Check the configured git identity against the approved or private-registry identities.
+
+    In GitHub Actions with no identity set the check passes. Returns an error list.
+    """
     name = run_git(root, "config", "user.name").stdout.strip()
     email = run_git(root, "config", "user.email").stdout.strip()
     if os.getenv("GITHUB_ACTIONS") == "true" and not name and not email:
@@ -909,6 +925,7 @@ def _parsed_address_token(raw: str) -> str | None:
 
 
 def _prohibited_classes_in_text(text: str) -> list[str]:
+    """Return the distinct prohibited address classes found in ``text``, in first-seen order."""
     found: list[str] = []
     seen: set[str] = set()
     for match in _STAGED_ADDRESS_TOKEN_RE.finditer(text):
@@ -1038,6 +1055,7 @@ def scan_staged_prohibited_address_literals(
 
 
 def check_workflow_permissions(root: Path) -> list[str]:
+    """Report workflows that use a write marker but declare no explicit write permission."""
     errors: list[str] = []
     workflow_dir = root / ".github" / "workflows"
     if not workflow_dir.exists():
@@ -1057,7 +1075,25 @@ def check_workflow_permissions(root: Path) -> list[str]:
     return errors
 
 
+def private_literal_registry_errors(root: Path) -> list[str]:
+    """Fail closed when the operator opted in to a required registry and it is unusable.
+
+    Optional mode (no env marker, no global git marker) returns no errors. Uses the shared
+    gate's ``require_usable_registry`` when the synced gate provides it, else the equivalent
+    ``is_required()`` + ``registry_problem()`` pair.
+    """
+    require = getattr(private_literal_gate, "require_usable_registry", None)
+    if require is not None:
+        problem = require(private_literal_gate.load_registry(root))
+    elif private_literal_gate.is_required():
+        problem = private_literal_gate.registry_problem(root=root)
+    else:
+        problem = None
+    return [problem] if problem else []
+
+
 def report_status(root: Path) -> list[str]:
+    """Return informational lines: ``git status --short --branch`` and shallow-clone state."""
     warnings: list[str] = []
     status = run_git(root, "status", "--short", "--branch")
     if status.returncode != 0:
@@ -1070,6 +1106,7 @@ def report_status(root: Path) -> list[str]:
 
 
 def main() -> int:
+    """Run every hygiene check on the repository root; print results and return the exit code."""
     parser = argparse.ArgumentParser(description="Repo hygiene guard for Perpetua-Tools")
     parser.add_argument("repo", nargs="?", default=".", help="repository root")
     parser.add_argument(
@@ -1092,6 +1129,7 @@ def main() -> int:
     )
 
     errors: list[str] = []
+    errors.extend(private_literal_registry_errors(root))
     errors.extend(check_identity(root))
     errors.extend(scan_forbidden_identity(root, files))
     errors.extend(scan_personal_paths(root, files))

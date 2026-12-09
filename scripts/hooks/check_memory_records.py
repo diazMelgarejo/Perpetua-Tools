@@ -42,6 +42,7 @@ from cluster import pattern_id  # noqa: E402
 
 
 def _no_duplicate_pairs(pairs):
+    """``object_pairs_hook`` that builds a dict but raises ValueError on a repeated key."""
     seen = {}
     for key, value in pairs:
         if key in seen:
@@ -51,10 +52,12 @@ def _no_duplicate_pairs(pairs):
 
 
 def _reject_constant(name):
+    """``parse_constant`` hook that raises ValueError for NaN or Infinity."""
     raise ValueError(f"non-finite JSON constant: {name}")
 
 
 def strict_json(text: str, origin: str):
+    """Parse JSON rejecting duplicate keys and non-finite numbers; errors name ``origin``."""
     try:
         return json.loads(
             text,
@@ -66,6 +69,7 @@ def strict_json(text: str, origin: str):
 
 
 def staged_files() -> list[Path]:
+    """Return staged added/changed/renamed ``.json`` and ``.jsonl`` paths under the memory root."""
     out = subprocess.run(
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
         capture_output=True, text=True, check=True,
@@ -74,6 +78,7 @@ def staged_files() -> list[Path]:
 
 
 def tracked_candidate_records() -> dict[str, dict]:
+    """Load tracked candidate JSON files into a dict keyed by record id."""
     out = subprocess.run(
         ["git", "ls-files", str(MEMORY_ROOT / "candidates")],
         capture_output=True, text=True, check=True,
@@ -115,6 +120,7 @@ def load_id_allowlist(path: Path = ID_ALLOWLIST) -> dict[str, set[str]]:
 
 
 def normalized(text: str) -> str:
+    """Lowercase ``text``, replace punctuation with spaces and collapse whitespace."""
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (text or "").lower())).strip()
 
 
@@ -125,6 +131,11 @@ def validate_candidate(
     tracked_claims: set[str],
     id_allowlist: dict[str, set[str]] | None = None,
 ) -> None:
+    """Validate one staged candidate record and append any problems to ``problems``.
+
+    Checks schema fields, id derivation (or allowlist), status, duplicate claims, the supersedes
+    target, and a reviewer decision for records under graduated/ or rejected/.
+    """
     data = strict_json(path.read_text(encoding="utf-8-sig"), str(path))
     if not isinstance(data, dict):
         problems.append(f"{path}: top-level JSON must be an object")
@@ -184,6 +195,7 @@ def validate_candidate(
 
 
 def main() -> int:
+    """Validate all staged memory records; print problems to stderr and return the exit code."""
     paths = staged_files()
     if not paths:
         return 0

@@ -46,11 +46,16 @@ AUTHORIZED_PRIVATE_IDENTITIES_FILE = ".github/authorized-private-identities.sha2
 
 
 def identity_fingerprint(name: str, email: str) -> str:
+    """Return the SHA-256 hex digest of the casefolded ``name <email>`` pair."""
     canonical = f"{name.strip().casefold()} <{email.strip().casefold()}>"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def authorized_private_identity_hashes(root: Path) -> set[str]:
+    """Read the authorized private-identity fingerprints (64 hex chars per line).
+
+    Comments are stripped; a missing or unreadable file yields an empty set.
+    """
     path = root / AUTHORIZED_PRIVATE_IDENTITIES_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -65,6 +70,10 @@ def authorized_private_identity_hashes(root: Path) -> set[str]:
 
 
 def check_identity(root: Path) -> list[str]:
+    """Check the git identity against the shared policy, fingerprint list, or private registry.
+
+    Replaces the core check. Returns an empty list when approved, else one error line.
+    """
     name = _core.run_git(root, "config", "user.name").stdout.strip()
     email = _core.run_git(root, "config", "user.email").stdout.strip()
     if os.getenv("GITHUB_ACTIONS") == "true" and not name and not email:
@@ -109,6 +118,7 @@ _core.check_identity = check_identity
 
 
 def main() -> int:
+    """Run the core hygiene scanner and return its exit code."""
     return _core.main()
 
 
