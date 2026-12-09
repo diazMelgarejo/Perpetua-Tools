@@ -261,3 +261,27 @@ def test_same_second_utilization_receipts_both_survive(tmp_path: Path, monkeypat
     assert grade.main(["--utilization"]) == 0
     assert grade.main(["--utilization"]) == 0
     assert len(list(results.glob("utilization-*.jsonl"))) == 2
+
+
+def test_highlight_markers_do_not_hide_stale_wording(tmp_path: Path) -> None:
+    """FTS snippets mark matches with >>> and <<<; criteria are matched on the plain text."""
+    grade = _grade()
+    expected = {
+        "path": "semantic/DECISIONS.md",
+        "fact": "launcher-output-bound-unsupported",
+        "stale": "already launches Cline",
+    }
+    hits = [("semantic/DECISIONS.md",
+             ">>>launcher-output-bound-unsupported<<< but it already launches >>>Cline<<<")]
+    verdict = grade.judge(hits, expected)
+    assert verdict["stale_seen"] is True
+    assert verdict["pass"] is False
+
+    case = tmp_path / "001-sample"
+    case.mkdir()
+    (case / "input.md").write_text("Cline\n", encoding="utf-8")
+    (case / "expected.md").write_text(
+        "path: semantic/DECISIONS.md\nfact: launcher-output-bound-unsupported\n"
+        "stale: already launches Cline\nheld_out: no\n", encoding="utf-8")
+    rows = grade.utilization_rows(lambda _q: hits, [case])
+    assert all(row["stale_hit"] is True for row in rows)

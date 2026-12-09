@@ -59,6 +59,16 @@ def expected_digest(case_dir: Path) -> str:
     return load_expected(case_dir)[1]
 
 
+HIGHLIGHT_MARKERS = (">>>", "<<<")  # memory_search's FTS snippet() match delimiters
+
+
+def plain(snippet: str) -> str:
+    """Drop search highlight markers so criteria match the underlying text."""
+    for marker in HIGHLIGHT_MARKERS:
+        snippet = snippet.replace(marker, "")
+    return snippet
+
+
 def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TOP_K) -> dict:
     """Return a pass/fail record for one case.
 
@@ -76,7 +86,7 @@ def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TO
     stale_seen = False
     stale_ok = True
     for _, snippet in top:
-        for line in snippet.splitlines():
+        for line in plain(snippet).splitlines():
             fact_at = line.find(fact) if fact else -1
             stale_at = line.find(stale) if stale else -1
             if stale_at >= 0:
@@ -150,7 +160,7 @@ def utilization_rows(search, case_dirs: list[Path]) -> list[dict]:
         latency_ms = int((time.perf_counter() - started) * 1000)
         top_path = hits[0][0] if hits else ""
         stale = expected.get("stale", "")
-        stale_hit = bool(stale) and bool(hits) and stale in hits[0][1]
+        stale_hit = bool(stale) and bool(hits) and stale in plain(hits[0][1])
         arms = (("off", []), ("top1", hits[:1]))
         for arm, arm_hits in arms:
             verdict = judge(arm_hits, expected)
