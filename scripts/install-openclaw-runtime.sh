@@ -92,10 +92,15 @@ if tarball:
     except Exception:
         pass
 for name in ("@diazmelgarejo/alphaclaw", "@chrysb/alphaclaw"):
+    path = f"{home}/.alphaclaw/node_modules/{name}/package.json"
     try:
-        data = json.load(open(f"{home}/.alphaclaw/node_modules/{name}/package.json"))
-    except (OSError, ValueError):
+        data = json.load(open(path))
+    except FileNotFoundError:
+        # Absent package → keep looking; both missing means confirmed unpinned.
         continue
+    except (OSError, ValueError):
+        # Present but unreadable/malformed is a lookup failure, not "unpinned".
+        sys.exit(2)
     pin = data.get("dependencies", {}).get("openclaw")
     if pin:
         print(pin)

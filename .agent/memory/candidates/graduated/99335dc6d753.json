@@ -1,0 +1,44 @@
+{
+  "id": "99335dc6d753",
+  "key": "manual_99335d",
+  "name": "manual_99335d",
+  "claim": "When an install script accepts an explicit version for a dependency that a package pin also governs, its pin lookup must return three distinct outcomes: pinned, confirmed unpinned, and unreadable. Confirmed unpinned is only an absent installed package.json; a present but malformed or unreadable package.json is unreadable and must refuse the explicit version before any package mutation. Allow the explicit version when it equals the pin or when the lookup confirmed there is no pin.",
+  "conditions": [
+    "explicit-version",
+    "fail-closed",
+    "install-script",
+    "malformed-package-json",
+    "pin-lookup",
+    "unreadable-pin"
+  ],
+  "evidence_ids": [
+    "2026-12-09T01:56:49.169172+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-09T01:56:49.169172+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-09T01:56:49.169172+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-09T01:56:52.101877+00:00",
+      "action": "graduated",
+      "reviewer": "cursor-automation-pr534",
+      "notes": "Review comment r4850506168 on PR 534: lesson_3b8c7bd4872f overstated that unreadable pin lookups are refused. Verified against scripts/install-openclaw-runtime.sh: OSError/ValueError on an installed package.json previously continued and exited 1 (confirmed unpinned), so explicit --openclaw mutated packages. Confirmed unpinned must mean only an absent package.json; present malformed/unreadable must exit 2 and refuse before mutation. Fixed pinned_openclaw accordingly and pinned the case with test_explicit_openclaw_rejects_malformed_installed_package_json_before_mutate; missing-python3 and matching/mismatch/confirmed-unpinned tests still cover the other outcomes.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-09T01:56:49.169172+00:00"
+      ],
+      "lessons_sha": "5f3a7c5d2acf"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-09T01:56:52.101864+00:00",
+  "reviewer": "cursor-automation-pr534",
+  "rationale": "Review comment r4850506168 on PR 534: lesson_3b8c7bd4872f overstated that unreadable pin lookups are refused. Verified against scripts/install-openclaw-runtime.sh: OSError/ValueError on an installed package.json previously continued and exited 1 (confirmed unpinned), so explicit --openclaw mutated packages. Confirmed unpinned must mean only an absent package.json; present malformed/unreadable must exit 2 and refuse before mutation. Fixed pinned_openclaw accordingly and pinned the case with test_explicit_openclaw_rejects_malformed_installed_package_json_before_mutate; missing-python3 and matching/mismatch/confirmed-unpinned tests still cover the other outcomes.",
+  "supersedes": "lesson_3b8c7bd4872f"
+}

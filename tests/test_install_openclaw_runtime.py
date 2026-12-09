@@ -156,6 +156,17 @@ def test_explicit_openclaw_rejects_unreadable_pin_before_mutate(tmp_path: Path) 
     assert "nvm install" not in done.stdout
 
 
+def test_explicit_openclaw_rejects_malformed_installed_package_json_before_mutate(tmp_path: Path) -> None:
+    # Present but malformed package.json must be unreadable (exit 2), not confirmed unpinned.
+    pkg = tmp_path / ".alphaclaw" / "node_modules" / "@diazmelgarejo" / "alphaclaw"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text("{not-json", encoding="utf-8")
+    done = _run(tmp_path, "--plan", "--openclaw", "2026.10.6")
+    assert done.returncode == 2
+    assert "cannot read AlphaClaw openclaw pin" in done.stderr
+    assert "nvm install" not in done.stdout
+
+
 def test_plan_without_python_falls_back_to_default_openclaw(tmp_path: Path) -> None:
     done = _run(tmp_path, "--plan", path=_path_without_python(tmp_path))
     assert done.returncode == 0, done.stderr
