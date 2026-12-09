@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Validate staged .agent/memory/** records (PT Agentic-Stack memory).
 
+Canonical rule: .agent/AGENTS.md (memory pipeline: learn.py, graduate.py, reviewers).
+
 Checks, in order of what actually failed in the 848da335af02 incident:
 1. Strict JSON (duplicate keys and NaN/Infinity are errors, not warnings).
 2. JSONL line strictness for episodic/semantic files.

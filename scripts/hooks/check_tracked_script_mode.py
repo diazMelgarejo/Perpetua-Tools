@@ -7,6 +7,8 @@ start script. This gate reads the index (what the next commit would store),
 not the working-tree chmod bits.
 
 Exit 1 lists every failing path.
+
+Canonical rule: this docstring; no separate skill or reference owns it yet.
 """
 from __future__ import annotations
 

@@ -52,6 +52,15 @@ if [ -f "$ROOT/scripts/hooks/no_committed_lan_topology.py" ]; then
   gate lan-topology lan-topology
 fi
 
+# Private-literal gate: the full staged blob of every staged path (the bytes
+# commit-tree records), the same scan scripts/git/commit-clean.sh runs. Fails closed
+# on an operator machine that opted in and lacks the local registry.
+gate private-literal private-literal
+
+# Bash 3.2 gate: lines this commit adds to shell scripts must run under macOS
+# /bin/bash (forward-only; canonical checker shared with commit-clean.sh and CI).
+gate bash32 bash32
+
 gate memory-records memory-records
 
 if [ -f "$ROOT/scripts/review/repo_hygiene.py" ]; then
@@ -62,8 +71,21 @@ if [ -f "$ROOT/scripts/hooks/check_tracked_script_mode.py" ]; then
   gate script-mode script-mode
 fi
 
-BASE="$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD)"
-gate episodic-append-only episodic-append-only --base "$BASE" --worktree
+# Episodic append-only base (same rule as scripts/git/commit-clean.sh): merge-base
+# with origin/main when it resolves, else HEAD with a stderr warning (each commit is
+# still checked against its parent; CI re-checks the PR against the merge base). With
+# no HEAD only this gate is skipped, with a warning. --index reads the staged blob.
+if BASE="$(git merge-base origin/main HEAD 2>/dev/null)" && [ -n "$BASE" ]; then
+  :
+elif BASE="$(git rev-parse --verify -q HEAD 2>/dev/null)" && [ -n "$BASE" ]; then
+  echo "warning: origin/main unavailable; episodic append-only base is HEAD (CI re-checks against the merge base)" >&2
+else
+  BASE=""
+  echo "warning: origin/main and HEAD unavailable; skipping episodic append-only gate (CI re-checks against the merge base)" >&2
+fi
+if [ -n "$BASE" ]; then
+  gate episodic-append-only episodic-append-only --base "$BASE" --index
+fi
 
 FAILED=0
 for i in "${!GATE_NAMES[@]}"; do
