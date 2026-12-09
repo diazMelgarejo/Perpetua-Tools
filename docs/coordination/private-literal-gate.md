@@ -11,6 +11,37 @@ A workstation account, a machine stem, a home or workspace path, or a partial
 LAN address must fail locally, before `git push`, and must not appear in any
 commit that GitHub can store.
 
+## Status (2026-12-09)
+
+The gate code has landed. orama-system PR #540 owns
+`scripts/git/private_literal_gate.py`, `commit-clean.sh`, and
+`commit_clean_test.sh`; this repository carries byte-identical copies synced
+with `sync-attribution-guard-scripts.sh`. This repository adds `--index` to
+`check_episodic_append_only.py`, the `private-literal` gate in
+`run_gates.sh` and `.githooks/pre-commit`, and delegation from
+`repo_hygiene_core.py`. Behaviour that differs from the original text below:
+
+- `owner_gmail` and `owner_name` are checked only when the caller passes
+  `identity_exempt_paths`. `repo_hygiene.py` passes `IDENTITY_DOC_EXCEPTIONS`;
+  the standalone `--staged` CLI (pre-commit, `commit-clean.sh`) checks the
+  strict keys only.
+- `forbidden_attribution` is checked in every file, including the
+  identity-document exemptions.
+- `commit-clean.sh` and `.githooks/pre-commit` use
+  `git merge-base origin/main HEAD` as the episodic base. When that fails they
+  use `HEAD` and print `warning: origin/main unavailable; episodic append-only
+  base is HEAD (CI re-checks against the merge base)` to stderr. With no `HEAD`
+  they skip only the episodic gate, with a similar warning.
+- CI checks `OPENCLAW_VERBOTEN_LITERALS_CONTENT` inside the shell step. A
+  step's own `env` is not visible to its `if:`, so the earlier `if:` never ran
+  the provisioning step.
+- `repo_hygiene.py` leaves the path-fragment keys to
+  `scan_agent_private_surface()`, which carries `TOPOLOGY_TOKEN_EXCEPTIONS`.
+  The staged CLI has no such exemption list: on a machine whose registry holds
+  path fragments, staging `.agent/memory/path_hygiene.py` is refused. That is
+  an open operator decision.
+- A registry value keeps an embedded `#`; only a leading `#` starts a comment.
+
 ## What already runs
 
 `.githooks/pre-commit` dispatches `scripts/hooks/run_gates.sh`:
@@ -18,6 +49,7 @@ commit that GitHub can store.
 | Gate | What it blocks |
 | --- | --- |
 | `repo-hygiene` | Absolute personal home paths on macOS, Linux, and Windows; full RFC1918, loopback, ULA, and CGNAT addresses; exact fragments loaded from the local registry |
+| `private-literal` | Registry literals in the full staged blob of every staged path; reports `<path>:<line>` only |
 | `memory-records` | Shape of `.agent/memory` candidate records |
 | `episodic-append-only` | Rewrites of historical JSONL rows |
 | `lan-topology` | Optional earlier exit for the same address classes. Currently absent: `scripts/hooks/no_committed_lan_topology.py` does not exist in this repo, and `.githooks/pre-commit` skips the gate silently |
@@ -26,9 +58,8 @@ commit that GitHub can store.
 CI runs `python3 scripts/review/repo_hygiene.py .` on the same checker. The
 checker is Perpetua-Tools only (`repo_hygiene_core.py`); orama-system has its
 own, separate `scripts/review/repo_hygiene.py`, so the two are not one checker.
-Today `scan_private_verboten_literals()` reports
-`private verboten literal in tracked file: <path>` and does not include a
-line number. The follow-up adds `:<line>` and still must not print the
+`scan_private_verboten_literals()` reports
+`private verboten literal in tracked file: <path>:<line>` and never prints the
 matched value.
 
 ## Why a clean hygiene run is not enough
@@ -182,11 +213,10 @@ fi
 ```
 
 Do not pass `--worktree`. That flag reads the file on disk, which can differ
-from the index `commit-tree` records. `check_episodic_append_only.py` has no
-`--index` flag yet. Add one that reads the staged JSONL blob (`git show :path`)
-and compares it to `--base`. `run_gates.sh` already forwards `"$@"` to that
-script, so it needs no change. The `merge-base origin/main || HEAD` fallback
-silently weakens the episodic check in a shallow clone; fetch the base or fail.
+from the index `commit-tree` records. `check_episodic_append_only.py --index`
+reads the staged JSONL blob and compares it to `--base`; `run_gates.sh`
+forwards `"$@"` to it. The base rule (merge base, else `HEAD` with a stderr
+warning) is in the Status section above.
 If any gate exits non-zero, do not create the commit. The address scan already
 defaults to the index. Leave that path alone.
 
@@ -212,9 +242,9 @@ Use a fake token such as `zzsample` and a fake stem such as `zzmachinestem`.
   only in the worktree.
 - Update the exact-string path-only assertions in `tests/test_repo_hygiene.py`
   (for example near line 940) when `:<line>` is added.
-- Known gaps: a registry value containing `#` is truncated by the comment
-  split; the `owner_gmail`, `owner_name`, and `private_phone` keys stay as they
-  are unless the operator asks otherwise.
+- Known gaps: the `owner_gmail`, `owner_name`, and `private_phone` keys stay
+  as they are unless the operator asks otherwise. A registry value containing
+  `#` is no longer truncated.
 
 Do not use a real account token, a real machine name, or a real home path
 as the fixture.
