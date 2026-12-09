@@ -15,8 +15,13 @@ Registry grammar (one ``key=value`` per line):
   part of the value (``zz#tail`` is kept whole).
 * A double-quoted value ``key="..."`` is taken literally, with ``\"`` and ``\\``
   as the only escapes. It is the only way to store a value that contains `` #``.
-  A trailing ``# note`` after the closing quote is allowed.
-* Empty values are ignored. Inline comments stripped are counted (a number only)
+  After the closing quote only whitespace, or whitespace then ``# note``, may follow.
+* A quoted value that never closes (``key="abc``) or has other text after the
+  closing quote (``key="abc"x``) is a registry syntax error: it is never stored. The
+  error names the line number and the problem class only, never the value. A registry
+  with a syntax error is unusable for required mode (``registry_problem``) and the CLI
+  exits 1 even when the gate is not required.
+* Empty values are ignored, quoted or not (``key=""`` is dropped like ``key=``). Inline comments stripped are counted (a number only)
   and shown by ``--status``; values are never printed.
 
 Keys and matching:
@@ -37,6 +42,15 @@ CLI::
     private_literal_gate.py --staged    # full staged blob of every staged path
     private_literal_gate.py --tracked   # worktree files from git ls-files (CI)
     private_literal_gate.py --status    # registry status only
+    private_literal_gate.py --staged --identity-exempt-list FILE   # also check owner identity
+
+``--identity-exempt-list FILE`` (with ``--staged`` or ``--tracked``) turns on the
+owner-identity keys for every scanned path not listed in FILE. FILE is repo-relative,
+one path per line; blank lines and ``#`` comments are ignored. With ``--staged`` it is
+read from the index (so the frozen tree governs, honouring ``GIT_INDEX_FILE``); with
+``--tracked`` it is read from the worktree. A missing FILE fails closed. Without the
+option the identity keys are not checked. ``load_identity_exempt_list`` is the public
+parser, reusable by repo hygiene.
 
 The gate is REQUIRED (fail closed) only on explicit opt-in (see
 ``require_usable_registry``, also used by scripts/review/repo_hygiene.py):
@@ -75,6 +89,9 @@ AGENT_PREFIX = ".agent/"
 PATH_FRAGMENT_EXEMPT_PATHS = frozenset({".agent/memory/path_hygiene.py"})
 ALLOWLIST_FILE = ".github/AUTHORIZED_CONTRIBUTORS.md"
 INCOMPLETE_MESSAGE = "private literal registry missing or incomplete"
+SYNTAX_MESSAGE = "private literal registry has syntax errors"
+ERR_UNTERMINATED = "unterminated quoted value"
+ERR_TRAILING = "unexpected text after closing quote"
 
 STATE_CONFIGURED = "configured"
 STATE_MISSING = "missing"
@@ -127,6 +144,7 @@ class Registry:
     state: str
     values: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     inline_comments: int = 0
+    errors: tuple[str, ...] = ()
     _compiled: dict[str, object] = field(default_factory=dict, repr=False)
 
     def get(self, key: str) -> tuple[str, ...]:
@@ -186,8 +204,12 @@ class Registry:
 _INLINE_COMMENT = re.compile(r"\s#")
 
 
-def _parse_quoted(raw: str) -> tuple[str, bool] | None:
-    """Parse a leading double-quoted value; return (value, had_trailing_comment) or None if malformed."""
+def _parse_quoted(raw: str) -> tuple[str, bool]:
+    """Parse a leading double-quoted value; return (value, had_trailing_comment).
+
+    Raises ``ValueError`` carrying only a problem class (never the value) when the quote
+    never closes or text other than whitespace and a ``# note`` follows the closing quote.
+    """
     chars: list[str] = []
     index = 1
     while index < len(raw):
@@ -202,40 +224,56 @@ def _parse_quoted(raw: str) -> tuple[str, bool] | None:
                 return "".join(chars), False
             if rest[0].isspace() and rest.lstrip().startswith("#"):
                 return "".join(chars), True
-            return None
+            raise ValueError(ERR_TRAILING)
         chars.append(char)
         index += 1
-    return None
+    raise ValueError(ERR_UNTERMINATED)
 
 
 def _parse_value(raw: str) -> tuple[str, bool]:
-    """Return (value, stripped_inline_comment) for the text after ``=``."""
+    """Return (value, stripped_inline_comment) for the text after ``=``.
+
+    Raises ``ValueError`` (problem class only) for a malformed quoted value.
+    """
     stripped = raw.strip()
     if stripped.startswith('"'):
-        quoted = _parse_quoted(stripped)
-        if quoted is not None:
-            return quoted
+        return _parse_quoted(stripped)
     match = _INLINE_COMMENT.search(raw)
     if match:
         return raw[: match.start()].strip(), True
     return stripped, False
 
 
-def parse_registry_counted(text: str) -> tuple[dict[str, tuple[str, ...]], int]:
-    """Parse the registry grammar; return (values per key, count of inline comments stripped)."""
+def parse_registry_checked(text: str) -> tuple[dict[str, tuple[str, ...]], int, tuple[str, ...]]:
+    """Parse the grammar; return (values per key, inline comments stripped, syntax errors).
+
+    Each error is ``line N: <problem class>``; the offending value is never included and a
+    malformed line contributes no value.
+    """
     collected: dict[str, list[str]] = {}
     comments = 0
-    for raw in text.splitlines():
+    errors: list[str] = []
+    for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, raw_value = line.split("=", 1)
         key = key.strip()
-        value, had_comment = _parse_value(raw_value)
+        try:
+            value, had_comment = _parse_value(raw_value)
+        except ValueError as exc:
+            errors.append(f"line {number}: {exc}")
+            continue
         comments += had_comment
         if key and value:
             collected.setdefault(key, []).append(value)
-    return {k: tuple(v) for k, v in collected.items()}, comments
+    return {k: tuple(v) for k, v in collected.items()}, comments, tuple(errors)
+
+
+def parse_registry_counted(text: str) -> tuple[dict[str, tuple[str, ...]], int]:
+    """Parse the registry grammar; return (values per key, count of inline comments stripped)."""
+    values, comments, _errors = parse_registry_checked(text)
+    return values, comments
 
 
 def parse_registry(text: str) -> dict[str, tuple[str, ...]]:
@@ -252,8 +290,8 @@ def load_registry(root: Path | None = None) -> Registry:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return Registry(path, STATE_UNREADABLE)
-    values, comments = parse_registry_counted(text)
-    return Registry(path, STATE_CONFIGURED if values else STATE_EMPTY, values, comments)
+    values, comments, errors = parse_registry_checked(text)
+    return Registry(path, STATE_CONFIGURED if values else STATE_EMPTY, values, comments, errors)
 
 
 def private_literal_values(key: str, root: Path | None = None) -> list[str]:
@@ -291,6 +329,8 @@ def is_required() -> bool:
 def registry_problem(registry: Registry | None = None, root: Path | None = None) -> str | None:
     """Return a failure message when the registry is unusable for a required gate, else None."""
     reg = registry or load_registry(root)
+    if reg.errors:
+        return f"{SYNTAX_MESSAGE} ({'; '.join(reg.errors)})"
     if reg.state != STATE_CONFIGURED or any(not reg.get(key) for key in REQUIRED_KEYS):
         return INCOMPLETE_MESSAGE
     return None
@@ -401,6 +441,35 @@ def tracked_blobs(root: Path) -> Iterable[tuple[str, bytes]]:
             raise RuntimeError(f"cannot read tracked file {path}") from None
 
 
+def load_identity_exempt_list(root: Path, rel: str, staged: bool) -> frozenset[str]:
+    """Return the repo-relative paths exempt from the owner-identity keys, read from ``rel``.
+
+    One path per line; blank lines and ``#`` comments are ignored. With ``staged`` the file
+    is read from the index (``git cat-file blob :rel``, which honours ``GIT_INDEX_FILE``) so
+    the frozen tree governs; otherwise from the worktree. A missing, unreadable or invalid
+    list raises ``RuntimeError`` (fail closed); the message names the list path only.
+    """
+    if not rel or rel.startswith("/") or ".." in Path(rel).parts:
+        raise RuntimeError("identity exempt list must be a repo-relative path")
+    if staged:
+        shown = _git(root, "cat-file", "blob", f":{rel}")
+        if shown.returncode != 0:
+            raise RuntimeError(f"identity exempt list {rel} not found in the index")
+        data = shown.stdout
+    else:
+        try:
+            data = (root / rel).read_bytes()
+        except OSError:
+            raise RuntimeError(f"identity exempt list {rel} not found or unreadable") from None
+    paths: set[str] = set()
+    for raw in data.decode("utf-8", "replace").splitlines():
+        entry = raw.strip().replace("\\", "/")
+        if not entry or entry.startswith("#"):
+            continue
+        paths.add(entry[2:] if entry.startswith("./") else entry)
+    return frozenset(paths)
+
+
 def scan_blobs(
     blobs: Iterable[tuple[str, bytes]],
     registry: Registry,
@@ -425,7 +494,15 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--tracked", action="store_true", help="scan worktree files from git ls-files (CI)")
     mode.add_argument("--status", action="store_true", help="report registry status only")
     parser.add_argument("--repo", default=".", help="repository root (default: current directory)")
+    parser.add_argument(
+        "--identity-exempt-list",
+        metavar="FILE",
+        help="repo-relative list of paths exempt from the owner-identity keys; "
+        "enables those keys for every other path (--staged reads FILE from the index)",
+    )
     args = parser.parse_args(argv)
+    if args.identity_exempt_list and args.status:
+        parser.error("--identity-exempt-list requires --staged or --tracked")
 
     toplevel = _git(Path(args.repo), "rev-parse", "--show-toplevel")
     root = Path(toplevel.stdout.decode().strip()) if toplevel.returncode == 0 else Path(args.repo).resolve()
@@ -433,6 +510,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"private-literal registry: {registry_status(registry)}", file=sys.stderr)
 
     problem = require_usable_registry(registry)
+    if problem is None and registry.errors:
+        problem = registry_problem(registry)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
         print(
@@ -445,8 +524,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
+        exempt = (
+            load_identity_exempt_list(root, args.identity_exempt_list, staged=args.staged)
+            if args.identity_exempt_list
+            else None
+        )
         blobs = staged_blobs(root) if args.staged else tracked_blobs(root)
-        hits = scan_blobs(blobs, registry)
+        hits = scan_blobs(blobs, registry, exempt)
     except RuntimeError as exc:
         print(f"error: private-literal scan failed closed: {exc}", file=sys.stderr)
         return 1

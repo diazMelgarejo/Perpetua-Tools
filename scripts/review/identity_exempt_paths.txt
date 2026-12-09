@@ -1,0 +1,13 @@
+# Paths exempt from the owner-identity keys (single source of truth).
+# Read by scripts/review/repo_hygiene_core.py (IDENTITY_DOC_EXCEPTIONS) and, through
+# `private_literal_gate.py --identity-exempt-list`, by the staged private-literal gate.
+# One repo-relative path per line; `#` starts a comment.
+.mailmap
+# Identity-allowlist artifacts: operator-approved identities belong here by design.
+scripts/git/audit_attribution.sh
+scripts/git/audit_engine.py
+scripts/git/check_identity.sh
+scripts/git/identity-policy.json
+scripts/git/identity-policy.schema.json
+# Identity-policy unit tests reference approved policy emails by design.
+tests/test_audit_engine.py

@@ -17,6 +17,24 @@ SCRIPT = ROOT / "scripts" / "git" / "ensure_shell_hooks.sh"
 INSTALLER_REL = Path("bin/orama-system/scripts/install-shell-hooks.sh")
 
 
+LOCAL_GIT_VARS = frozenset(
+    subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split()
+)
+
+
+def _isolated_env() -> dict[str, str]:
+    """Return os.environ without repository-local git variables, with global/system config off."""
+    env = {k: v for k, v in os.environ.items() if k not in LOCAL_GIT_VARS}
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_SYSTEM"] = os.devnull
+    return env
+
+
+def _git_init(path: Path) -> None:
+    """Run ``git init`` for *path* in an environment that cannot reach an inherited repository."""
+    subprocess.run(["git", "init", "-q", str(path)], check=True, env=_isolated_env())
+
+
 def _fake_orama(base: Path) -> tuple[Path, Path]:
     """Create a fake orama checkout whose installer appends its arguments to a log file."""
     orama = base / "orama-system"
@@ -25,22 +43,21 @@ def _fake_orama(base: Path) -> tuple[Path, Path]:
     installer.parent.mkdir(parents=True)
     installer.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{log}"\n', encoding="utf-8")
     installer.chmod(0o755)
-    subprocess.run(["git", "init", "-q", str(orama)], check=True)
+    _git_init(orama)
     return orama, log
 
 
 def _repo(base: Path, name: str = "consumer") -> Path:
     """Create an empty git repository with no installer of its own."""
     repo = base / name
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    _git_init(repo)
     return repo
 
 
 def _run(repo: Path, **env: str) -> subprocess.CompletedProcess[str]:
     """Run the script for *repo* with CI and opt-out variables cleared, plus *env*."""
-    clean = {k: v for k, v in os.environ.items()
+    clean = {k: v for k, v in _isolated_env().items()
              if k not in {"CI", "GITHUB_ACTIONS", "ORAMA_SYSTEM_PATH", "OPENCLAW_SKIP_SHELL_HOOKS"}}
-    clean["GIT_CONFIG_GLOBAL"] = os.devnull
     return subprocess.run(["bash", str(SCRIPT), str(repo)], capture_output=True, text=True,
                           env={**clean, **env}, check=False)
 

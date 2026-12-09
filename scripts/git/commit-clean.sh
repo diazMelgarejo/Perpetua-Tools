@@ -26,7 +26,7 @@ automatically: HEAD is the first parent and every SHA listed in MERGE_HEAD is
 added as an additional parent (two-parent merges and N-way octopus merges).
 
 Options:
-  --amend         Replace HEAD (parent becomes HEAD^)
+  --amend         Replace HEAD (its parents are kept; message-only amend allowed)
   --allow-empty   Allow intentional empty commits (rare)
   --dry-run       Verify and print summary; do not update the branch
 
@@ -113,35 +113,100 @@ case "$author_email_lc" in
     ;;
 esac
 
-# Stdout contract: on success stdout is exactly one line, the new commit id. Every gate and
-# helper therefore writes to stderr, and each exit status is checked explicitly.
-verify_args=()
-[[ "$allow_empty" -eq 1 ]] && verify_args+=(--allow-empty)
-[[ "$amend" -eq 1 ]] && verify_args+=(--amend)
-verify_rc=0
-if [[ ${#verify_args[@]} -gt 0 ]]; then
-  bash "$SCRIPT_DIR/verify-staged-for-commit.sh" "${verify_args[@]}" >&2 || verify_rc=$?
-else
-  bash "$SCRIPT_DIR/verify-staged-for-commit.sh" >&2 || verify_rc=$?
-fi
-if [[ "$verify_rc" -ne 0 ]]; then
-  echo "commit-clean: refusing to commit; staged-delta check failed (branch tip unchanged)" >&2
-  exit 1
-fi
 
-# Record the tip we are building on BEFORE any gate runs; update-ref later refuses to
-# overwrite a tip that moved in the meantime (compare-and-swap). Empty = unborn branch.
-commit_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)"
-[[ -n "$commit_ref" ]] || commit_ref="HEAD"
-orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
+# --- Snapshot ---------------------------------------------------------------------------------
+# One snapshot, taken before any check: {ref name or detached, tip, frozen tree, MERGE_HEAD bytes}.
+# Every gate then reads only that snapshot (a private index built from the frozen tree, and the
+# recorded tip as the explicit base). Before publishing, the live values are re-read; if any
+# differ the script refuses and changes nothing (no retry, no write to the caller's index, no
+# merge-file removal). Stdout contract: on success stdout is exactly one line, the new commit
+# id. Every gate and helper therefore writes to stderr, and each exit status is checked.
+merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
 
-# Freeze the tree that will be committed, then validate exactly that tree: the gates read a
-# private index (GIT_INDEX_FILE) populated from the frozen tree, never the user's live index,
-# which may change while the gates run. The real index is never modified here.
+# Print the exact bytes of MERGE_HEAD followed by a sentinel "x" (absent file = just "x"), so
+# trailing newlines survive command substitution: read_merge_state.
+read_merge_state() {
+  if [[ -f "$merge_head_path" ]]; then
+    cat -- "$merge_head_path" 2>/dev/null || true
+  fi
+  printf x
+}
+
+snap_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)" # empty = detached HEAD
+orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)" # empty = unborn
+snap_merge="$(read_merge_state)"
 tree="$(git write-tree)" || {
   echo "error: git write-tree failed (unmerged paths?); branch tip unchanged" >&2
   exit 1
 }
+# The ref the commit will advance (empty when HEAD is detached: HEAD itself is updated, never a branch).
+commit_ref="$snap_ref"
+
+# Refuse, changing nothing, when HEAD, its tip or the merge state differs from the snapshot:
+# revalidate_snapshot WHEN.
+revalidate_snapshot() {
+  local when="$1" now_ref now_tip now_merge
+  now_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)"
+  now_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
+  now_merge="$(read_merge_state)"
+  if [[ "$now_ref" != "$snap_ref" ]]; then
+    echo "commit-clean: refusing to commit; HEAD switched from ${snap_ref:-a detached HEAD} to ${now_ref:-a detached HEAD} ${when}; nothing committed (branch tip unchanged). Re-stage and retry." >&2
+    exit 1
+  fi
+  if [[ "$now_tip" != "$orig_tip" ]]; then
+    echo "commit-clean: refusing to commit; the branch tip moved ${when} (was ${orig_tip:-unborn}, now ${now_tip:-unborn}); concurrent tip kept, nothing committed. Re-stage and retry." >&2
+    exit 1
+  fi
+  if [[ "$now_merge" != "$snap_merge" ]]; then
+    echo "commit-clean: refusing to commit; merge state (MERGE_HEAD) changed ${when}; nothing committed, merge files left as found (branch tip unchanged). Re-stage and retry." >&2
+    exit 1
+  fi
+}
+revalidate_snapshot "while the snapshot was taken"
+
+# Parents come from the snapshot only: the recorded tip (an immutable object) and the recorded
+# MERGE_HEAD bytes, never a live re-read.
+parents=()
+in_merge=0
+if [[ "$amend" -eq 1 ]]; then
+  [[ -n "$orig_tip" ]] || {
+    echo "error: --amend needs an existing commit" >&2
+    exit 1
+  }
+  # Replace the tip: keep every parent recorded in its header (a merge keeps all of them). A
+  # parentless amend is allowed only when the header names no parent; a parent object that
+  # cannot be resolved (shallow clone) refuses before any ref is touched.
+  tip_object="$(git cat-file commit "$orig_tip")" || {
+    echo "error: cannot read commit ${orig_tip}; branch tip unchanged" >&2
+    exit 1
+  }
+  while IFS= read -r header_line; do
+    [[ -n "$header_line" ]] || break
+    case "$header_line" in
+      parent\ *)
+        amend_parent="${header_line#parent }"
+        if ! git cat-file -e "${amend_parent}^{commit}" 2>/dev/null; then
+          echo "error: --amend refused: parent ${amend_parent} of ${orig_tip} is not available (shallow clone?); fetch more history first (branch tip unchanged)" >&2
+          exit 1
+        fi
+        parents+=("$amend_parent")
+        ;;
+    esac
+  done <<<"$tip_object"
+else
+  [[ -z "$orig_tip" ]] || parents+=("$orig_tip")
+  merge_bytes="${snap_merge%x}"
+  if [[ -n "$merge_bytes" ]]; then
+    in_merge=1
+    while IFS= read -r merge_parent || [[ -n "$merge_parent" ]]; do
+      merge_parent="${merge_parent%%#*}"
+      merge_parent="${merge_parent//[[:space:]]/}"
+      [[ -n "$merge_parent" ]] || continue
+      parents+=("$merge_parent")
+    done <<<"$merge_bytes"
+  fi
+fi
+
 git_dir="$(git rev-parse --absolute-git-dir)"
 private_dir="$(mktemp -d "$git_dir/commit-clean.XXXXXX")" || {
   echo "error: cannot create a private index under the git directory" >&2
@@ -165,6 +230,14 @@ run_gate_step() {
   fi
 }
 
+# Staged-delta check on the frozen tree (the private index). verify-staged-for-commit.sh compares
+# the index with the live HEAD; the final revalidation below proves HEAD is still the recorded
+# tip, so that comparison is against the snapshot's base.
+verify_args=()
+[[ "$allow_empty" -eq 1 ]] && verify_args+=(--allow-empty)
+[[ "$amend" -eq 1 ]] && verify_args+=(--amend)
+run_gate_step "staged-delta check" bash "$SCRIPT_DIR/verify-staged-for-commit.sh" ${verify_args[@]+"${verify_args[@]}"}
+
 # Private-literal gate: scan the FULL staged blob of every staged path (the bytes
 # commit-tree will record), not the worktree. Fails closed on operator machines that
 # opted in (OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 or git config --global
@@ -180,9 +253,14 @@ if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
   run_gate_step "markdown lint" bash "$SCRIPT_DIR/check_markdown_lint.sh"
 fi
 
-# Bash 3.2 compatibility on lines this commit adds to shell scripts (forward-only).
+# Bash 3.2 compatibility on lines this commit adds to shell scripts (forward-only), compared
+# with the recorded tip (an unborn branch has no base to pass).
 if [[ -f "$SCRIPT_DIR/check_bash32_compat.py" ]]; then
-  run_gate_step "bash 3.2 compatibility check" python3 "$SCRIPT_DIR/check_bash32_compat.py" --staged
+  if [[ -n "$orig_tip" ]]; then
+    run_gate_step "bash 3.2 compatibility check" python3 "$SCRIPT_DIR/check_bash32_compat.py" --staged --base "$orig_tip"
+  else
+    run_gate_step "bash 3.2 compatibility check" python3 "$SCRIPT_DIR/check_bash32_compat.py" --staged
+  fi
 fi
 
 # Repos that ship scripts/hooks/run_gates.sh (Perpetua-Tools) run the same gates as
@@ -216,37 +294,12 @@ if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
   if [[ -f "$repo_root/scripts/hooks/no_committed_lan_topology.py" ]]; then
     run_gate lan-topology
   fi
+  run_gate private-literal
 fi
 
-merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
-in_merge=0
-if [[ "$amend" -eq 0 && -f "$merge_head_path" ]]; then
-  in_merge=1
-fi
-
-# Parents derive from the tip recorded before the gates, so they match the CAS expectation.
-parents=()
-if [[ "$amend" -eq 1 ]]; then
-  [[ -n "$orig_tip" ]] || {
-    echo "error: --amend needs an existing commit" >&2
-    exit 1
-  }
-  # A root commit has no parent: amending it yields another root commit.
-  if amend_parent="$(git rev-parse --verify -q "${orig_tip}^" 2>/dev/null)" && [[ -n "$amend_parent" ]]; then
-    parents+=("$amend_parent")
-  fi
-elif [[ -n "$orig_tip" ]]; then
-  parents+=("$orig_tip")
-fi
-
-if [[ "$in_merge" -eq 1 ]]; then
-  while IFS= read -r merge_parent || [[ -n "$merge_parent" ]]; do
-    merge_parent="${merge_parent%%#*}"
-    merge_parent="${merge_parent//[[:space:]]/}"
-    [[ -n "$merge_parent" ]] || continue
-    parents+=("$merge_parent")
-  done <"$merge_head_path"
-fi
+# Last look before anything is published: the live HEAD, tip and merge state must still be
+# the snapshot. Any difference refuses with nothing changed.
+revalidate_snapshot "while the gates ran"
 
 if [[ "$dry_run" -eq 1 ]]; then
   echo "commit-clean: dry-run — would create commit on tree ${tree}" >&2
@@ -275,17 +328,35 @@ new_sha="$(
   exit 1
 }
 
-# Compare-and-swap: advance the ref only if it still holds the tip recorded before the gates.
-# An unborn branch expects the all-zero object id, as long as this repository's object ids.
+# Compare-and-swap: advance the ref only if it still holds the recorded tip. An unborn branch
+# expects the all-zero object id, as long as this repository's object ids.
 expected_old="$orig_tip"
 if [[ -z "$expected_old" ]]; then
   expected_old="$(printf '%*s' "${#new_sha}" '' | tr ' ' '0')"
 fi
-if ! git update-ref "$commit_ref" "$new_sha" "$expected_old" 2>/dev/null; then
-  echo "commit-clean: refusing to advance ${commit_ref}: it moved during the gates (expected ${orig_tip:-unborn}); concurrent tip kept, nothing committed (branch tip unchanged). Re-stage and retry." >&2
+if [[ -n "$commit_ref" ]]; then
+  update_cmd=(update-ref "$commit_ref" "$new_sha" "$expected_old")
+else
+  # Detached: HEAD must still be direct and hold the recorded tip; --no-deref makes the write
+  # land on HEAD itself and never follow a symref (so it can never advance a branch).
+  if git symbolic-ref -q HEAD >/dev/null 2>&1 || [[ "$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)" != "$orig_tip" ]]; then
+    echo "commit-clean: refusing to commit; HEAD is no longer the detached tip ${orig_tip}; nothing committed (branch tip unchanged). Re-stage and retry." >&2
+    exit 1
+  fi
+  update_cmd=(update-ref --no-deref HEAD "$new_sha" "$expected_old")
+fi
+# Git's own error stays on stderr: a held ref lock or a permission problem is not a moved tip.
+if ! git "${update_cmd[@]}"; then
+  now_tip="$(git rev-parse --verify -q "${commit_ref:-HEAD}^{commit}" 2>/dev/null || true)"
+  if [[ "$now_tip" != "$orig_tip" ]]; then
+    echo "commit-clean: refusing to advance ${commit_ref:-HEAD}: the tip moved during the gates (expected ${orig_tip:-unborn}, now ${now_tip:-unborn}); concurrent tip kept, nothing committed. Re-stage and retry." >&2
+  else
+    echo "commit-clean: refusing to advance ${commit_ref:-HEAD}: git could not update the ref (see git's message above); the tip did not move; nothing committed (branch tip unchanged)." >&2
+  fi
   exit 1
 fi
 
+# Merge files are removed only after the ref advanced from an unchanged snapshot.
 if [[ "$in_merge" -eq 1 ]]; then
   rm -f \
     "$merge_head_path" \

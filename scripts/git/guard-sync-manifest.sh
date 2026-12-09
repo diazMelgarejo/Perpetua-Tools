@@ -106,6 +106,7 @@ GUARD_SYNC_TESTS=(
   test_commit_clean_bash32.py
   test_check_bash32_compat.py
   test_ensure_shell_hooks.py
+  test_legacy_bash32_scripts.py
 )
 
 # Compatibility view for callers that address the legacy scripts/git-relative

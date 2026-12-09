@@ -13,15 +13,20 @@ added under an old ``declare \\`` is judged together with it.
 How it works, in three independent steps (no diff body is ever interpreted):
 
 1. Paths and blob ids come from ``git diff --raw -z -M --diff-filter=ACMRT`` (staged, or
-   ``BASE...HEAD``). Only regular files (mode 100644/100755) are scanned; symlinks and
-   gitlinks are skipped. The file is read whole with ``git cat-file blob``.
-2. Added line numbers come from the ``@@`` hunk headers of ``git diff -U0 --text`` for
-   that file (renames diff against their source). A file Git would call binary is still
-   scanned: its text is checked like any other.
+   ``BASE...HEAD``; ``--staged --base REV`` compares the index with REV instead of HEAD).
+   Only regular files (mode 100644/100755) are scanned; symlinks and gitlinks are skipped.
+   The file is read whole with ``git cat-file blob``.
+2. Added line numbers come from the ``@@`` hunk headers of ``git diff -U0 --text`` run on
+   the resolved preimage and postimage blob ids of that one entry, so a rename is judged
+   against its own source and never borrows hunks from another path. An addition has no
+   preimage: every line is added. A file Git would call binary is still scanned.
 3. A small lexer masks single-quoted and ``$'..'`` strings, comments and quoted-delimiter
-   heredoc bodies; unquoted heredoc bodies keep only their expansions; double quotes keep
-   only expansions. Command positions are line start, ``; & | ( {``, ``$(``, backtick and
-   the words ``if elif while until then do else ! time``.
+   heredoc bodies; double quotes keep only expansions. An unquoted heredoc body keeps only
+   its executable parts (``${..}``, ``$(..)`` and backtick substitutions, also across
+   lines), which are lexed like any other code at their physical lines. Command positions
+   are line start, ``; & | ( {``, ``$(``, backtick and the words
+   ``if elif while until then do else ! time``. ``<<<`` is one here-string operator. The
+   ``bash32: ok`` pragma counts only inside a comment the lexer recognised.
 
 Every git call checks its exit status and fails closed (exit 1, message on stderr).
 
@@ -29,13 +34,16 @@ Shell scripts: ``*.sh``/``*.bash``, anything under ``.githooks/``, or a file who
 first line is a ``bash``/``sh`` shebang. A logical line that must stay bash-4 (Linux-only
 tooling) carries ``# bash32: ok (<reason>)``.
 
-Not checkable lexically, so covered by running scripts under /bin/bash in tests: an
-empty array expanded as ``"${a[@]}"`` under ``set -u`` is "unbound" in bash 3.2; write
-``${a[@]+"${a[@]}"}`` or guard with ``if ((${#a[@]})); then``.
+Out of static scope (covered by running scripts under native /bin/bash 3.2 in tests):
+an empty array expanded as ``"${a[@]}"`` under ``set -u`` is "unbound" in bash 3.2 (write
+``${a[@]+"${a[@]}"}`` or guard with ``if ((${#a[@]})); then``); several heredocs on one
+line; arithmetic and array-subscript contexts; ``eval``; sourcing generated files; and
+indirect ``declare``.
 
 CLI::
 
-    check_bash32_compat.py --staged             # pre-commit / commit-clean.sh
+    check_bash32_compat.py --staged             # pre-commit: index against HEAD
+    check_bash32_compat.py --staged --base REV  # commit-clean.sh: index against REV
     check_bash32_compat.py --range BASE HEAD    # CI: lines added by the PR
 
 Rules and rationale: bin/orama-system/skills/git-history-surgery/references/
@@ -71,8 +79,9 @@ RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<!\|)\|&"), "|& is bash 4; use 2>&1 |"),
     (re.compile(r"\$\{" + r"[A-Za-z_][A-Za-z0-9_]*\[-[0-9]+\]\}"),
      "negative array index is bash 4.3; use ${a[${#a[@]}-1]}"),
-    (re.compile(r"\bshopt\s+-s\b[^#]*\b(?:globstar|lastpipe)\b"), "globstar/lastpipe are bash 4"),
-    (re.compile(r"\bwait\s+-n\b"), "wait -n is bash 4.3"),
+    (re.compile(CMD + r"shopt\s+-s\b[^#]*\b(?:globstar|lastpipe)\b"), "globstar/lastpipe are bash 4"),
+    (re.compile(CMD + r"wait\s+-n\b"), "wait -n is bash 4.3"),
+    (re.compile(r";;?&"), "case fallthrough ;& and ;;& are bash 4"),
     (re.compile(CMD + r"coproc(?![\w-])"), "coproc is bash 4"),
 )
 DECLARE_MESSAGE = "associative arrays (-A) and namerefs (-n) are bash 4"
@@ -80,7 +89,6 @@ _DECLARE = re.compile(CMD + r"(?:declare|local|typeset)(?![\w-])")
 _OPTION_WORD = re.compile(r"[-+][A-Za-z]+")
 _SHEBANG = re.compile(rb"^#![^\n]*\b(?:ba)?sh\b")
 _HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-_HEREDOC_EXPANSION = re.compile(r"(?<!\\)\$\{[^}]*\}|(?<!\\)\$\([^)]*\)")
 _DELIMITER_END = " \t\n;&|<>()"
 
 
@@ -92,6 +100,7 @@ class Segment:
     raw: str
     first: int
     last: int
+    pragma: bool = False
 
 
 class _Lexer:
@@ -109,6 +118,7 @@ class _Lexer:
         self.seg_first = 1
         self.segments: list[Segment] = []
         self.pending: list[tuple[str, bool, bool]] = []  # (delimiter, quoted, strip tabs)
+        self.pragma = False  # the current logical line has a real ``# bash32: ok`` comment
 
     # -- helpers -------------------------------------------------------------------
     def _top(self) -> str:
@@ -119,8 +129,11 @@ class _Lexer:
         """End the current logical line at ``end``; keep it only if its masked text is not blank."""
         text = "".join(self.out)
         if text.strip():
-            self.segments.append(Segment(text, self.src[self.seg_start:end], self.seg_first, self.line))
+            self.segments.append(
+                Segment(text, self.src[self.seg_start:end], self.seg_first, self.line, self.pragma)
+            )
         self.out = []
+        self.pragma = False
 
     def _restart(self) -> None:
         """Begin a new logical line at the cursor."""
@@ -177,6 +190,7 @@ class _Lexer:
     def _heredoc_bodies(self) -> None:
         """Consume pending heredoc bodies that start at the current line."""
         for delimiter, quoted, strip in self.pending:
+            first, lines = self.line, []
             while self.i < self.n:
                 eol = self.src.find("\n", self.i)
                 end = self.n if eol < 0 else eol
@@ -184,14 +198,12 @@ class _Lexer:
                 check = body.rstrip("\r")
                 if strip:
                     check = check.lstrip("\t")
-                if check == delimiter:
-                    self.i, self.line = (self.n if eol < 0 else eol + 1), self.line + 1
-                    break
-                if not quoted:
-                    expansions = _HEREDOC_EXPANSION.findall(body)
-                    if expansions:
-                        self.segments.append(Segment(" ".join(expansions), body, self.line, self.line))
                 self.i, self.line = (self.n if eol < 0 else eol + 1), self.line + 1
+                if check == delimiter:
+                    break
+                lines.append(body)
+            if not quoted and lines:
+                self.segments.extend(_body_segments("\n".join(lines), first))
         self.pending = []
 
     def _newline(self) -> None:
@@ -254,8 +266,9 @@ class _Lexer:
         """Advance one code character: quotes, comments, heredocs, expansions, brackets."""
         src, top = self.src, self._top()
         if ch == "\\":
-            self.line += src[self.i + 1:self.i + 2] == "\n"
-            self.out.append(" ")
+            joined = src[self.i + 1:self.i + 2] == "\n"
+            self.line += joined
+            self.out.append("" if joined else " ")  # backslash-newline joins words: emit nothing
             self.i += 2
         elif ch == "'":
             self._single_quote()
@@ -269,8 +282,13 @@ class _Lexer:
             return
         elif ch == "#" and top != "param" and (self.i == 0 or src[self.i - 1] in " \t\r\n;&|("):
             end = src.find("\n", self.i)
-            self.i = self.n if end < 0 else end
-        elif ch == "<" and src.startswith("<<", self.i) and not src.startswith("<<<", self.i) \
+            end = self.n if end < 0 else end
+            self.pragma = self.pragma or PRAGMA in src[self.i:end]
+            self.i = end
+        elif ch == "<" and src.startswith("<<<", self.i):  # here-string: one operator
+            self.out.append("<<<")
+            self.i += 3
+        elif ch == "<" and src.startswith("<<", self.i) \
                 and top in ("base", "sub", "paren", "bt") and self._heredoc_start():
             return
         elif ch == "(" and top != "param":
@@ -324,6 +342,65 @@ class _Lexer:
         return self.segments
 
 
+def _match_end(text: str, start: int, opener: str, closer: str) -> int:
+    """Index just past the ``closer`` matching the ``opener`` at ``start`` (quote-aware)."""
+    depth, k, n = 0, start, len(text)
+    while k < n:
+        ch = text[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch in "'\"":
+            close = k + 1
+            while close < n and text[close] != ch:
+                close += 2 if ch == '"' and text[close] == "\\" else 1
+            k = close + 1
+            continue
+        depth += (ch == opener) - (ch == closer)
+        k += 1
+        if depth == 0:
+            return k
+    return n
+
+
+def _mask_heredoc_body(body: str) -> str:
+    """Blank the plain text of an unquoted heredoc body; keep ``${..}``, ``$(..)`` and backticks.
+
+    Newlines stay, so the result lexes at the body's physical line numbers.
+    """
+    out: list[str] = []
+    j, n = 0, len(body)
+    while j < n:
+        ch = body[j]
+        if ch == "\\":
+            out.append(" \n" if body[j + 1:j + 2] == "\n" else " ")
+            j += 2
+            continue
+        if body.startswith("$(", j):
+            end = _match_end(body, j + 1, "(", ")")
+        elif body.startswith("${", j):
+            end = _match_end(body, j + 1, "{", "}")
+        elif ch == "`":
+            end = j + 1
+            while end < n and body[end] != "`":
+                end += 2 if body[end] == "\\" else 1
+            end = min(end + 1, n)
+        else:
+            out.append(ch if ch == "\n" else " ")
+            j += 1
+            continue
+        out.append(body[j:end])
+        j = end
+    return "".join(out)
+
+
+def _body_segments(body: str, first_line: int) -> list[Segment]:
+    """Lex the executable parts of an unquoted heredoc body that starts at ``first_line``."""
+    lexer = _Lexer(_mask_heredoc_body(body))
+    lexer.line = lexer.seg_first = first_line
+    return lexer.run()
+
+
 def lex(source: str) -> list[Segment]:
     """Split a script into masked logical lines."""
     return _Lexer(source).run()
@@ -354,7 +431,7 @@ def scan_script(source: str, added: set[int]) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     for seg in lex(source):
         touched = next((n for n in range(seg.first, seg.last + 1) if n in added), None)
-        if touched is None or PRAGMA in seg.raw:
+        if touched is None or seg.pragma:
             continue
         found.extend((touched, message) for message in segment_problems(seg.text))
     return found
@@ -379,12 +456,14 @@ def is_shell_path(path: str, head: bytes) -> bool:
 
 @dataclass(frozen=True)
 class Change:
-    """One raw diff entry: destination path, source path (renames), mode and blob id."""
+    """One raw diff entry: paths, new mode and blob id, and the resolved preimage (old) side."""
 
     path: bytes
     source: bytes | None
     mode: str
     oid: str
+    old_mode: str = "000000"
+    old_oid: str = ""
 
 
 def _git(repo: Path, *args: str) -> bytes:
@@ -412,9 +491,10 @@ def parse_raw(raw: bytes) -> list[Change]:
         if status[:1] in ("R", "C"):
             source, path = tokens[i + 1], tokens[i + 2]
             i += 3
-            changes.append(Change(path, source if status[0] == "R" else None, meta[1], meta[3]))
+            changes.append(Change(path, source if status[0] == "R" else None, meta[1], meta[3],
+                                  meta[0], meta[2]))
         else:
-            changes.append(Change(tokens[i + 1], None, meta[1], meta[3]))
+            changes.append(Change(tokens[i + 1], None, meta[1], meta[3], meta[0], meta[2]))
             i += 2
     return changes
 
@@ -451,14 +531,23 @@ def _changes(repo: Path, diff_args: list[str]) -> list[Change]:
     return parse_raw(raw)
 
 
-def _added_lines(repo: Path, diff_args: list[str], change: Change) -> set[int]:
-    """Return the new-side added line numbers of one change (renames diff against source)."""
-    paths = [os.fsdecode(change.path)]
-    if change.source is not None:
-        paths.append(os.fsdecode(change.source))
+def _line_count(blob: bytes) -> int:
+    """Number of physical lines in ``blob`` (a final line without newline counts)."""
+    return blob.count(b"\n") + (1 if blob and not blob.endswith(b"\n") else 0)
+
+
+def _added_lines(repo: Path, change: Change, blob: bytes) -> set[int]:
+    """New-side added line numbers of one change, from its own preimage and postimage blobs.
+
+    An addition, or a replaced non-regular file (symlink), has no usable preimage: every
+    line is new. Otherwise diff the two resolved blob ids, so no other path's hunks mix in.
+    """
+    if change.old_mode not in SCANNED_MODES or set(change.old_oid) <= {"0"}:
+        return set(range(1, _line_count(blob) + 1))
+    if change.old_oid == change.oid:
+        return set()
     diff = _git(repo, "diff", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv",
-                "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/", "-M",
-                *diff_args, "--", *paths)
+                "--inter-hunk-context=0", change.old_oid, change.oid)
     return added_line_numbers(diff.decode("latin-1"))
 
 
@@ -472,12 +561,21 @@ def check(repo: Path, diff_args: list[str]) -> list[str]:
         path = os.fsdecode(change.path)
         if not is_shell_path(path, blob[:HEAD_BYTES]):
             continue
-        added = _added_lines(repo, diff_args, change)
+        added = _added_lines(repo, change, blob)
         if not added:
             continue
         for number, message in scan_script(blob.decode("utf-8", "replace"), added):
             findings.append(f"{path}:{number}: {message}")
     return findings
+
+
+def resolve_base(repo: Path, rev: str) -> str:
+    """Resolve ``rev`` to a commit id for ``--base``; fail closed with a clear error."""
+    try:
+        out = _git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
+    except RuntimeError as exc:
+        raise RuntimeError(f"--base {rev!r} is not a commit in this repository ({exc})") from exc
+    return out.decode("ascii", "replace").strip()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -486,12 +584,15 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true", help="lines added in the index (commit time)")
     mode.add_argument("--range", nargs=2, metavar=("BASE", "HEAD"), help="lines added between two commits (CI)")
+    parser.add_argument("--base", metavar="REV", help="with --staged: compare the index with REV, not HEAD")
     parser.add_argument("--repo", default=".", help="repository root (default: current directory)")
     args = parser.parse_args(argv)
+    if args.base is not None and not args.staged:
+        parser.error("--base is only valid with --staged")
     repo = Path(args.repo)
     try:
         if args.staged:
-            findings = check(repo, ["--cached"])
+            findings = check(repo, ["--cached"] + ([resolve_base(repo, args.base)] if args.base else []))
         else:
             base, head = args.range
             findings = check(repo, [f"{base}...{head}"])

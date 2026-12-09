@@ -5,7 +5,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 failures=0
 
-# Isolate from the host: no operator opt-in marker, no real registry.
+# Isolate from the host: clear every inherited repository-local Git variable (GIT_INDEX_FILE,
+# GIT_DIR, GIT_WORK_TREE, ...) so a caller's index is never touched by the fixtures; tests that
+# need an alternate index set GIT_INDEX_FILE explicitly. No operator opt-in marker, no registry.
+while IFS= read -r git_local_var; do
+  unset "$git_local_var"
+done < <(git rev-parse --local-env-vars)
 export GIT_CONFIG_GLOBAL=/dev/null
 unset OPENCLAW_PRIVATE_LITERALS_REQUIRED OPENCLAW_VERBOTEN_LITERALS OPENCLAW_ROOT GITHUB_ACTIONS
 
@@ -541,9 +546,11 @@ exit 0
 STUB
 printf 'a note\n' >"$a_dir/note.md"
 git -C "$a_dir" add note.md
-a_out="$(run_in_repo "$a_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "noisy gates" 2>"$wp3/a.err")" && a_rc=0 || a_rc=$?
+run_in_repo "$a_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "noisy gates" >"$wp3/a.out" 2>"$wp3/a.err" && a_rc=0 || a_rc=$?
 a_head="$(git -C "$a_dir" rev-parse HEAD)"
-if [[ "$a_rc" -eq 0 && "$a_out" == "$a_head" && "$(line_count "$a_out")" -eq 1 ]]; then
+a_out="$(cat "$wp3/a.out")"
+printf '%s\n' "$a_head" >"$wp3/a.expected"
+if [[ "$a_rc" -eq 0 ]] && cmp -s "$wp3/a.out" "$wp3/a.expected"; then
   pass "stdout is exactly the new commit id even with noisy gates and linter"
 else
   fail "stdout must be exactly one line equal to HEAD (rc=${a_rc}, stdout=[${a_out}])"
@@ -840,6 +847,7 @@ done
 # (o) Caller exports GIT_INDEX_FILE (alternate index): commit uses it; it is not deleted.
 o_dir="$w3b/o"; make_fixture "$o_dir"
 printf 'real-index-only\n' >"$o_dir/real.txt"
+git -C "$o_dir" add real.txt # staged in the DEFAULT index only
 GIT_INDEX_FILE="$o_dir/.git/alt-index" git -C "$o_dir" read-tree HEAD
 printf 'alt\n' >"$o_dir/alt.txt"
 GIT_INDEX_FILE="$o_dir/.git/alt-index" git -C "$o_dir" add alt.txt
@@ -849,6 +857,7 @@ o_alt_sum="$(shasum "$o_dir/.git/alt-index" | cut -d' ' -f1)"
 o_sha="$(run_in_repo "$o_dir" env GIT_INDEX_FILE="$o_dir/.git/alt-index" bash "$cc" -m "alt index" 2>/dev/null)" && o_rc=0 || o_rc=$?
 if [[ "$o_rc" -eq 0 && "$(git -C "$o_dir" show "$o_sha:alt.txt" 2>/dev/null)" == "alt" \
   && -z "$(git -C "$o_dir" ls-tree -r --name-only "$o_sha" | grep '^real.txt$' || true)" \
+  && "$(git -C "$o_dir" diff --cached --name-only --diff-filter=A)" == "real.txt" \
   && -f "$o_dir/.git/alt-index" && "$(shasum "$o_dir/.git/alt-index" | cut -d' ' -f1)" == "$o_alt_sum" \
   && -z "$(leftover_private "$o_dir")" ]]; then
   pass "caller GIT_INDEX_FILE content is committed and the file is preserved"
@@ -885,8 +894,10 @@ echo "verify stderr noise" >&2
 exit 0
 STUB
 printf 'r\n' >"$r_dir/r.txt"; git -C "$r_dir" add r.txt
-r_out="$(run_in_repo "$r_dir" bash "$cc" -m "noisy verify" 2>/dev/null)" && r_rc=0 || r_rc=$?
-if [[ "$r_rc" -eq 0 && "$r_out" == "$(git -C "$r_dir" rev-parse HEAD)" && "$(line_count "$r_out")" -eq 1 ]]; then
+run_in_repo "$r_dir" bash "$cc" -m "noisy verify" >"$w3b/r.out" 2>/dev/null && r_rc=0 || r_rc=$?
+r_out="$(cat "$w3b/r.out")"
+printf '%s\n' "$(git -C "$r_dir" rev-parse HEAD)" >"$w3b/r.expected"
+if [[ "$r_rc" -eq 0 ]] && cmp -s "$w3b/r.out" "$w3b/r.expected"; then
   pass "stdout is exactly the id when verify-staged prints"
 else
   fail "stdout with noisy verify-staged (rc=${r_rc}, stdout=[${r_out}])"
@@ -909,6 +920,289 @@ if git init -q --object-format=sha256 "$s_dir" 2>/dev/null; then
   fi
 else
   echo "NOTE: git here does not support --object-format=sha256; SHA-256 case skipped"
+fi
+
+
+# --- Round-3 cases: one snapshot, revalidated after the gates ----------------------------------
+# A stub gate (the markdownlint-cli2 stub, reached whenever Markdown is staged) performs a
+# concurrent action mid-run: CC_MID_ACTION names a script, run once from CC_ROOT against the REAL
+# index. A refusal must keep the concurrent state, leave the caller's staging alone, and print
+# nothing on stdout.
+cr="$tmp/round3"
+mkdir -p "$cr/bin"
+cc_bin="$cr/bin"
+cat >"$cc_bin/markdownlint-cli2" <<'STUB'
+#!/usr/bin/env bash
+# Offline linter stub that can run one concurrent action mid-gate (see CC_MID_ACTION).
+if [[ -n "${CC_MID_ACTION:-}" && ! -e "$CC_MID_ACTION.done" ]]; then
+  : >"$CC_MID_ACTION.done"
+  ( unset GIT_INDEX_FILE; cd "$CC_ROOT" && bash "$CC_MID_ACTION" ) >&2 || : >"$CC_MID_ACTION.failed"
+fi
+exit 0
+STUB
+chmod 0755 "$cc_bin/markdownlint-cli2"
+
+# Fixture on branch main plus a "feature" branch that adds feature.md and feature.txt.
+conc_fixture() {
+  make_fixture "$1"
+  git -C "$1" branch -M main
+  git -C "$1" checkout -q -b feature
+  printf 'feature\n' >"$1/feature.md"
+  printf 'feature\n' >"$1/feature.txt"
+  git -C "$1" add feature.md feature.txt
+  git -C "$1" commit -q -m feature
+  git -C "$1" checkout -q main
+}
+
+# Run commit-clean in DIR with ACTION run once mid-gate; stdout/stderr go to DIR.out / DIR.err.
+conc_run() {
+  local dir="$1" action="$2"
+  shift 2
+  conc_rc=0
+  run_in_repo "$dir" env PATH="$cc_bin:$PATH" CC_MID_ACTION="$action" CC_ROOT="$dir" \
+    bash "$cc" "$@" >"$dir.out" 2>"$dir.err" || conc_rc=$?
+}
+
+# Common refusal checks: non-zero exit, empty stdout, the action really ran, no private index left.
+conc_refused() {
+  local dir="$1" action="$2"
+  [[ "$conc_rc" -ne 0 && ! -s "$dir.out" && -e "$action.done" && ! -e "$action.failed" \
+    && -z "$(leftover_private "$dir")" ]]
+}
+
+# (t) A merge starts on the real index mid-run: the frozen tree predates it, so refuse; the
+# merge belongs to the other operation and must stay.
+ct="$cr/merge-start"; conc_fixture "$ct"
+printf 'note\n' >"$ct/note.md"; git -C "$ct" add note.md
+printf 'git reset -q\ngit merge --no-commit --no-ff feature >/dev/null\n' >"$ct.act"
+ct_tip="$(git -C "$ct" rev-parse HEAD)"; ct_feature="$(git -C "$ct" rev-parse feature)"
+conc_run "$ct" "$ct.act" -m "merge starts mid-run"
+if conc_refused "$ct" "$ct.act" && [[ "$(git -C "$ct" rev-parse HEAD)" == "$ct_tip" ]] \
+  && [[ "$(git -C "$ct" rev-parse -q --verify MERGE_HEAD || true)" == "$ct_feature" ]] \
+  && git -C "$ct" diff --cached --name-only | grep -q '^feature.md$' \
+  && grep -q 'MERGE_HEAD' "$ct.err"; then
+  pass "merge started mid-run: refused, tip and the other merge's MERGE_HEAD and index kept"
+else
+  fail "merge started mid-run (rc=${conc_rc}, out=[$(cat "$ct.out")]): $(tr '\n' ' ' <"$ct.err" | cut -c1-300)"
+fi
+
+# (u) The merge is aborted mid-run: the frozen tree carried the merge, the parents must not
+# silently shrink to one.
+cu="$cr/merge-abort"; conc_fixture "$cu"
+if require_merge "$cu" main feature; then
+  printf 'git merge --abort\n' >"$cu.act"
+  cu_tip="$(git -C "$cu" rev-parse HEAD)"
+  conc_run "$cu" "$cu.act" -m "merge aborted mid-run"
+  if conc_refused "$cu" "$cu.act" && [[ "$(git -C "$cu" rev-parse HEAD)" == "$cu_tip" ]] \
+    && [[ ! -e "$cu/.git/MERGE_HEAD" ]] && git -C "$cu" diff --cached --quiet \
+    && grep -q 'MERGE_HEAD' "$cu.err"; then
+    pass "merge aborted mid-run: refused, tip kept, no one-parent commit, no merge files resurrected"
+  else
+    fail "merge aborted mid-run (rc=${conc_rc}, out=[$(cat "$cu.out")]): $(tr '\n' ' ' <"$cu.err" | cut -c1-300)"
+  fi
+fi
+
+# (v) Detached at a commit, then a branch at the same commit is checked out mid-run: the write
+# must not follow the new symref; the branch keeps its tip and the caller's staging is untouched.
+cv="$cr/detached-switch"; conc_fixture "$cv"
+git -C "$cv" checkout -q --detach
+git -C "$cv" branch side
+printf 'note\n' >"$cv/note.md"; git -C "$cv" add note.md
+printf 'git checkout -q side\n' >"$cv.act"
+cv_tip="$(git -C "$cv" rev-parse HEAD)"
+conc_run "$cv" "$cv.act" -m "detached then switched"
+if conc_refused "$cv" "$cv.act" && [[ "$(git -C "$cv" rev-parse side)" == "$cv_tip" ]] \
+  && [[ "$(git -C "$cv" symbolic-ref -q HEAD || true)" == "refs/heads/side" ]] \
+  && [[ "$(git -C "$cv" diff --cached --name-only)" == "note.md" ]]; then
+  pass "detached HEAD replaced by a branch mid-run: refused, branch tip kept, staging untouched"
+else
+  fail "detached then branch checkout (rc=${conc_rc}, out=[$(cat "$cv.out")], side=$(git -C "$cv" rev-parse side))"
+fi
+
+# (w) The real index is reset to empty mid-run: the frozen tree still holds what was staged
+# when commit-clean started, so the commit is that tree (never an empty commit), and the reset
+# index is left exactly as the other operation made it.
+cw="$cr/index-reset"; conc_fixture "$cw"
+printf 'note\n' >"$cw/note.md"; git -C "$cw" add note.md
+printf 'git read-tree --empty\n' >"$cw.act"
+cw_tip="$(git -C "$cw" rev-parse HEAD)"
+conc_run "$cw" "$cw.act" -m "index reset mid-run"
+if [[ "$conc_rc" -eq 0 && -e "$cw.act.done" && ! -e "$cw.act.failed" ]] \
+  && [[ "$(cat "$cw.out")" == "$(git -C "$cw" rev-parse HEAD)" ]] \
+  && [[ "$(git -C "$cw" rev-parse HEAD^)" == "$cw_tip" ]] \
+  && git -C "$cw" cat-file -e "HEAD:note.md" 2>/dev/null \
+  && [[ -z "$(git -C "$cw" ls-files)" ]]; then
+  pass "index reset mid-run: commit holds the frozen tree (not empty), reset index untouched"
+else
+  fail "index reset mid-run (rc=${conc_rc}): $(tr '\n' ' ' <"$cw.err" | cut -c1-300)"
+fi
+
+# (x) The branch advances mid-run (through the same stub-action route as the cases above).
+cx="$cr/advance"; conc_fixture "$cx"
+printf 'note\n' >"$cx/note.md"; git -C "$cx" add note.md
+cat >"$cx.act" <<'ACT'
+tip="$(git rev-parse HEAD)"
+other="$(git commit-tree "${tip}^{tree}" -p "$tip" -m concurrent)"
+git update-ref refs/heads/main "$other" "$tip"
+ACT
+conc_run "$cx" "$cx.act" -m "loses the race"
+if conc_refused "$cx" "$cx.act" && [[ "$(git -C "$cx" log -1 --format=%s)" == "concurrent" ]] \
+  && [[ "$(git -C "$cx" diff --cached --name-only)" == "note.md" ]] && grep -q 'moved' "$cx.err"; then
+  pass "branch advanced mid-run: refused, concurrent tip kept, staging untouched"
+else
+  fail "branch advanced mid-run (rc=${conc_rc}): $(tr '\n' ' ' <"$cx.err" | cut -c1-300)"
+fi
+
+# (y) Shallow clone: the tip's parent header names an object this clone does not have.
+cy_src="$cr/shallow-src"; make_fixture "$cy_src"
+printf 'two\n' >"$cy_src/two.txt"; git -C "$cy_src" add two.txt; git -C "$cy_src" commit -q -m two
+cy="$cr/shallow"
+git clone -q --depth 1 "file://$cy_src" "$cy" 2>/dev/null
+git -C "$cy" config user.name "Test User"; git -C "$cy" config user.email "codex@openai.com"
+mkdir -p "$cy/scripts/git"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$cy/scripts/git/$helper"
+done
+printf 'amended\n' >"$cy/two.txt"; git -C "$cy" add two.txt
+cy_tip="$(git -C "$cy" rev-parse HEAD)"
+cy_out="$(run_in_repo "$cy" bash "$cc" --amend -m "shallow amend" 2>"$cr/shallow.err")" && cy_rc=0 || cy_rc=$?
+if [[ "$cy_rc" -ne 0 && -z "$cy_out" && "$(git -C "$cy" rev-parse HEAD)" == "$cy_tip" ]] \
+  && grep -q 'not available' "$cr/shallow.err"; then
+  pass "--amend at a shallow tip refuses (parent object unavailable); tip unchanged"
+else
+  fail "shallow --amend (rc=${cy_rc}, out=[${cy_out}]): $(tr '\n' ' ' <"$cr/shallow.err" | cut -c1-300)"
+fi
+
+# (z) Amending a merge commit keeps every parent.
+cz="$cr/amend-merge"; conc_fixture "$cz"
+if require_merge "$cz" main feature; then
+  run_in_repo "$cz" bash "$cc" -m "the merge" >/dev/null 2>&1 || fail "could not create the merge commit to amend"
+  cz_parents="$(git -C "$cz" rev-list --parents -n1 HEAD | cut -d' ' -f2-)"
+  printf 'more\n' >"$cz/more.txt"; git -C "$cz" add more.txt
+  run_in_repo "$cz" bash "$cc" --amend -m "the merge, amended" >/dev/null 2>"$cr/amend-merge.err" && cz_rc=0 || cz_rc=$?
+  if [[ "$cz_rc" -eq 0 && "$(git -C "$cz" rev-list --parents -n1 HEAD | cut -d' ' -f2-)" == "$cz_parents" \
+    && "$(git -C "$cz" log -1 --format=%s)" == "the merge, amended" ]] \
+    && [[ "$(printf '%s\n' "$cz_parents" | wc -w | tr -d ' ')" -eq 2 ]]; then
+    pass "--amend of a merge commit keeps both parents"
+  else
+    fail "--amend of a merge commit (rc=${cz_rc}): $(tr '\n' ' ' <"$cr/amend-merge.err" | cut -c1-300)"
+  fi
+fi
+
+# (aa) update-ref fails on a held ref lock although the tip did not move: Git's message stays
+# and the text does not claim a moved tip.
+ca2="$cr/lock"; make_fixture "$ca2"
+git -C "$ca2" branch -M main
+printf 'note\n' >"$ca2/note.md"; git -C "$ca2" add note.md
+ca2_tip="$(git -C "$ca2" rev-parse HEAD)"
+: >"$(git -C "$ca2" rev-parse --absolute-git-dir)/refs/heads/main.lock"
+ca2_out="$(run_in_repo "$ca2" env PATH="$cc_bin:$PATH" bash "$cc" -m "locked" 2>"$cr/lock.err")" && ca2_rc=0 || ca2_rc=$?
+if [[ "$ca2_rc" -ne 0 && -z "$ca2_out" && "$(git -C "$ca2" rev-parse HEAD)" == "$ca2_tip" ]] \
+  && grep -q 'Unable to create' "$cr/lock.err" && grep -q 'did not move' "$cr/lock.err" \
+  && ! grep -q 'tip moved\|moved during' "$cr/lock.err"; then
+  pass "ref lock failure: Git's message kept, no false 'tip moved' claim"
+else
+  fail "ref lock failure (rc=${ca2_rc}): $(tr '\n' ' ' <"$cr/lock.err" | cut -c1-300)"
+fi
+
+# (ab) The Markdown gate fails when Git cannot enumerate its inputs, and passes on an empty diff.
+mk="$cr/mdenum"; make_fixture "$mk"
+printf 'note\n' >"$mk/note.md"; git -C "$mk" add note.md
+git -C "$mk" config diff.orderFile missing-order-file
+run_in_repo "$mk" env PATH="$cc_bin:$PATH" bash "$SCRIPT_DIR/check_markdown_lint.sh" >"$cr/mk.out" 2>"$cr/mk.err" && mk_rc=0 || mk_rc=$?
+if [[ "$mk_rc" -ne 0 ]] && grep -q 'could not list' "$cr/mk.err"; then
+  pass "markdown gate fails when git diff cannot enumerate the staged files"
+else
+  fail "markdown gate with a failing git diff (rc=${mk_rc}): $(tr '\n' ' ' <"$cr/mk.err" | cut -c1-200)"
+fi
+git -C "$mk" config --unset diff.orderFile
+git -C "$mk" reset -q
+printf 'plain\n' >"$mk/plain.txt"; git -C "$mk" add plain.txt
+run_in_repo "$mk" env PATH="$cc_bin:$PATH" bash "$SCRIPT_DIR/check_markdown_lint.sh" >/dev/null 2>&1 && mk_rc=0 || mk_rc=$?
+if [[ "$mk_rc" -eq 0 ]]; then
+  pass "markdown gate passes on a successful, empty Markdown diff"
+else
+  fail "markdown gate on an empty diff must pass (rc=${mk_rc})"
+fi
+git -C "$mk" reset -q
+printf 'note\n' >"$mk/note.md"; git -C "$mk" add note.md
+real_git="$(command -v git)"
+mkdir -p "$cr/gitshim"
+printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = ls-files ] && exit 1; done\nexec "%s" "$@"\n' "$real_git" >"$cr/gitshim/git"
+chmod 0755 "$cr/gitshim/git"
+run_in_repo "$mk" env PATH="$cr/gitshim:$cc_bin:$PATH" bash "$SCRIPT_DIR/check_markdown_lint.sh" >/dev/null 2>"$cr/mk2.err" && mk_rc=0 || mk_rc=$?
+if [[ "$mk_rc" -ne 0 ]] && grep -q 'could not list' "$cr/mk2.err"; then
+  pass "markdown gate fails when git ls-files cannot list the configs"
+else
+  fail "markdown gate with a failing git ls-files (rc=${mk_rc}): $(tr '\n' ' ' <"$cr/mk2.err" | cut -c1-200)"
+fi
+
+# (ac) A staged directory whose name starts with a dash is a path, not an option.
+cd2="$cr/dash"; make_fixture "$cd2"
+mkdir -p "$cd2/-drafts"; printf 'dash note\n' >"$cd2/-drafts/note.md"
+git -C "$cd2" add -- -drafts/note.md
+cd2_sha="$(run_in_repo "$cd2" env PATH="$wp3/bin:$PATH" bash "$cc" -m "dash dir" 2>"$cr/dash.err")" && cd2_rc=0 || cd2_rc=$?
+if [[ "$cd2_rc" -eq 0 && "$(git -C "$cd2" show "$cd2_sha:-drafts/note.md" 2>/dev/null)" == "dash note" ]]; then
+  pass "staged -drafts/note.md is linted as a path and committed"
+else
+  fail "leading-dash staged path (rc=${cd2_rc}): $(tr '\n' ' ' <"$cr/dash.err" | cut -c1-300)"
+fi
+
+# (ad) The verify step reads the frozen snapshot (a private index), and the PT-only block also
+# runs the private-literal gate.
+ce="$cr/order"; make_fixture "$ce"
+cat >"$ce/scripts/git/verify-staged-for-commit.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "${GIT_INDEX_FILE:-unset}" >"$(dirname "$0")/../../verify-index.txt"
+exit 0
+STUB
+install_gate_stub "$ce" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$1" >>"$(cd "$(dirname "$0")/../.." && pwd)/gates.log"
+exit 0
+STUB
+printf 'e\n' >"$ce/e.txt"; git -C "$ce" add e.txt
+run_in_repo "$ce" bash "$cc" -m "gate order" >/dev/null 2>"$cr/order.err" && ce_rc=0 || ce_rc=$?
+if [[ "$ce_rc" -eq 0 && "$(cat "$ce/verify-index.txt")" == */commit-clean.*/index ]]; then
+  pass "verify-staged-for-commit runs against the private index of the frozen snapshot"
+else
+  fail "verify-staged must see the private index (rc=${ce_rc}, GIT_INDEX_FILE=$(cat "$ce/verify-index.txt" 2>/dev/null))"
+fi
+if grep -qx 'private-literal' "$ce/gates.log"; then
+  pass "PT-only block runs the private-literal gate"
+else
+  fail "run_gates.sh must be called with private-literal (saw: $(tr '\n' ' ' <"$ce/gates.log"))"
+fi
+
+# (ae) The Bash 3.2 gate gets the recorded tip as its base; an unborn branch passes no base.
+cf="$cr/b32"; make_fixture "$cf"
+cat >"$cf/scripts/git/check_bash32_compat.py" <<'STUB'
+import os
+import sys
+
+with open(os.environ["B32_LOG"], "a", encoding="utf-8") as log:
+    log.write(" ".join(sys.argv[1:]) + "\n")
+STUB
+printf 'f\n' >"$cf/f.txt"; git -C "$cf" add f.txt
+cf_tip="$(git -C "$cf" rev-parse HEAD)"
+run_in_repo "$cf" env B32_LOG="$cr/b32.log" bash "$cc" -m "base passed" >/dev/null 2>&1 || true
+if [[ "$(cat "$cr/b32.log" 2>/dev/null)" == "--staged --base $cf_tip" ]]; then
+  pass "bash 3.2 gate is called with --staged --base <recorded tip>"
+else
+  fail "bash 3.2 gate args must be '--staged --base ${cf_tip}' (saw: $(cat "$cr/b32.log" 2>/dev/null))"
+fi
+cg="$cr/b32-unborn"; mkdir -p "$cg/scripts/git"
+git -C "$cg" init -q; git -C "$cg" config user.name "Test User"; git -C "$cg" config user.email "codex@openai.com"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$cg/scripts/git/$helper"
+done
+cp "$cf/scripts/git/check_bash32_compat.py" "$cg/scripts/git/check_bash32_compat.py"
+printf 'g\n' >"$cg/g.txt"; git -C "$cg" add g.txt
+run_in_repo "$cg" env B32_LOG="$cr/b32-unborn.log" bash "$cc" -m "unborn" >/dev/null 2>&1 || true
+if [[ "$(cat "$cr/b32-unborn.log" 2>/dev/null)" == "--staged" ]]; then
+  pass "bash 3.2 gate gets no --base on an unborn branch"
+else
+  fail "unborn bash 3.2 gate args must be '--staged' (saw: $(cat "$cr/b32-unborn.log" 2>/dev/null))"
 fi
 
 if [[ "$failures" -gt 0 ]]; then

@@ -32,17 +32,28 @@ FORBIDDEN_TOKENS = (
     "Lawrence " + "Melgarejo",
     "Lawrence" + "@bettermind.ph",
 )
-IDENTITY_DOC_EXCEPTIONS: set[str] = {
-    ".mailmap",
-    # Identity-allowlist artifacts: operator-approved identities belong here by design.
-    "scripts/git/audit_attribution.sh",
-    "scripts/git/audit_engine.py",
-    "scripts/git/check_identity.sh",
-    "scripts/git/identity-policy.json",
-    "scripts/git/identity-policy.schema.json",
-    # Identity-policy unit tests reference approved policy emails by design.
-    "tests/test_audit_engine.py",
-}
+IDENTITY_EXEMPT_LIST = Path(__file__).resolve().parent / "identity_exempt_paths.txt"
+
+
+def load_identity_exempt_paths(path: Path = IDENTITY_EXEMPT_LIST) -> set[str]:
+    """Return the repo-relative paths listed in ``path`` (one per line, ``#`` comments).
+
+    Fails closed: a missing or unreadable list raises ``SystemExit`` instead of
+    silently exempting nothing or everything.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SystemExit(f"repo_hygiene: identity exempt list unreadable: {path}: {exc}") from exc
+    return {
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+
+
+# One source of truth: scripts/review/identity_exempt_paths.txt (also read by the staged gate).
+IDENTITY_DOC_EXCEPTIONS: set[str] = load_identity_exempt_paths()
 # Personal-path leak protection (OpSec) — block any tracked file from containing
 # an absolute path under /Users/<anything>/ or /home/<anything>/. Developer
 # workstation paths in public docs are a dox risk and hurt portability.

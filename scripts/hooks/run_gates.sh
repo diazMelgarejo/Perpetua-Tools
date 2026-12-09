@@ -11,7 +11,7 @@
 # Usage: run_gates.sh <gate-name> [args...]
 #   lan-topology            private LAN IPs in tracked config
 #   memory-records          staged .agent/memory/** record validation
-#   private-literal         staged-blob private-literal gate (scripts/git, orama canonical)
+#   private-literal         staged-blob private-literal gate incl. owner identity (scripts/git, orama canonical)
 #   bash32                  bash-4 constructs on staged added shell lines (scripts/git, orama canonical)
 #   episodic-append-only --base <rev> (--head <rev>|--index|--worktree)   pinned-boundary byte check
 #   repo-hygiene <root>     canonical hygiene (same check CI runs)
@@ -34,7 +34,9 @@ case "${1:-}" in
     ;;
   private-literal)
     shift
-    exec python3 "$ROOT/scripts/git/private_literal_gate.py" --staged --repo "$ROOT" "$@"
+    # Owner-identity keys apply to every staged path not in the exempt list (read from the index).
+    exec python3 "$ROOT/scripts/git/private_literal_gate.py" --staged --repo "$ROOT" \
+      --identity-exempt-list scripts/review/identity_exempt_paths.txt "$@"
     ;;
   bash32)
     shift

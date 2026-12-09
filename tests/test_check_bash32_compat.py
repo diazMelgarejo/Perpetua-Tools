@@ -54,6 +54,22 @@ BAD = [
     "local -i -n ref=$1",
     "cat <<EOF\n${v,,}\nEOF",
     'printf \'%s\\n\' "${v,,}"',
+    'read -r line <<< "$value"\nmapfile -t rows < f',
+    'cat <<< "$value"\nmapfile -t rows < f',
+    "map\\\nfile -t rows < f",
+    "declare \\\n  -A seen=()",
+    "cat <<EOF\n$(\n  mapfile -t rows < f\n)\nEOF",
+    "cat <<EOF\n`mapfile -t rows < f`\nEOF",
+    "cat <<EOF\n$(printf '%s' ok; mapfile -t rows < f)\nEOF",
+    "cat <<EOF\nvalue ${v,,}\nEOF",
+    "cat <<EOF\n$(printf '%s' \"${v,,}\")\nEOF",
+    "x=1; wait -n",
+    "(wait -n)",
+    "if shopt -s globstar; then :; fi",
+    "true && shopt -s lastpipe",
+    "printf '%s\\n' 'bash32: ok' \"${v,,}\"",
+    "case $x in a) echo a ;&\n b) echo b ;; esac",
+    "case $x in a) echo a ;;&\n *) echo b ;; esac",
 ]
 GOOD = [
     "x=\"$(printf '%s' \"$y\" | tr '[:upper:]' '[:lower:]')\"",
@@ -72,6 +88,20 @@ GOOD = [
     "cat <<'EOF'\nmapfile -t a < f\n${v,,}\nEOF",
     "cat <<EOF\nmapfile -t a < f\nEOF",
     "x=$((1<<2)); echo ${#x}",
+    'read -r line <<< "$value"\necho ok',
+    'cat <<< "$value"\ncat <<EOF\nmapfile -t a < f\nEOF',
+    "echo a \\\n  b",
+    "declare \\\n  -a seen=()",
+    "cat <<EOF\n$(printf '%s' '${v,,}')\nEOF",
+    "cat <<EOF\n$(\n  printf '%s' 'mapfile -t a'\n)\nEOF",
+    "cat <<EOF\nplain `echo hi` text and \\$(mapfile -t a)\nEOF",
+    "cat <<'EOF'\n$(\n  mapfile -t rows < f\n)\n`mapfile`\nEOF",
+    "printf '%s\\n' wait -n",
+    "echo shopt -s globstar",
+    "echo 'case a ;& b' \";;&\"",
+    "case $x in a) echo a ;;\n b) echo b ;; esac",
+    "# case a ;& b",
+    "echo ok  # bash32: ok (Linux-only)\n",
 ]
 
 
@@ -345,3 +375,86 @@ def test_not_a_repository_fails_closed(tmp_path: Path) -> None:
     result = _run(tmp_path, "--staged")
     assert result.returncode == 1
     assert "failed closed" in result.stderr
+
+
+# --- round 3: here-string, heredoc substitutions, rename identity, --base -------------
+
+
+def test_heredoc_substitution_keeps_physical_line_numbers() -> None:
+    """A multiline $( ) in an unquoted heredoc is reported at its physical line."""
+    src = "cat <<EOF\ntext\n$(\n  :\n  mapfile -t rows < f\n)\nEOF\n"
+    found = mod.scan_script(src, {5})
+    assert found and found[0][0] == 5
+    assert mod.scan_script(src, {2}) == []
+
+
+def test_pragma_only_from_a_real_comment() -> None:
+    """The marker inside quotes is data; a trailing comment pragma still suppresses."""
+    quoted = "printf '%s\\n' 'bash32: ok' \"${v,,}\"\n"
+    assert mod.scan_script(quoted, {1})
+    real = 'echo "${v,,}"  # bash32: ok (Linux-only)\n'
+    assert mod.scan_script(real, {1}) == []
+
+
+def test_rename_and_new_directory_prefix_does_not_borrow_hunks(repo: Path) -> None:
+    """Untouched moved.sh stays clean when a new x.sh/child.sh shares the old name prefix."""
+    _stage(repo, "x.sh", "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    _commit(repo)
+    _git(repo, "mv", "x.sh", "moved.sh")
+    _stage(repo, "x.sh/child.sh", "#!/usr/bin/env bash\necho a\necho b\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 0, result.stderr
+    assert "moved.sh" not in result.stderr
+
+
+def test_rename_and_new_directory_prefix_still_flags_child(repo: Path) -> None:
+    """The same layout still flags a bad line added in the child file itself."""
+    _stage(repo, "x.sh", "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    _commit(repo)
+    _git(repo, "mv", "x.sh", "moved.sh")
+    _stage(repo, "x.sh/child.sh", "#!/usr/bin/env bash\necho a\nmapfile -t b < f\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "x.sh/child.sh:3" in result.stderr and "moved.sh" not in result.stderr
+
+
+def _repo_with_bad_line_in_head(repo: Path) -> str:
+    """Commit a bad script on top of the fixture; return the earlier commit id."""
+    earlier = _git_out(repo, "rev-parse", "HEAD")
+    _stage(repo, "later.sh", "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    _commit(repo)
+    return earlier
+
+
+def test_staged_without_base_compares_against_head(repo: Path) -> None:
+    """Without --base the bad line already in HEAD is not an added line."""
+    _repo_with_bad_line_in_head(repo)
+    _stage(repo, "other.sh", "#!/usr/bin/env bash\necho ok\n")
+    assert _run(repo, "--staged").returncode == 0
+
+
+def test_staged_base_compares_against_that_commit(repo: Path) -> None:
+    """With --base REV the index is compared with REV, so HEAD's bad line is found."""
+    earlier = _repo_with_bad_line_in_head(repo)
+    result = _run(repo, "--staged", "--base", earlier)
+    assert result.returncode == 1
+    assert "later.sh:2" in result.stderr
+
+
+def test_staged_base_equal_to_head_matches_default(repo: Path) -> None:
+    """--base HEAD behaves like the default."""
+    _repo_with_bad_line_in_head(repo)
+    assert _run(repo, "--staged", "--base", "HEAD").returncode == 0
+
+
+def test_staged_bad_base_fails_closed(repo: Path) -> None:
+    """An unknown REV, or one that is not a commit, exits 1 naming --base."""
+    for rev in ("no-such-rev", "-bad", "HEAD:legacy.sh"):
+        result = _run(repo, "--staged", f"--base={rev}")
+        assert result.returncode == 1, rev
+        assert "--base" in result.stderr and "failed closed" in result.stderr, rev
+
+
+def test_base_requires_staged(repo: Path) -> None:
+    """--base without --staged is a usage error."""
+    assert _run(repo, "--range", "HEAD", "HEAD", "--base", "HEAD").returncode == 2

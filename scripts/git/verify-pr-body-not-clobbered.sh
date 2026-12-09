@@ -63,7 +63,11 @@ rc=0
 if [[ -n "$pr_number" ]]; then
   check_pr "$pr_number" || rc=1
 else
-  mapfile -t open_prs < <(gh pr list --repo "$repo" --state open --json number -q '.[].number' 2>/dev/null || true)
+  # while-read, not mapfile: macOS /bin/bash is 3.2 (no mapfile; empty arrays trip set -u).
+  open_prs=()
+  while IFS= read -r num; do
+    if [[ -n "$num" ]]; then open_prs+=("$num"); fi
+  done < <(gh pr list --repo "$repo" --state open --json number -q '.[].number' 2>/dev/null || true)
   if [[ ${#open_prs[@]} -eq 0 ]]; then
     echo "OK  no open PRs in ${repo}"
     exit 0
