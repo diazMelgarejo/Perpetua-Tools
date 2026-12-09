@@ -42,7 +42,7 @@ FEATURES_PATH = MEMORY_DIR / ".features.json"
 MEMORY_SUFFIXES = (".md", ".jsonl")
 CJK_RE = re.compile(r"[\u3400-\u9fff]")
 FALLBACK_TIMEOUT_SECONDS = 10
-INDEX_VERSION = 3
+INDEX_VERSION = 4
 
 
 def feature_enabled() -> bool:
@@ -130,7 +130,7 @@ def _current_lesson_texts(path: Path) -> list[str]:
     texts = []
     for key, row in latest.items():
         status = str(row.get("status", "unknown"))
-        if status == "accepted" and key in superseded:
+        if status in ("accepted", "provisional") and key in superseded:
             status = "superseded"
         texts.append(f"[{status.upper()}] {row.get('claim', '')}")
     return texts
@@ -245,15 +245,42 @@ def _is_operator(tok: str) -> bool:
     return tok in FTS_OPERATORS or tok.startswith("NEAR(")
 
 
+# FTS5 ends a bareword at "(", so `NOT(beta)` is the operator NOT followed by a group.
+_OPERATOR_PAREN = re.compile(r"^(\(*)(AND|OR|NOT)(\(.*)$")
+
+
+def _split_operator_parens(tokens: list[str]) -> list[str]:
+    """Split an operator glued to its group (`NOT(beta?)` -> `NOT`, `(beta?)`)."""
+    out: list[str] = []
+    for tok in tokens:
+        match = _OPERATOR_PAREN.match(tok)
+        if match:
+            out.append(match.group(1) + match.group(2))
+            out.extend(_split_operator_parens([match.group(3)]))
+        else:
+            out.append(tok)
+    return out
+
+
+def _is_operator_token(tok: str) -> bool:
+    """True when a token is an operator once its grouping parens are set aside."""
+    core = tok.lstrip("(")
+    return _is_operator(core) or _is_operator(core.rstrip(")"))
+
+
 def _quote_token(tok: str) -> str:
     """Quote one token's word, leaving grouping parens and operators bare."""
     if _is_operator(tok):
         return tok
-    core = tok.lstrip("(").rstrip(")")
+    lead = tok[: len(tok) - len(tok.lstrip("("))]
+    core = tok[len(lead):]
+    trail = ""
+    # Strip only grouping parens: a `)` whose `(` sits in the same token stays in the word.
+    while core.endswith(")") and core.count(")") > core.count("("):
+        core = core[:-1]
+        trail += ")"
     if not core:
         return tok  # paren-only token: never emit an empty FTS5 string
-    lead = tok[: len(tok) - len(tok.lstrip("("))]
-    trail = tok[len(lead) + len(core):]
     if _is_operator(core):
         return tok
     return lead + '"' + core.replace('"', '""') + '"' + trail
@@ -261,7 +288,7 @@ def _quote_token(tok: str) -> str:
 
 def _quote_tokens(query: str) -> str:
     """Quote each whitespace token as an FTS5 string, keeping operators and grouping parens bare."""
-    return " ".join(_quote_token(tok) for tok in query.split())
+    return " ".join(_quote_token(tok) for tok in _split_operator_parens(query.split()))
 
 
 TOP_UP_TO = 5  # matches the recall grade's top-k
@@ -313,7 +340,8 @@ def search_fts5(query: str):
                 except sqlite3.OperationalError:
                     rows = []
             # LIKE cannot honour an exclusion, so operator queries never use it.
-            if not rows and not any(_is_operator(tok) for tok in query.split()):
+            if not rows and not any(_is_operator_token(tok)
+                                    for tok in _split_operator_parens(query.split())):
                 rows = _like_rows(conn, query)
 
         def live_count():

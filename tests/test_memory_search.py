@@ -659,3 +659,50 @@ def test_quote_tokens_never_emits_empty_string_for_paren_only_tokens(monkeypatch
     mod, _memory = _load_module(monkeypatch, tmp_path)
     assert mod._quote_tokens("( alpha )") == '( "alpha" )'
     assert '""' not in mod._quote_tokens("(( alpha ))")
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_punctuation_retry_keeps_embedded_parens_inside_quotes(monkeypatch, tmp_path):
+    """An embedded `)` whose `(` is in the same token stays inside the quoted word."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": "alpha beta", "b.md": "gamma"})
+    assert mod._quote_tokens("alpha(beta)") == '"alpha(beta)"'
+    assert mod._quote_tokens("(alpha OR beta) NOT forbidden?") == '("alpha" OR "beta") NOT "forbidden?"'
+    assert [path for path, _ in mod.search_fts5("alpha(beta)")] == ["semantic/a.md"]
+
+
+@pytest.mark.parametrize("query", ["alpha (NOT beta)", "alpha NOT(beta?)", "alpha AND(beta?)"])
+def test_operators_attached_to_parens_never_fall_back_to_like(monkeypatch, tmp_path, query):
+    """An operator glued to a paren is still an operator, so LIKE cannot ignore the exclusion."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": f"literal text: {query}"})
+    if mod.check_fts5():
+        assert all(path != "semantic/a.md" or "NOT" not in query
+                   for path, _ in mod.search_fts5(query))
+    assert any(mod._is_operator(tok) or mod._is_operator(tok.lstrip("(").rstrip(")"))
+               for tok in mod._split_operator_parens(query.split()))
+
+
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
+def test_retry_splits_an_operator_from_its_group(monkeypatch, tmp_path):
+    """`NOT(beta?)` is retried as `NOT ("beta?")`, so the exclusion still applies."""
+    mod = _topup_module(monkeypatch, tmp_path, {
+        "a.md": "alpha beta", "b.md": "alpha gamma",
+    })
+    assert mod._quote_tokens("alpha NOT(beta?)") == '"alpha" NOT ("beta?")'
+    assert [path for path, _ in mod.search_fts5("alpha NOT(beta?)")] == ["semantic/b.md"]
+
+
+def test_provisional_row_superseded_by_accepted_correction_is_retired(monkeypatch, tmp_path):
+    """Search agrees with the rendered view: a provisional row replaced by an accepted one is superseded."""
+    mod, memory = _load_module(monkeypatch, tmp_path)
+    semantic = memory / "semantic"
+    semantic.mkdir()
+    rows = [{"id": "old", "status": "provisional", "claim": "older pulsar"},
+            {"id": "gone", "status": "retracted", "claim": "retracted pulsar"},
+            {"id": "new", "status": "accepted", "claim": "newer pulsar", "supersedes": "old"},
+            {"id": "newer", "status": "accepted", "claim": "fix pulsar", "supersedes": "gone"}]
+    (semantic / "lessons.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    (semantic / "LESSONS.md").write_text("## Auto-promoted entries will be appended below\n", encoding="utf-8")
+    assert {text for _, text in mod.search_fallback("pulsar")} == {
+        "[SUPERSEDED] older pulsar", "[RETRACTED] retracted pulsar",
+        "[ACCEPTED] newer pulsar", "[ACCEPTED] fix pulsar",
+    }
