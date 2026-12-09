@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Preventive markdown gate: lint every STAGED .md file with the same config CI uses
+# Canonical rule: bin/orama-system/references/markdown-editing-rule.md (orama-system).
 # (.markdownlint-cli2.jsonc, so its ignores apply). Fails closed: if markdownlint-cli2
 # is missing the commit is rejected with install instructions, never silently skipped.
 # Same script in orama-system and Perpetua-Tools; wired into .githooks/pre-commit.

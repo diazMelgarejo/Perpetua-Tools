@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Create a commit without running git commit hooks (avoids Cursor co-author injection).
+# Before commit-tree it runs the same gates as pre-commit; each names its canonical rule:
+#   verify-staged-for-commit.sh  docs/wiki/12-cursor-cloud-commit-attribution.md
+#   private_literal_gate.py      docs/wiki/08-git-hygiene-and-branching.md
+#   check_markdown_lint.sh       bin/orama-system/references/markdown-editing-rule.md
+#   check_bash32_compat.py       bin/orama-system/skills/git-history-surgery/references/bash-32-git-script-portability.md
+#   scripts/hooks/run_gates.sh   (Perpetua-Tools only) see that dispatcher's gate table
 set -euo pipefail
 
 usage() {
@@ -114,6 +120,68 @@ else
   bash "$SCRIPT_DIR/verify-staged-for-commit.sh"
 fi
 
+# Private-literal gate: scan the FULL staged blob of every staged path (the bytes
+# commit-tree will record), not the worktree. Fails closed on operator machines that
+# opted in (OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 or git config --global
+# openclaw.privateLiteralsRequired true). Never prints the matched value.
+literal_gate="$SCRIPT_DIR/private_literal_gate.py"
+[[ -f "$literal_gate" ]] || {
+  echo "error: private-literal gate missing: scripts/git/private_literal_gate.py (re-sync guards)" >&2
+  exit 1
+}
+if ! python3 "$literal_gate" --staged; then
+  echo "commit-clean: refusing to commit; private-literal gate failed (branch tip unchanged)" >&2
+  exit 1
+fi
+
+if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
+  bash "$SCRIPT_DIR/check_markdown_lint.sh" || {
+    echo "commit-clean: refusing to commit; markdown lint failed (branch tip unchanged)" >&2
+    exit 1
+  }
+fi
+
+# Bash 3.2 compatibility on lines this commit adds to shell scripts (forward-only).
+if [[ -f "$SCRIPT_DIR/check_bash32_compat.py" ]]; then
+  python3 "$SCRIPT_DIR/check_bash32_compat.py" --staged || {
+    echo "commit-clean: refusing to commit; bash 3.2 compatibility check failed (branch tip unchanged)" >&2
+    exit 1
+  }
+fi
+
+# Repos that ship scripts/hooks/run_gates.sh (Perpetua-Tools) run the same gates as
+# pre-commit before commit-tree; repos without it (orama-system) skip this block.
+if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
+  # Episodic append-only base (same rule as PT .githooks/pre-commit): merge-base with
+  # origin/main when it resolves, else HEAD with a stderr warning (each commit is still
+  # checked against its parent; CI re-checks the whole PR against the merge base).
+  # With no HEAD (no commits yet) only the episodic gate is skipped, with a warning.
+  base=""
+  if base="$(git merge-base origin/main HEAD 2>/dev/null)" && [[ -n "$base" ]]; then
+    :
+  elif base="$(git rev-parse --verify -q HEAD 2>/dev/null)" && [[ -n "$base" ]]; then
+    echo "warning: origin/main unavailable; episodic append-only base is HEAD (CI re-checks against the merge base)" >&2
+  else
+    base=""
+    echo "warning: origin/main and HEAD unavailable; skipping episodic append-only gate (CI re-checks against the merge base)" >&2
+  fi
+  run_gate() {
+    bash "$repo_root/scripts/hooks/run_gates.sh" "$@" || {
+      echo "commit-clean: refusing to commit; gate '$1' failed (branch tip unchanged)" >&2
+      exit 1
+    }
+  }
+  run_gate repo-hygiene "$repo_root"
+  run_gate memory-records
+  run_gate script-mode
+  if [[ -n "$base" ]]; then
+    run_gate episodic-append-only --base "$base" --index
+  fi
+  if [[ -f "$repo_root/scripts/hooks/no_committed_lan_topology.py" ]]; then
+    run_gate lan-topology
+  fi
+fi
+
 tree="$(git write-tree)"
 
 merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
@@ -151,7 +219,8 @@ if [[ "$dry_run" -eq 1 ]]; then
 fi
 
 commit_tree_args=("$tree")
-for parent_sha in "${parents[@]}"; do
+# ${arr[@]+...}: an empty array is "unbound" under set -u in macOS bash 3.2 (root commit).
+for parent_sha in ${parents[@]+"${parents[@]}"}; do
   commit_tree_args+=(-p "$parent_sha")
 done
 

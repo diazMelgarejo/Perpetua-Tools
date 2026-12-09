@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # check_file_deletion_guard.sh — block unreviewed whole-file removals.
+# Canonical rule: bin/orama-system/skills/git-file-deletion-guard/SKILL.md (orama-system).
 #
 # Usage:
 #   check_file_deletion_guard.sh --staged

@@ -5,6 +5,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 failures=0
 
+# Isolate from the host: no operator opt-in marker, no real registry.
+export GIT_CONFIG_GLOBAL=/dev/null
+unset OPENCLAW_PRIVATE_LITERALS_REQUIRED OPENCLAW_VERBOTEN_LITERALS OPENCLAW_ROOT GITHUB_ACTIONS
+
 fail() {
   echo "FAIL: $*" >&2
   failures=$((failures + 1))
@@ -45,7 +49,7 @@ git -C "$tmp" init -q
 git -C "$tmp" config user.name "Test User"
 git -C "$tmp" config user.email "codex@openai.com"
 mkdir -p "$tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$tmp/scripts/git/$helper"
 done
 printf 'base\n' >"$tmp/README.md"
@@ -102,7 +106,7 @@ git -C "$merge_tmp" init -q
 git -C "$merge_tmp" config user.name "Test User"
 git -C "$merge_tmp" config user.email "codex@openai.com"
 mkdir -p "$merge_tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$merge_tmp/scripts/git/$helper"
 done
 printf 'main\n' >"$merge_tmp/README.md"
@@ -231,7 +235,7 @@ git -C "$octopus_tmp" init -q
 git -C "$octopus_tmp" config user.name "Test User"
 git -C "$octopus_tmp" config user.email "codex@openai.com"
 mkdir -p "$octopus_tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$octopus_tmp/scripts/git/$helper"
 done
 printf 'base\n' >"$octopus_tmp/README.md"
@@ -281,7 +285,7 @@ git -C "$cline_tmp" init -q
 git -C "$cline_tmp" config user.name "cyre"
 git -C "$cline_tmp" config user.email "Lawrence@cyre.me"
 mkdir -p "$cline_tmp/scripts/git"
-for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh check_commit_message.sh audit_engine.py identity-policy.json; do
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_commit_message.sh audit_engine.py identity-policy.json; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$cline_tmp/scripts/git/$helper"
 done
 printf 'base\n' >"$cline_tmp/base.txt"
@@ -298,6 +302,166 @@ else
   fail "audit_relaxed must accept valid Cline-authored commit"
 fi
 rm -rf "$cline_tmp"
+
+# Private-literal gate: decisive acceptance test (fake values only, required mode).
+gate_tmp="$(mktemp -d)"
+gate_registry="$(mktemp)"
+printf 'forbidden_attribution=zzmachinestem\nverboten_word=zzsample\n' >"$gate_registry"
+git -C "$gate_tmp" init -q
+git -C "$gate_tmp" config user.name "Test User"
+git -C "$gate_tmp" config user.email "codex@openai.com"
+mkdir -p "$gate_tmp/scripts/git"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$gate_tmp/scripts/git/$helper"
+done
+printf 'base\n' >"$gate_tmp/README.md"
+git -C "$gate_tmp" add README.md
+git -C "$gate_tmp" commit -q -m "init"
+gate_head="$(git -C "$gate_tmp" rev-parse HEAD)"
+
+printf 'line one\nleaked ZZMachineStem here\n' >"$gate_tmp/notes.md"
+git -C "$gate_tmp" add notes.md
+printf 'clean worktree only\n' >"$gate_tmp/notes.md"   # staged blob still holds the literal
+gate_out="$(run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_registry" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "must be refused" 2>&1)" && gate_rc=0 || gate_rc=$?
+if [[ "$gate_rc" -eq 0 ]]; then
+  fail "commit-clean must refuse a staged private literal removed from the worktree"
+else
+  pass "commit-clean refuses a staged private literal (worktree already clean)"
+fi
+if [[ "$(git -C "$gate_tmp" rev-parse HEAD)" != "$gate_head" ]]; then
+  fail "branch tip must be unchanged after a private-literal refusal"
+else
+  pass "branch tip unchanged after refusal"
+fi
+if [[ "$gate_out" == *"notes.md:2"* ]]; then
+  pass "refusal output names the path and line"
+else
+  fail "refusal output must name notes.md:2"
+fi
+if printf '%s' "$gate_out" | grep -qi zzmachinestem; then
+  fail "refusal output must not contain the matched value"
+else
+  pass "refusal output omits the matched value"
+fi
+
+# Required mode with no registry refuses even a clean change.
+git -C "$gate_tmp" reset -q
+git -C "$gate_tmp" checkout -q -- . 2>/dev/null || true
+printf 'clean change\n' >"$gate_tmp/clean.md"
+git -C "$gate_tmp" add clean.md
+if run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_tmp/absent" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "no registry" >/dev/null 2>&1; then
+  fail "required mode with a missing registry must refuse"
+else
+  pass "required mode refuses when the registry is missing"
+fi
+
+# Bash 3.2 gate: a staged shell line using a bash-4 construct is refused, tip unchanged.
+b32_tmp="$(mktemp -d)"
+git -C "$b32_tmp" init -q
+git -C "$b32_tmp" config user.name "Test User"
+git -C "$b32_tmp" config user.email "codex@openai.com"
+mkdir -p "$b32_tmp/scripts/git"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_bash32_compat.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$b32_tmp/scripts/git/$helper"
+done
+printf 'base\n' >"$b32_tmp/README.md"
+git -C "$b32_tmp" add README.md
+git -C "$b32_tmp" commit -q -m "init"
+b32_tip="$(git -C "$b32_tmp" rev-parse HEAD)"
+printf '#!/usr/bin/env bash\nx="${1,,}"\n' >"$b32_tmp/tool.sh"  # bash32: ok (fixture: the construct under test)
+git -C "$b32_tmp" add tool.sh
+if run_in_repo "$b32_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "bash4" >/dev/null 2>"$b32_tmp/err.log"; then
+  fail "commit-clean must refuse a staged bash-4 construct"
+elif [[ "$(git -C "$b32_tmp" rev-parse HEAD)" == "$b32_tip" ]] && grep -q 'tool.sh:2' "$b32_tmp/err.log"; then
+  pass "commit-clean refuses a staged bash-4 construct (tip unchanged, path:line reported)"
+else
+  fail "bash-4 refusal must keep the tip and report tool.sh:2"
+fi
+rm -rf "$b32_tmp"
+
+# A clean staged change commits normally (orama path: no run_gates.sh).
+gate_sha="$(run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_registry" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "clean staged change" 2>/dev/null)" || gate_sha=""
+if [[ -n "$gate_sha" && "$(git -C "$gate_tmp" rev-parse HEAD)" == "$gate_sha" ]]; then
+  pass "clean staged change commits with the gate required"
+else
+  fail "clean staged change must commit when the registry is configured"
+fi
+rm -rf "$gate_tmp" "$gate_registry"
+
+# PT-style block (stub scripts/hooks/run_gates.sh) with no origin/main: commit-clean must
+# fall back to HEAD with a stderr warning and pass --base <HEAD sha> to the episodic gate.
+base_tmp="$(mktemp -d)"
+git -C "$base_tmp" init -q
+git -C "$base_tmp" config user.name "Test User"
+git -C "$base_tmp" config user.email "codex@openai.com"
+mkdir -p "$base_tmp/scripts/git" "$base_tmp/scripts/hooks"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$base_tmp/scripts/git/$helper"
+done
+cat >"$base_tmp/scripts/hooks/run_gates.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$(dirname "$0")/../../gate-args.log"
+STUB
+chmod 0755 "$base_tmp/scripts/hooks/run_gates.sh"
+printf 'base\n' >"$base_tmp/README.md"
+git -C "$base_tmp" add README.md
+git -C "$base_tmp" commit -q -m "init"
+base_head="$(git -C "$base_tmp" rev-parse HEAD)"
+if git -C "$base_tmp" rev-parse --verify -q origin/main >/dev/null 2>&1; then
+  fail "fixture must have no origin/main"
+fi
+printf 'change\n' >"$base_tmp/change.md"
+git -C "$base_tmp" add change.md
+base_err="$base_tmp/stderr.log"
+base_sha="$(run_in_repo "$base_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "fallback base" 2>"$base_err")" && base_rc=0 || base_rc=$?
+if [[ "$base_rc" -eq 0 && -n "$base_sha" && "$(git -C "$base_tmp" rev-parse HEAD)" == "$base_sha" ]]; then
+  pass "commit-clean proceeds without origin/main (HEAD fallback)"
+else
+  fail "commit-clean must proceed without origin/main (rc=${base_rc})"
+fi
+if grep -q 'warning: origin/main unavailable; episodic append-only base is HEAD' "$base_err"; then
+  pass "HEAD fallback warning appears on stderr"
+else
+  fail "HEAD fallback warning must appear on stderr"
+fi
+if grep -qx "episodic-append-only --base ${base_head} --index" "$base_tmp/gate-args.log"; then
+  pass "episodic gate receives --base <HEAD sha>"
+else
+  fail "episodic gate must receive --base ${base_head}"
+fi
+rm -rf "$base_tmp"
+
+# No HEAD at all (no commits yet): only the episodic gate is skipped, with a warning.
+nohead_tmp="$(mktemp -d)"
+git -C "$nohead_tmp" init -q
+git -C "$nohead_tmp" config user.name "Test User"
+git -C "$nohead_tmp" config user.email "codex@openai.com"
+mkdir -p "$nohead_tmp/scripts/git" "$nohead_tmp/scripts/hooks"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$nohead_tmp/scripts/git/$helper"
+done
+cat >"$nohead_tmp/scripts/hooks/run_gates.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$(dirname "$0")/../../gate-args.log"
+STUB
+chmod 0755 "$nohead_tmp/scripts/hooks/run_gates.sh"
+printf 'first\n' >"$nohead_tmp/first.md"
+git -C "$nohead_tmp" add first.md
+nohead_err="$nohead_tmp/stderr.log"
+if run_in_repo "$nohead_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "root commit" >/dev/null 2>"$nohead_err"; then
+  pass "commit-clean proceeds with no HEAD"
+else
+  fail "commit-clean must proceed with no HEAD"
+fi
+if grep -q 'skipping episodic append-only gate' "$nohead_err" && ! grep -q 'episodic-append-only' "$nohead_tmp/gate-args.log"; then
+  pass "no-HEAD case warns and skips only the episodic gate"
+else
+  fail "no-HEAD case must warn and skip the episodic gate"
+fi
+rm -rf "$nohead_tmp"
 
 if [[ "$failures" -gt 0 ]]; then
   echo "commit_clean_test: $failures failure(s)" >&2

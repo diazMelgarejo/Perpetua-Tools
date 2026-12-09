@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Mandatory pre-commit gate: fail unless the index has a real delta vs HEAD.
 # Run AFTER git add and BEFORE commit-clean.sh.
+# Canonical rule: docs/wiki/12-cursor-cloud-commit-attribution.md (orama-system).
 set -euo pipefail
 
 usage() {
