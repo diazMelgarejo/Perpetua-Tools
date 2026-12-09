@@ -42,7 +42,7 @@ FEATURES_PATH = MEMORY_DIR / ".features.json"
 MEMORY_SUFFIXES = (".md", ".jsonl")
 CJK_RE = re.compile(r"[\u3400-\u9fff]")
 FALLBACK_TIMEOUT_SECONDS = 10
-INDEX_VERSION = 3
+INDEX_VERSION = 4
 
 
 def feature_enabled() -> bool:
@@ -130,7 +130,7 @@ def _current_lesson_texts(path: Path) -> list[str]:
     texts = []
     for key, row in latest.items():
         status = str(row.get("status", "unknown"))
-        if status == "accepted" and key in superseded:
+        if status in ("accepted", "provisional") and key in superseded:
             status = "superseded"
         texts.append(f"[{status.upper()}] {row.get('claim', '')}")
     return texts
@@ -227,43 +227,157 @@ def build_index() -> int:
     return indexed
 
 
+_RANKED_SQL = (
+    "SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
+    "THEN content ELSE snippet(memories, 1, '>>>', '<<<', '...', 30) END "
+    "FROM memories WHERE memories MATCH ? ORDER BY rank"
+)
+
+
+# NEAR is an operator only as the group NEAR(...), so a bare NEAR is a word; implicit AND binds
+# tighter than NOT (`a NOT b c` = `a NOT (b AND c)`). Operators are case-sensitive.
+FTS_OPERATORS = frozenset({"AND", "OR", "NOT"})
+_RETIRED_PREFIXES = ("[SUPERSEDED] ", "[RETRACTED] ")
+
+
+def _is_operator(tok: str) -> bool:
+    """AND/OR/NOT, or a NEAR( group opener; a bare NEAR is just a word."""
+    return tok in FTS_OPERATORS or tok.startswith("NEAR(")
+
+
+# FTS5 ends a bareword at "(", so `NOT(beta)` is the operator NOT followed by a group.
+_OPERATOR_PAREN = re.compile(r"^(\(*)(AND|OR|NOT)(\(.*)$")
+
+
+def _split_operator_parens(tokens: list[str]) -> list[str]:
+    """Split an operator glued to its group (`NOT(beta?)` -> `NOT`, `(beta?)`)."""
+    out: list[str] = []
+    for tok in tokens:
+        match = _OPERATOR_PAREN.match(tok)
+        if match:
+            out.append(match.group(1) + match.group(2))
+            out.extend(_split_operator_parens([match.group(3)]))
+        else:
+            out.append(tok)
+    return out
+
+
+def _is_operator_token(tok: str) -> bool:
+    """True when a token is an operator once its grouping parens are set aside."""
+    core = tok.lstrip("(")
+    return _is_operator(core) or _is_operator(core.rstrip(")"))
+
+
+def _query_has_operator(query: str) -> bool:
+    """True when the query uses an FTS operator once grouping parens are normalized."""
+    return any(_is_operator_token(tok) for tok in _split_operator_parens(query.split()))
+
+
+def _quote_token(tok: str) -> str:
+    """Quote one token's word, leaving grouping parens and operators bare."""
+    if _is_operator(tok):
+        return tok
+    lead = tok[: len(tok) - len(tok.lstrip("("))]
+    core = tok[len(lead):]
+    trail = ""
+    # Strip only grouping parens: a `)` whose `(` sits in the same token stays in the word.
+    while core.endswith(")") and core.count(")") > core.count("("):
+        core = core[:-1]
+        trail += ")"
+    if not core:
+        return tok  # paren-only token: never emit an empty FTS5 string
+    if _is_operator(core):
+        return tok
+    return lead + '"' + core.replace('"', '""') + '"' + trail
+
+
+def _quote_tokens(query: str) -> str:
+    """Quote each whitespace token as an FTS5 string, keeping operators and grouping parens bare."""
+    return " ".join(_quote_token(tok) for tok in _split_operator_parens(query.split()))
+
+
+TOP_UP_TO = 5  # matches the recall grade's top-k
+
+
+def _like_rows(conn, query: str) -> list:
+    """Unranked LIKE match with a snippet around the match, not the file head."""
+    terms = query.split()
+    if not terms:
+        return []
+    where_clause = " AND ".join(["content LIKE ?" for _ in terms])
+    fetched = conn.execute(
+        f"SELECT filename, content FROM memories WHERE {where_clause}",
+        [f"%{t}%" for t in terms],
+    ).fetchall()
+    return [
+        (name, content if name == "semantic/LESSONS.md" and content[:1] == "[" else _make_snippet(content, query))
+        for name, content in fetched
+    ]
+
+
+def _live_first(rows: list) -> list:
+    """Stable-partition: superseded/retracted lesson rows after all other rows."""
+    return ([r for r in rows if not r[1].startswith(_RETIRED_PREFIXES)]
+            + [r for r in rows if r[1].startswith(_RETIRED_PREFIXES)])
+
+
 def search_fts5(query: str):
-    """Search FTS5, falling back to LIKE for syntax and short-CJK cases."""
+    """Search FTS5; quote tokens on syntax errors, then fall back to LIKE.
+
+    Recovery keeps FTS5's own grouping: implicit AND binds before NOT, so the retried
+    `alpha NOT forbidden? NEAR` means `alpha NOT (forbidden AND near)` and still returns
+    `alpha forbidden`. Put nothing after a NOT operand that must exclude every match.
+    """
     if needs_rebuild():
         build_index()
     with sqlite3.connect(INDEX_PATH) as conn:
         try:
-            rows = conn.execute(
-                "SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
-                "THEN content ELSE snippet(memories, 1, '>>>', '<<<', '...', 30) END "
-                "FROM memories WHERE memories MATCH ? ORDER BY rank",
-                (query,),
-            ).fetchall()
+            rows = conn.execute(_RANKED_SQL, (query,)).fetchall()
+            ranked = True
         except sqlite3.OperationalError:
-            terms = query.split()
-            if terms:
-                where_clause = " AND ".join(["content LIKE ?" for _ in terms])
-                params = [f"%{t}%" for t in terms]
-                rows = conn.execute(
-                    f"SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
-                    f"THEN content ELSE substr(content, 1, 300) END FROM memories WHERE {where_clause}",
-                    params,
-                ).fetchall()
-            else:
-                rows = []
-        if not rows and CJK_RE.search(query):
-            terms = query.split()
-            if terms:
-                where_clause = " AND ".join(["content LIKE ?" for _ in terms])
-                params = [f"%{t}%" for t in terms]
-                rows = conn.execute(
-                    f"SELECT filename, CASE WHEN filename = 'semantic/LESSONS.md' AND substr(content, 1, 1) = '[' "
-                    f"THEN content ELSE substr(content, 1, 300) END FROM memories WHERE {where_clause}",
-                    params,
-                ).fetchall()
-            else:
-                rows = []
-    return rows
+            rows = []
+            ranked = False
+            quoted = _quote_tokens(query)
+            if quoted:
+                try:
+                    rows = conn.execute(_RANKED_SQL, (quoted,)).fetchall()
+                    ranked = True
+                except sqlite3.OperationalError:
+                    rows = []
+            # LIKE cannot honour an exclusion, so operator queries never use it.
+            if not rows and not _query_has_operator(query):
+                rows = _like_rows(conn, query)
+
+        def live_count():
+            return sum(1 for row in rows if not row[1].startswith(_RETIRED_PREFIXES))
+
+        terms = query.split()
+        if (ranked and rows and live_count() < TOP_UP_TO and len(terms) > 1
+                and all(re.fullmatch(r"\w+", term) and not _is_operator(term)
+                        for term in terms)):
+            # Only broaden implicit keyword conjunctions. Explicit FTS syntax
+            # (phrases, exclusions, prefixes, column filters) is binding.
+            supplemental = " OR ".join(f'"{term}"' for term in terms)
+            extra = conn.execute(_RANKED_SQL, (supplemental,)).fetchall()
+
+            def identity(row):
+                """Lesson claims share a path; ordinary files have query-specific snippets."""
+                return row if row[0] == "semantic/LESSONS.md" and row[1].startswith("[") else row[0]
+
+            seen = {identity(row) for row in rows}
+            # Retired rows stay in the result but never count toward the target;
+            # only live supplemental rows are added.
+            for row in _live_first(extra):
+                if live_count() >= TOP_UP_TO:
+                    break
+                key = identity(row)
+                if key not in seen and not row[1].startswith(_RETIRED_PREFIXES):
+                    rows.append(row)
+                    seen.add(key)
+        # Same gate as the primary LIKE path: CJK must not revive an exclusion as a literal match.
+        if not rows and CJK_RE.search(query) and not _query_has_operator(query):
+            rows = _like_rows(conn, query)
+    return _live_first(rows)
 
 
 def _fallback_command(query, targets):
@@ -281,7 +395,7 @@ def fallback_tool():
     return tool or "unavailable"
 
 
-def search_fallback(query: str):
+def _fallback_matches(query: str):
     """Run bounded rg/grep search and degrade to an empty result on timeout."""
     semantic = MEMORY_DIR / "semantic"
     source = semantic / "lessons.jsonl"
@@ -330,6 +444,11 @@ def search_fallback(query: str):
             continue
         rows.append((relative, f"(match in {Path(filename).name})"))
     return rows
+
+
+def search_fallback(query: str):
+    """Apply the same lesson lifecycle ordering as ranked search."""
+    return _live_first(_fallback_matches(query))
 
 
 search_grep = search_fallback

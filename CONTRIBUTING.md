@@ -44,7 +44,8 @@ Do **not** open public issues for vulnerabilities — follow
    PRs so each can be assessed on its own merit.
 3. Add or update tests and documentation wherever behavior changes.
 4. Run repo hygiene and the relevant tests locally before requesting review:
-   `python3 scripts/review/repo_hygiene.py .` and `python3 -m pytest`.
+   `python3 scripts/review/repo_hygiene.py .` and `uv run --frozen --extra dev python -m pytest`.
+   The dev extra installs the async test runner, `pytest-asyncio`.
 5. Open a **draft** PR until its description, evidence, and risk notes are
    complete. Request review only when the body is done and checks pass.
 6. Complete the PR template.
