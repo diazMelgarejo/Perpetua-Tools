@@ -19,6 +19,7 @@ GUARD_SYNC_EXECUTABLES=(
   check_commit_message_claims.py
   find_stranded_work.sh
   ensure_hooks_installed.sh
+  install-local-hooks.sh
   check_tdd_commit.sh
   cursor-hooks-id.sh
   hooks/commit-msg.strip-coauthor

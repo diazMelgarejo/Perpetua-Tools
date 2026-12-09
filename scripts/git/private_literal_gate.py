@@ -7,8 +7,17 @@ fragments) live only in a gitignored local registry, never in tracked files:
 * ``OPENCLAW_VERBOTEN_LITERALS`` (a path) if set, otherwise
 * ``.verboten-literals.local`` at the OpenClaw workspace root.
 
-Registry format: ``key=value`` lines. A line is a comment only when it starts
-with ``#`` after optional whitespace; a ``#`` inside a value is part of it.
+Registry grammar (one ``key=value`` per line):
+
+* A full-line comment starts with ``#`` after optional whitespace.
+* An unquoted value ends at the first ``#`` that is preceded by whitespace, so
+  ``key=token # note`` stores ``token``. A ``#`` with no whitespace before it is
+  part of the value (``zz#tail`` is kept whole).
+* A double-quoted value ``key="..."`` is taken literally, with ``\"`` and ``\\``
+  as the only escapes. It is the only way to store a value that contains `` #``.
+  A trailing ``# note`` after the closing quote is allowed.
+* Empty values are ignored. Inline comments stripped are counted (a number only)
+  and shown by ``--status``; values are never printed.
 
 Keys and matching:
 
@@ -19,7 +28,9 @@ Keys and matching:
   opts in by passing ``identity_exempt_paths`` (the exempt file list is
   repo-specific, so it is not hard-coded here).
 * ``local_path_fragment``, ``local_workspace_fragment``,
-  ``verboten_path_fragment``: casefold substring, only under ``.agent/``.
+  ``verboten_path_fragment``: casefold substring, only under ``.agent/``, and
+  not for ``PATH_FRAGMENT_EXEMPT_PATHS`` (the path redactor source, whose own
+  patterns contain such fragments; every other key still applies there).
 
 CLI::
 
@@ -27,7 +38,8 @@ CLI::
     private_literal_gate.py --tracked   # worktree files from git ls-files (CI)
     private_literal_gate.py --status    # registry status only
 
-The gate is REQUIRED (fail closed) only on explicit opt-in:
+The gate is REQUIRED (fail closed) only on explicit opt-in (see
+``require_usable_registry``, also used by scripts/review/repo_hygiene.py):
 ``OPENCLAW_PRIVATE_LITERALS_REQUIRED=1`` or
 ``git config --global openclaw.privateLiteralsRequired true``. When required, a
 missing, unreadable, empty, or incomplete registry exits 1. Hits always exit 1.
@@ -59,6 +71,8 @@ REQUIRED_KEYS = ("forbidden_attribution", "verboten_word")
 PATH_FRAGMENT_KEYS = ("local_path_fragment", "local_workspace_fragment", "verboten_path_fragment")
 IDENTITY_KEYS = ("owner_gmail", "owner_name")
 AGENT_PREFIX = ".agent/"
+#: Paths exempt from the path-fragment keys only (word/attribution/phone/identity still apply).
+PATH_FRAGMENT_EXEMPT_PATHS = frozenset({".agent/memory/path_hygiene.py"})
 ALLOWLIST_FILE = ".github/AUTHORIZED_CONTRIBUTORS.md"
 INCOMPLETE_MESSAGE = "private literal registry missing or incomplete"
 
@@ -112,29 +126,36 @@ class Registry:
     path: Path
     state: str
     values: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    inline_comments: int = 0
     _compiled: dict[str, object] = field(default_factory=dict, repr=False)
 
     def get(self, key: str) -> tuple[str, ...]:
+        """Return the values stored under ``key`` (an empty tuple when absent)."""
         return tuple(self.values.get(key, ()))
 
     @property
     def key_count(self) -> int:
+        """Return how many distinct keys the registry holds."""
         return len(self.values)
 
     def _cf(self, *keys: str) -> list[str]:
+        """Return the casefolded non-empty values of all the given keys."""
         return [v.casefold() for k in keys for v in self.get(k) if v]
 
     def _cached(self, name: str, build):  # noqa: ANN001
+        """Return the value built for ``name``, calling ``build`` only the first time."""
         if name not in self._compiled:
             self._compiled[name] = build()
         return self._compiled[name]
 
     @property
     def attribution(self) -> list[str]:
+        """Casefolded ``forbidden_attribution`` tokens, matched as substrings."""
         return self._cached("attribution", lambda: self._cf("forbidden_attribution"))
 
     @property
     def words(self) -> list[re.Pattern[str]]:
+        """Case-insensitive whole-word patterns for the ``verboten_word`` values."""
         return self._cached(
             "words",
             lambda: [re.compile(r"\b" + re.escape(v) + r"\b", re.IGNORECASE) for v in self.get("verboten_word") if v],
@@ -142,12 +163,14 @@ class Registry:
 
     @property
     def phones(self) -> list[re.Pattern[str]]:
+        """Patterns for the ``private_phone`` values, tolerant of digit grouping."""
         return self._cached("phones", lambda: [_phone_pattern(v) for v in self.get("private_phone") if v])
 
     @property
     def identity(self) -> list[tuple[str, bool]]:
         """Identity tokens (casefolded) with a flag marking owner_gmail tokens."""
         def build() -> list[tuple[str, bool]]:
+            """Build identity tokens: ``owner_gmail`` flagged True, ``owner_name`` False."""
             out = [(v.casefold(), True) for v in self.get("owner_gmail") if v]
             out += [(v.casefold(), False) for v in self.get("owner_name") if v]
             return out
@@ -156,21 +179,68 @@ class Registry:
 
     @property
     def fragments(self) -> list[str]:
+        """Casefolded path, workspace and verboten-path fragments, matched as substrings."""
         return self._cached("fragments", lambda: self._cf(*PATH_FRAGMENT_KEYS))
 
 
-def parse_registry(text: str) -> dict[str, tuple[str, ...]]:
-    """Parse ``key=value`` lines. Only a leading ``#`` makes a comment; values keep any ``#``."""
+_INLINE_COMMENT = re.compile(r"\s#")
+
+
+def _parse_quoted(raw: str) -> tuple[str, bool] | None:
+    """Parse a leading double-quoted value; return (value, had_trailing_comment) or None if malformed."""
+    chars: list[str] = []
+    index = 1
+    while index < len(raw):
+        char = raw[index]
+        if char == "\\" and index + 1 < len(raw) and raw[index + 1] in '"\\':
+            chars.append(raw[index + 1])
+            index += 2
+            continue
+        if char == '"':
+            rest = raw[index + 1 :]
+            if not rest.strip():
+                return "".join(chars), False
+            if rest[0].isspace() and rest.lstrip().startswith("#"):
+                return "".join(chars), True
+            return None
+        chars.append(char)
+        index += 1
+    return None
+
+
+def _parse_value(raw: str) -> tuple[str, bool]:
+    """Return (value, stripped_inline_comment) for the text after ``=``."""
+    stripped = raw.strip()
+    if stripped.startswith('"'):
+        quoted = _parse_quoted(stripped)
+        if quoted is not None:
+            return quoted
+    match = _INLINE_COMMENT.search(raw)
+    if match:
+        return raw[: match.start()].strip(), True
+    return stripped, False
+
+
+def parse_registry_counted(text: str) -> tuple[dict[str, tuple[str, ...]], int]:
+    """Parse the registry grammar; return (values per key, count of inline comments stripped)."""
     collected: dict[str, list[str]] = {}
+    comments = 0
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-        key, value = line.split("=", 1)
-        key, value = key.strip(), value.strip()
+        key, raw_value = line.split("=", 1)
+        key = key.strip()
+        value, had_comment = _parse_value(raw_value)
+        comments += had_comment
         if key and value:
             collected.setdefault(key, []).append(value)
-    return {k: tuple(v) for k, v in collected.items()}
+    return {k: tuple(v) for k, v in collected.items()}, comments
+
+
+def parse_registry(text: str) -> dict[str, tuple[str, ...]]:
+    """Parse ``key=value`` lines per the module-docstring grammar (values only)."""
+    return parse_registry_counted(text)[0]
 
 
 def load_registry(root: Path | None = None) -> Registry:
@@ -182,8 +252,8 @@ def load_registry(root: Path | None = None) -> Registry:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return Registry(path, STATE_UNREADABLE)
-    values = parse_registry(text)
-    return Registry(path, STATE_CONFIGURED if values else STATE_EMPTY, values)
+    values, comments = parse_registry_counted(text)
+    return Registry(path, STATE_CONFIGURED if values else STATE_EMPTY, values, comments)
 
 
 def private_literal_values(key: str, root: Path | None = None) -> list[str]:
@@ -195,7 +265,8 @@ def registry_status(registry: Registry | None = None, root: Path | None = None) 
     """Return the content-free status label for the registry."""
     reg = registry or load_registry(root)
     if reg.state == STATE_CONFIGURED:
-        return f"configured ({reg.key_count} keys)"
+        suffix = f", {reg.inline_comments} inline comments" if reg.inline_comments else ""
+        return f"configured ({reg.key_count} keys{suffix})"
     if reg.state == STATE_MISSING and os.getenv("GITHUB_ACTIONS") == "true":
         return "not provisioned (CI)"
     return reg.state
@@ -225,6 +296,13 @@ def registry_problem(registry: Registry | None = None, root: Path | None = None)
     return None
 
 
+def require_usable_registry(registry: Registry | None = None, root: Path | None = None) -> str | None:
+    """Return the incomplete-registry problem only when the gate is required and the registry is unusable."""
+    if not is_required():
+        return None
+    return registry_problem(registry, root)
+
+
 def scan_text(
     rel_path: str,
     text: str,
@@ -242,7 +320,9 @@ def scan_text(
     rel = rel_path.replace("\\", "/")
     check_identity = identity_exempt_paths is not None and rel not in identity_exempt_paths
     allowlisted = rel == ALLOWLIST_FILE
-    scan_fragments = rel.startswith(AGENT_PREFIX) and bool(reg.fragments)
+    scan_fragments = (
+        rel.startswith(AGENT_PREFIX) and rel not in PATH_FRAGMENT_EXEMPT_PATHS and bool(reg.fragments)
+    )
     if not (reg.attribution or reg.words or reg.phones or (check_identity and reg.identity) or scan_fragments):
         return []
     hits: list[int] = []
@@ -270,10 +350,12 @@ def scan_text(
 
 
 def _is_binary(data: bytes) -> bool:
+    """Return True when the first 4096 bytes contain a NUL byte (such blobs are not scanned)."""
     return b"\0" in data[:4096]
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Run ``git -C root ...`` and return the completed process without raising on failure."""
     return subprocess.run(["git", "-C", str(root), *args], check=False, capture_output=True)
 
 
@@ -336,6 +418,7 @@ def scan_blobs(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: check registry status, scan staged or tracked blobs; return 1 on hits."""
     parser = argparse.ArgumentParser(description="Private-literal commit gate")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true", help="scan the full staged blob of every staged path")
@@ -349,16 +432,15 @@ def main(argv: list[str] | None = None) -> int:
     registry = load_registry(root)
     print(f"private-literal registry: {registry_status(registry)}", file=sys.stderr)
 
-    if is_required():
-        problem = registry_problem(registry)
-        if problem:
-            print(f"error: {problem}", file=sys.stderr)
-            print(
-                "  Provision the local-only registry (forbidden_attribution and verboten_word keys) "
-                "or set OPENCLAW_VERBOTEN_LITERALS; --no-verify is not the way around it.",
-                file=sys.stderr,
-            )
-            return 1
+    problem = require_usable_registry(registry)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        print(
+            "  Provision the local-only registry (forbidden_attribution and verboten_word keys) "
+            "or set OPENCLAW_VERBOTEN_LITERALS; --no-verify is not the way around it.",
+            file=sys.stderr,
+        )
+        return 1
     if args.status:
         return 0
 

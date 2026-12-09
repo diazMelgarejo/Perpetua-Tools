@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
 # Install mandatory repo-local git hooks (non-negotiable for all commits in this repo).
+# Usage: install-local-hooks.sh [--operator-machine] [repo]
+#   --operator-machine  opt in to the fail-closed private-literal gate (global git config)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+operator_machine=0
+positional=()
+for arg in "$@"; do
+  case "$arg" in
+    --operator-machine) operator_machine=1 ;;
+    *) positional+=("$arg") ;;
+  esac
+done
+set -- "${positional[@]+"${positional[@]}"}"
 
 if [[ -n "${1:-}" ]]; then
   if ! REPO_ROOT="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)"; then
@@ -30,6 +42,7 @@ chmod +x "$REPO_ROOT/scripts/git/check_identity.sh" 2>/dev/null || true
 chmod +x "$REPO_ROOT/scripts/git/check_commit_message.sh" 2>/dev/null || true
 chmod +x "$REPO_ROOT/scripts/git/check_tdd_commit.sh" 2>/dev/null || true
 chmod +x "$REPO_ROOT/scripts/git/check_no_pending_merge.sh" 2>/dev/null || true
+chmod +x "$REPO_ROOT/scripts/git/check_file_deletion_guard.sh" 2>/dev/null || true
 chmod +x "$REPO_ROOT/scripts/git/ensure_hooks_installed.sh" 2>/dev/null || true
 chmod +x "$REPO_ROOT/scripts/git/verify-git-guards.sh" 2>/dev/null || true
 chmod +x "$REPO_ROOT/scripts/git/hooks/commit-msg.strip-coauthor" 2>/dev/null || true
@@ -44,6 +57,14 @@ git config --local core.hooksPath .githooks
 if ! bash "$REPO_ROOT/scripts/git/ensure_hooks_installed.sh"; then
   echo "ERROR: hook installation verification failed" >&2
   exit 1
+fi
+
+if [[ "$operator_machine" -eq 1 ]]; then
+  # Opt-in only (never the default: cloud agents run this script). Marks this machine so
+  # scripts/git/private_literal_gate.py fails closed when the local registry is absent.
+  git config --global openclaw.privateLiteralsRequired true
+  echo "OK: --operator-machine: set global git config openclaw.privateLiteralsRequired=true"
+  echo "    commits now fail unless the local private-literal registry is provisioned"
 fi
 
 echo "OK: mandatory hooks active — core.hooksPath=$(git config --local --get core.hooksPath)"

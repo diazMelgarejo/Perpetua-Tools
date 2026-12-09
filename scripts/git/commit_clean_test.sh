@@ -9,15 +9,18 @@ failures=0
 export GIT_CONFIG_GLOBAL=/dev/null
 unset OPENCLAW_PRIVATE_LITERALS_REQUIRED OPENCLAW_VERBOTEN_LITERALS OPENCLAW_ROOT GITHUB_ACTIONS
 
+# Record a failed check: print FAIL with the reason and count it.
 fail() {
   echo "FAIL: $*" >&2
   failures=$((failures + 1))
 }
 
+# Record a passed check: print OK with its description.
 pass() {
   echo "OK: $*"
 }
 
+# Run a command from inside a repository directory without changing this shell's cwd.
 run_in_repo() {
   local work="$1"
   shift
@@ -28,8 +31,17 @@ run_in_repo() {
 }
 
 tmp="$(mktemp -d)"
+
+# Hermetic default linter: fixtures that stage Markdown must never fall through to
+# npx (with an empty HOME it has no cache and downloads from the network). This offline
+# stub passes silently; cases that test lint behaviour put their own stub earlier on PATH.
+mkdir -p "$tmp/default-bin"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/default-bin/markdownlint-cli2"
+chmod 0755 "$tmp/default-bin/markdownlint-cli2"
+export PATH="$tmp/default-bin:$PATH"
 trap 'rm -rf -- "$tmp" ${merge_tmp:+"$merge_tmp"} ${octopus_tmp:+"$octopus_tmp"}' EXIT
 
+# Start a --no-commit merge of <branch> onto <onto> and require MERGE_HEAD to exist.
 require_merge() {
   local repo="$1"
   local onto="$2"
@@ -462,6 +474,442 @@ else
   fail "no-HEAD case must warn and skip the episodic gate"
 fi
 rm -rf "$nohead_tmp"
+
+# --- Frozen-tree, stdout-contract and compare-and-swap cases (WP3) -------------------------
+wp3="$tmp/wp3"
+mkdir -p "$wp3/bin"
+# Fake markdownlint-cli2 (no network): chatty on stdout, fails when a linted file contains
+# BADLINT, and insists the tracked config files are materialized next to the linted files.
+cat >"$wp3/bin/markdownlint-cli2" <<'STUB'
+#!/usr/bin/env bash
+echo "stub-lint: noisy stdout line"
+[[ -e .markdownlint-cli2.jsonc ]] || { echo "stub-lint: root config missing" >&2; exit 3; }
+for f in "$@"; do
+  [[ -f "$f" ]] || { echo "stub-lint: $f not materialized" >&2; exit 2; }
+  case "$f" in
+    docs/*) [[ -e docs/.markdownlint.json ]] || { echo "stub-lint: nested config missing" >&2; exit 3; } ;;
+  esac
+  if grep -q BADLINT "$f"; then
+    echo "stub-lint: $f has BADLINT" >&2
+    exit 1
+  fi
+done
+exit 0
+STUB
+chmod 0755 "$wp3/bin/markdownlint-cli2"
+
+# Create a temp repo with the commit helpers installed and one base commit.
+make_fixture() {
+  local dir="$1"
+  shift
+  mkdir -p "$dir"
+  git -C "$dir" init -q
+  git -C "$dir" config user.name "Test User"
+  git -C "$dir" config user.email "codex@openai.com"
+  mkdir -p "$dir/scripts/git" "$dir/docs"
+  local helper
+  for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh \
+    private_literal_gate.py check_markdown_lint.sh "$@"; do
+    install -m 0755 "$SCRIPT_DIR/$helper" "$dir/scripts/git/$helper"
+  done
+  printf '{"config":{"default":true}}\n' >"$dir/.markdownlint-cli2.jsonc"
+  printf '{"default":true}\n' >"$dir/docs/.markdownlint.json"
+  printf 'base\n' >"$dir/README.md"
+  git -C "$dir" add README.md .markdownlint-cli2.jsonc docs/.markdownlint.json
+  git -C "$dir" commit -q -m "init"
+}
+
+# Install a run_gates.sh stub (body read from stdin) into a fixture repo.
+install_gate_stub() {
+  local dir="$1"
+  mkdir -p "$dir/scripts/hooks"
+  cat >"$dir/scripts/hooks/run_gates.sh"
+  chmod 0755 "$dir/scripts/hooks/run_gates.sh"
+}
+
+# Count the lines in a string (0 for an empty string).
+line_count() { printf '%s' "$1" | grep -c '' || true; }
+
+# (a) Noisy gates and a noisy linter must not leak onto stdout: exactly one line, the new SHA.
+a_dir="$wp3/a"
+make_fixture "$a_dir"
+install_gate_stub "$a_dir" <<'STUB'
+#!/usr/bin/env bash
+echo "stub gate stdout: status noise for $1"
+echo '{"episodic":"ok"}'
+exit 0
+STUB
+printf 'a note\n' >"$a_dir/note.md"
+git -C "$a_dir" add note.md
+a_out="$(run_in_repo "$a_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "noisy gates" 2>"$wp3/a.err")" && a_rc=0 || a_rc=$?
+a_head="$(git -C "$a_dir" rev-parse HEAD)"
+if [[ "$a_rc" -eq 0 && "$a_out" == "$a_head" && "$(line_count "$a_out")" -eq 1 ]]; then
+  pass "stdout is exactly the new commit id even with noisy gates and linter"
+else
+  fail "stdout must be exactly one line equal to HEAD (rc=${a_rc}, stdout=[${a_out}])"
+fi
+if grep -q 'stub gate stdout' "$wp3/a.err" && grep -q 'stub-lint: noisy stdout line' "$wp3/a.err"; then
+  pass "gate and linter stdout is forwarded to stderr"
+else
+  fail "gate and linter stdout must appear on stderr"
+fi
+
+# (b) A failing helper: stdout empty and branch tip unchanged.
+b_dir="$wp3/b"
+make_fixture "$b_dir"
+install_gate_stub "$b_dir" <<'STUB'
+#!/usr/bin/env bash
+echo "stub gate stdout before failing"
+exit 1
+STUB
+b_tip="$(git -C "$b_dir" rev-parse HEAD)"
+printf 'b change\n' >"$b_dir/b.txt"
+git -C "$b_dir" add b.txt
+b_out="$(run_in_repo "$b_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "must fail" 2>/dev/null)" && b_rc=0 || b_rc=$?
+if [[ "$b_rc" -ne 0 && -z "$b_out" && "$(git -C "$b_dir" rev-parse HEAD)" == "$b_tip" ]]; then
+  pass "failing gate: stdout empty, tip unchanged, non-zero exit"
+else
+  fail "failing gate must give empty stdout, unchanged tip, non-zero exit (rc=${b_rc}, stdout=[${b_out}])"
+fi
+
+# (c) Markdown is linted from the index snapshot, not the worktree.
+c_dir="$wp3/c"
+make_fixture "$c_dir"
+c_tip="$(git -C "$c_dir" rev-parse HEAD)"
+printf 'good staged text\n' >"$c_dir/docs/n.md"
+git -C "$c_dir" add docs/n.md
+printf 'BADLINT unstaged edit\n' >"$c_dir/docs/n.md"
+c_sha="$(run_in_repo "$c_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "staged good" 2>"$wp3/c1.err")" && c_rc=0 || c_rc=$?
+if [[ "$c_rc" -eq 0 && "$(git -C "$c_dir" rev-parse HEAD)" == "$c_sha" ]]; then
+  pass "staged-good markdown commits although the worktree copy is bad"
+else
+  fail "staged-good/worktree-bad markdown must commit (rc=${c_rc}); $(tr '\n' ' ' <"$wp3/c1.err")"
+fi
+if [[ "$(cat "$c_dir/docs/n.md")" == "BADLINT unstaged edit" ]]; then
+  pass "unstaged markdown edit is preserved"
+else
+  fail "unstaged markdown edit must be preserved"
+fi
+c_tip="$(git -C "$c_dir" rev-parse HEAD)"
+printf 'BADLINT staged text\n' >"$c_dir/docs/m.md"
+git -C "$c_dir" add docs/m.md
+printf 'good worktree text\n' >"$c_dir/docs/m.md"
+if run_in_repo "$c_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "staged bad" >/dev/null 2>"$wp3/c2.err"; then
+  fail "staged-bad/worktree-good markdown must be refused"
+elif [[ "$(git -C "$c_dir" rev-parse HEAD)" == "$c_tip" ]] && grep -q 'm.md has BADLINT' "$wp3/c2.err"; then
+  pass "staged-bad markdown is refused (tip unchanged)"
+else
+  fail "staged-bad refusal must keep the tip and name the staged file"
+fi
+
+# (d) A gate that stages another file mid-run: the commit holds only the frozen tree.
+d_dir="$wp3/d"
+make_fixture "$d_dir"
+install_gate_stub "$d_dir" <<'STUB'
+#!/usr/bin/env bash
+# Simulate a concurrent writer touching the REAL index while the gates run.
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+if [[ ! -f "$root/late-done" ]]; then
+  : >"$root/late-done"
+  printf 'late\n' >"$root/late.txt"
+  ( unset GIT_INDEX_FILE; git -C "$root" add late.txt )
+fi
+exit 0
+STUB
+printf 'frozen\n' >"$d_dir/frozen.txt"
+git -C "$d_dir" add frozen.txt
+d_sha="$(run_in_repo "$d_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "frozen tree" 2>/dev/null)" && d_rc=0 || d_rc=$?
+if [[ "$d_rc" -eq 0 && "$(git -C "$d_dir" rev-parse HEAD)" == "$d_sha" ]] \
+  && git -C "$d_dir" cat-file -e "${d_sha}:frozen.txt" 2>/dev/null \
+  && ! git -C "$d_dir" cat-file -e "${d_sha}:late.txt" 2>/dev/null; then
+  pass "commit contains only the frozen tree, not the late-staged file"
+else
+  fail "commit must hold frozen.txt and not late.txt (rc=${d_rc})"
+fi
+if [[ "$(git -C "$d_dir" diff --cached --name-only)" == "late.txt" ]]; then
+  pass "late-staged file stays staged in the real index"
+else
+  fail "late.txt must remain staged in the real index"
+fi
+
+# (e) The branch advances during the gates: refuse and keep the concurrent tip.
+e_dir="$wp3/e"
+make_fixture "$e_dir"
+install_gate_stub "$e_dir" <<'STUB'
+#!/usr/bin/env bash
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+if [[ ! -f "$root/moved" ]]; then
+  : >"$root/moved"
+  ref="$(git -C "$root" symbolic-ref HEAD)"
+  tip="$(git -C "$root" rev-parse HEAD)"
+  other="$(git -C "$root" commit-tree "${tip}^{tree}" -p "$tip" -m concurrent)"
+  git -C "$root" update-ref "$ref" "$other" "$tip"
+fi
+exit 0
+STUB
+printf 'mine\n' >"$e_dir/mine.txt"
+git -C "$e_dir" add mine.txt
+e_out="$(run_in_repo "$e_dir" env PATH="$wp3/bin:$PATH" bash "$SCRIPT_DIR/commit-clean.sh" -m "loses the race" 2>"$wp3/e.err")" && e_rc=0 || e_rc=$?
+e_msg="$(git -C "$e_dir" log -1 --format=%s)"
+if [[ "$e_rc" -ne 0 && -z "$e_out" && "$e_msg" == "concurrent" ]] && [[ "$(git -C "$e_dir" log --format=%s | wc -l | tr -d ' ')" -eq 2 ]]; then
+  pass "concurrent branch advance is refused and the concurrent tip is kept"
+else
+  fail "concurrent advance must refuse and keep the concurrent tip (rc=${e_rc}, tip subject=${e_msg})"
+fi
+if grep -qi 'branch moved\|moved during\|compare-and-swap\|concurrent' "$wp3/e.err"; then
+  pass "concurrent advance prints a clear error"
+else
+  fail "concurrent advance must print a clear stderr error"
+fi
+
+# (f) Detached HEAD still commits (expected old value is HEAD itself).
+f_dir="$wp3/f"
+make_fixture "$f_dir"
+git -C "$f_dir" checkout -q --detach
+printf 'detached\n' >"$f_dir/d.txt"
+git -C "$f_dir" add d.txt
+f_sha="$(run_in_repo "$f_dir" bash "$SCRIPT_DIR/commit-clean.sh" -m "detached commit" 2>/dev/null)" && f_rc=0 || f_rc=$?
+if [[ "$f_rc" -eq 0 && "$(git -C "$f_dir" rev-parse HEAD)" == "$f_sha" ]] \
+  && ! git -C "$f_dir" symbolic-ref -q HEAD >/dev/null; then
+  pass "detached HEAD commit advances HEAD only"
+else
+  fail "detached HEAD commit must advance HEAD (rc=${f_rc})"
+fi
+
+# --- Adversarial-review cases (WP3b) ---------------------------------------------------------
+cc="$SCRIPT_DIR/commit-clean.sh"
+w3b="$tmp/w3b"
+mkdir -p "$w3b"
+# Content signature of a repo's index: ls-files -s plus a hash of the index file itself.
+index_sig() { # (stat cache refreshed first:
+  # git may rewrite the index bytes to refresh stat data; content is what must not change)
+  local d="$1"
+  git -C "$d" update-index -q --refresh
+  # git write-tree stores a cache-tree extension in the index; take it now so that only real
+  # content changes can alter the file bytes afterwards.
+  git -C "$d" write-tree >/dev/null
+  git -C "$d" ls-files -s
+  shasum "$(git -C "$d" rev-parse --absolute-git-dir)/index" | cut -d' ' -f1
+}
+# Print any commit-clean private index directory left behind in the git dir.
+leftover_private() {
+  local gd
+  gd="$(git -C "$1" rev-parse --absolute-git-dir)"
+  find "$gd" -maxdepth 1 -name 'commit-clean.*' 2>/dev/null
+}
+
+# (g) --amend on a normal commit: parent becomes HEAD^, message replaced.
+g_dir="$w3b/g"; make_fixture "$g_dir"
+printf 'two\n' >"$g_dir/two.txt"; git -C "$g_dir" add two.txt
+git -C "$g_dir" commit -q -m two
+g_base="$(git -C "$g_dir" rev-parse HEAD^)"
+printf 'amended\n' >"$g_dir/two.txt"; git -C "$g_dir" add two.txt
+g_sha="$(run_in_repo "$g_dir" bash "$cc" --amend -m "two amended" 2>/dev/null)" && g_rc=0 || g_rc=$?
+if [[ "$g_rc" -eq 0 && "$(git -C "$g_dir" rev-parse HEAD)" == "$g_sha" \
+  && "$(git -C "$g_dir" rev-parse HEAD^)" == "$g_base" \
+  && "$(git -C "$g_dir" log -1 --format=%s)" == "two amended" \
+  && "$(git -C "$g_dir" show HEAD:two.txt)" == "amended" ]]; then
+  pass "--amend replaces HEAD and keeps HEAD^ as parent"
+else
+  fail "--amend on a normal commit (rc=${g_rc})"
+fi
+
+# (h) --amend on a root commit yields another root commit.
+h_dir="$w3b/h"; make_fixture "$h_dir"
+printf '# rootfix\n' >"$h_dir/README.md"; git -C "$h_dir" add README.md
+h_sha="$(run_in_repo "$h_dir" bash "$cc" --amend -m "root amended" 2>/dev/null)" && h_rc=0 || h_rc=$?
+if [[ "$h_rc" -eq 0 && "$(git -C "$h_dir" rev-parse HEAD)" == "$h_sha" \
+  && -z "$(git -C "$h_dir" rev-list --parents -n1 HEAD | cut -s -d' ' -f2-)" \
+  && "$(git -C "$h_dir" rev-list --count HEAD)" -eq 1 ]]; then
+  pass "--amend on a root commit yields a root commit"
+else
+  fail "--amend on a root commit (rc=${h_rc})"
+fi
+
+# (i) First commit in a brand-new repository (unborn branch, zero-oid CAS).
+i_dir="$w3b/i"; mkdir -p "$i_dir/scripts/git"; git -C "$i_dir" init -q
+git -C "$i_dir" config user.name "Test User"; git -C "$i_dir" config user.email "codex@openai.com"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$i_dir/scripts/git/$helper"
+done
+printf 'first\n' >"$i_dir/f.txt"; git -C "$i_dir" add f.txt
+i_sha="$(run_in_repo "$i_dir" bash "$cc" -m "first ever" 2>/dev/null)" && i_rc=0 || i_rc=$?
+if [[ "$i_rc" -eq 0 && "$(git -C "$i_dir" rev-parse HEAD)" == "$i_sha" \
+  && "$(git -C "$i_dir" rev-list --count HEAD)" -eq 1 && -z "$(leftover_private "$i_dir")" ]]; then
+  pass "first commit in a new repository"
+else
+  fail "first commit in a new repository (rc=${i_rc})"
+fi
+
+# (j) Merge in progress: two parents, MERGE_HEAD removed only after success.
+j_dir="$w3b/j"; make_fixture "$j_dir"
+git -C "$j_dir" branch -M main
+git -C "$j_dir" checkout -q -b side; printf 's\n' >"$j_dir/s.txt"; git -C "$j_dir" add s.txt
+git -C "$j_dir" commit -q -m side; side_sha="$(git -C "$j_dir" rev-parse HEAD)"
+git -C "$j_dir" checkout -q main; printf 'm\n' >"$j_dir/m.txt"; git -C "$j_dir" add m.txt
+git -C "$j_dir" commit -q -m mainwork; main_tip="$(git -C "$j_dir" rev-parse HEAD)"
+git -C "$j_dir" merge -q --no-commit --no-ff side >/dev/null 2>&1 || true
+j_failstate=ok
+[[ -f "$j_dir/.git/MERGE_HEAD" ]] || j_failstate="no MERGE_HEAD before"
+# A failing gate must leave MERGE_HEAD in place.
+install_gate_stub "$j_dir" <<'STUB'
+#!/usr/bin/env bash
+exit 1
+STUB
+run_in_repo "$j_dir" bash "$cc" -m "merge fail" >/dev/null 2>&1 && j_failstate="gate failure did not block"
+[[ -f "$j_dir/.git/MERGE_HEAD" ]] || j_failstate="MERGE_HEAD removed after failed commit"
+rm -rf "$j_dir/scripts/hooks"
+j_sha="$(run_in_repo "$j_dir" bash "$cc" -m "merge side" 2>/dev/null)" && j_rc=0 || j_rc=$?
+if [[ "$j_rc" -eq 0 && "$j_failstate" == ok && ! -e "$j_dir/.git/MERGE_HEAD" \
+  && "$(git -C "$j_dir" rev-parse HEAD^1)" == "$main_tip" && "$(git -C "$j_dir" rev-parse HEAD^2)" == "$side_sha" \
+  && "$(git -C "$j_dir" rev-parse HEAD)" == "$j_sha" ]]; then
+  pass "merge in progress: two parents; MERGE_HEAD kept on failure, removed on success"
+else
+  fail "merge in progress (rc=${j_rc}, state=${j_failstate})"
+fi
+
+# (k) --dry-run: summary on stderr, message on stdout, no ref/index/leftover change.
+k_dir="$w3b/k"; make_fixture "$k_dir"
+printf 'k\n' >"$k_dir/k.txt"; git -C "$k_dir" add k.txt
+k_before="$(git -C "$k_dir" rev-parse HEAD)"; k_sig="$(index_sig "$k_dir")"
+k_out="$(run_in_repo "$k_dir" bash "$cc" --dry-run -m "dry msg" 2>"$w3b/k.err")" && k_rc=0 || k_rc=$?
+if [[ "$k_rc" -eq 0 && "$k_out" == "dry msg" && "$(git -C "$k_dir" rev-parse HEAD)" == "$k_before" \
+  && "$(index_sig "$k_dir")" == "$k_sig" && -z "$(leftover_private "$k_dir")" ]] \
+  && grep -q 'dry-run — would create commit on tree' "$w3b/k.err" \
+  && grep -q "dry-run — parents $k_before" "$w3b/k.err"; then
+  pass "--dry-run output unchanged; no ref, index or leftover change"
+else
+  fail "--dry-run behaviour (rc=${k_rc}, stdout=[${k_out}])"
+fi
+help_out="$(run_in_repo "$k_dir" bash "$cc" --help)" && help_rc=0 || help_rc=$?
+if [[ "$help_rc" -eq 0 && "$help_out" == Usage:* ]]; then pass "--help prints usage and exits 0"; else fail "--help (rc=${help_rc})"; fi
+
+# (l) Linked worktree (.git is a file) committing from inside it.
+l_dir="$w3b/l"; make_fixture "$l_dir"
+git -C "$l_dir" branch -M main
+l_wt="$w3b/l-wt"
+git -C "$l_dir" worktree add -q -b wtbranch "$l_wt" >/dev/null 2>&1
+mkdir -p "$l_wt/scripts/git"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$l_wt/scripts/git/$helper"
+done
+printf 'wt\n' >"$l_wt/wt.txt"; git -C "$l_wt" add wt.txt
+l_main_before="$(git -C "$l_dir" rev-parse main)"
+l_sha="$(run_in_repo "$l_wt" bash "$cc" -m "from worktree" 2>/dev/null)" && l_rc=0 || l_rc=$?
+if [[ -f "$l_wt/.git" && "$l_rc" -eq 0 && "$(git -C "$l_wt" rev-parse wtbranch)" == "$l_sha" \
+  && "$(git -C "$l_dir" rev-parse main)" == "$l_main_before" && -z "$(leftover_private "$l_wt")" ]]; then
+  pass "commit from a linked worktree moves only that worktree's branch"
+else
+  fail "linked worktree commit (rc=${l_rc})"
+fi
+
+# (m) Branch name with slashes.
+m_dir="$w3b/m"; make_fixture "$m_dir"
+git -C "$m_dir" checkout -q -b feature/a/b
+printf 'm\n' >"$m_dir/m.txt"; git -C "$m_dir" add m.txt
+m_sha="$(run_in_repo "$m_dir" bash "$cc" -m "slashed branch" 2>/dev/null)" && m_rc=0 || m_rc=$?
+if [[ "$m_rc" -eq 0 && "$(git -C "$m_dir" rev-parse refs/heads/feature/a/b)" == "$m_sha" ]]; then
+  pass "branch name containing slashes advances"
+else
+  fail "slashed branch (rc=${m_rc})"
+fi
+
+# (n) Interruption by SIGTERM / SIGINT mid-gate.
+for sig in TERM INT; do
+  n_dir="$w3b/n$sig"; make_fixture "$n_dir"
+  install_gate_stub "$n_dir" <<STUB
+#!/usr/bin/env bash
+kill -$sig \$PPID
+# A real Ctrl-C also kills the foreground child; bash only aborts if the child died of the signal.
+kill -$sig \$\$
+sleep 1
+exit 0
+STUB
+  printf 'n\n' >"$n_dir/n.txt"; git -C "$n_dir" add n.txt
+  n_tip="$(git -C "$n_dir" rev-parse HEAD)"; n_sig="$(index_sig "$n_dir")"
+  # Reset the signal to its default disposition first: a backgrounded shell ignores SIGINT.
+  n_out="$(run_in_repo "$n_dir" perl -e '$SIG{INT}="DEFAULT"; $SIG{TERM}="DEFAULT"; exec @ARGV' bash "$cc" -m "interrupted" 2>/dev/null)" && n_rc=0 || n_rc=$?
+  if [[ "$n_rc" -ne 0 && -z "$n_out" && "$(git -C "$n_dir" rev-parse HEAD)" == "$n_tip" \
+    && "$(index_sig "$n_dir")" == "$n_sig" && -z "$(leftover_private "$n_dir")" ]]; then
+    pass "SIG${sig} mid-gate: no leftover private index, real index and branch untouched"
+  else
+    fail "SIG${sig} mid-gate (rc=${n_rc}, leftover=[$(leftover_private "$n_dir")], out=[${n_out}])"
+  fi
+done
+
+# (o) Caller exports GIT_INDEX_FILE (alternate index): commit uses it; it is not deleted.
+o_dir="$w3b/o"; make_fixture "$o_dir"
+printf 'real-index-only\n' >"$o_dir/real.txt"
+GIT_INDEX_FILE="$o_dir/.git/alt-index" git -C "$o_dir" read-tree HEAD
+printf 'alt\n' >"$o_dir/alt.txt"
+GIT_INDEX_FILE="$o_dir/.git/alt-index" git -C "$o_dir" add alt.txt
+GIT_INDEX_FILE="$o_dir/.git/alt-index" git -C "$o_dir" update-index -q --refresh
+GIT_INDEX_FILE="$o_dir/.git/alt-index" git -C "$o_dir" write-tree >/dev/null  # settle cache-tree bytes
+o_alt_sum="$(shasum "$o_dir/.git/alt-index" | cut -d' ' -f1)"
+o_sha="$(run_in_repo "$o_dir" env GIT_INDEX_FILE="$o_dir/.git/alt-index" bash "$cc" -m "alt index" 2>/dev/null)" && o_rc=0 || o_rc=$?
+if [[ "$o_rc" -eq 0 && "$(git -C "$o_dir" show "$o_sha:alt.txt" 2>/dev/null)" == "alt" \
+  && -z "$(git -C "$o_dir" ls-tree -r --name-only "$o_sha" | grep '^real.txt$' || true)" \
+  && -f "$o_dir/.git/alt-index" && "$(shasum "$o_dir/.git/alt-index" | cut -d' ' -f1)" == "$o_alt_sum" \
+  && -z "$(leftover_private "$o_dir")" ]]; then
+  pass "caller GIT_INDEX_FILE content is committed and the file is preserved"
+else
+  fail "caller GIT_INDEX_FILE (rc=${o_rc})"
+fi
+# A relative GIT_INDEX_FILE: git itself resolves it against the worktree root, so must we.
+p_dir="$w3b/p"; make_fixture "$p_dir"; mkdir -p "$p_dir/sub"
+(cd "$p_dir/sub" && GIT_INDEX_FILE=rel-index git read-tree HEAD && printf 'r\n' >r.txt \
+  && GIT_INDEX_FILE=rel-index git add r.txt)
+p_sha="$(run_in_repo "$p_dir/sub" env GIT_INDEX_FILE=rel-index bash "$cc" -m "rel alt index" 2>"$w3b/p.err")" && p_rc=0 || p_rc=$?
+if [[ "$p_rc" -eq 0 && "$(git -C "$p_dir" show "$p_sha:sub/r.txt" 2>/dev/null)" == "r" && -f "$p_dir/rel-index" ]]; then
+  pass "relative caller GIT_INDEX_FILE (resolved by git against the worktree root) is honoured"
+else
+  fail "relative caller GIT_INDEX_FILE (rc=${p_rc}): $(head -3 "$w3b/p.err" | tr '\n' ' ')"
+fi
+
+# (q) Repository path containing spaces.
+q_dir="$w3b/q space dir"; make_fixture "$q_dir"
+printf 'q\n' >"$q_dir/q.txt"; git -C "$q_dir" add q.txt
+q_sha="$(run_in_repo "$q_dir" bash "$cc" -m "spaces" 2>/dev/null)" && q_rc=0 || q_rc=$?
+if [[ "$q_rc" -eq 0 && "$(git -C "$q_dir" rev-parse HEAD)" == "$q_sha" && -z "$(leftover_private "$q_dir")" ]]; then
+  pass "repository path with spaces"
+else
+  fail "path with spaces (rc=${q_rc})"
+fi
+
+# (r) stdout is exactly the id even when verify-staged prints to stdout and stderr.
+r_dir="$w3b/r"; make_fixture "$r_dir"
+cat >"$r_dir/scripts/git/verify-staged-for-commit.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "verify stdout noise"
+echo "verify stderr noise" >&2
+exit 0
+STUB
+printf 'r\n' >"$r_dir/r.txt"; git -C "$r_dir" add r.txt
+r_out="$(run_in_repo "$r_dir" bash "$cc" -m "noisy verify" 2>/dev/null)" && r_rc=0 || r_rc=$?
+if [[ "$r_rc" -eq 0 && "$r_out" == "$(git -C "$r_dir" rev-parse HEAD)" && "$(line_count "$r_out")" -eq 1 ]]; then
+  pass "stdout is exactly the id when verify-staged prints"
+else
+  fail "stdout with noisy verify-staged (rc=${r_rc}, stdout=[${r_out}])"
+fi
+
+# (s) SHA-256 repository: zero-oid CAS for an unborn branch must use 64 zeros.
+s_dir="$w3b/s"; mkdir -p "$s_dir"
+if git init -q --object-format=sha256 "$s_dir" 2>/dev/null; then
+  git -C "$s_dir" config user.name "Test User"; git -C "$s_dir" config user.email "codex@openai.com"
+  mkdir -p "$s_dir/scripts/git"
+  for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+    install -m 0755 "$SCRIPT_DIR/$helper" "$s_dir/scripts/git/$helper"
+  done
+  printf 's\n' >"$s_dir/s.txt"; git -C "$s_dir" add s.txt
+  s_sha="$(run_in_repo "$s_dir" bash "$cc" -m "sha256 first" 2>"$w3b/s.err")" && s_rc=0 || s_rc=$?
+  if [[ "$s_rc" -eq 0 && "${#s_sha}" -eq 64 && "$(git -C "$s_dir" rev-parse HEAD)" == "$s_sha" ]]; then
+    pass "SHA-256 repository: unborn-branch first commit"
+  else
+    fail "SHA-256 first commit (rc=${s_rc}): $(head -3 "$w3b/s.err" | tr '\n' ' ')"
+  fi
+else
+  echo "NOTE: git here does not support --object-format=sha256; SHA-256 case skipped"
+fi
 
 if [[ "$failures" -gt 0 ]]; then
   echo "commit_clean_test: $failures failure(s)" >&2

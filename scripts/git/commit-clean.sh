@@ -8,6 +8,7 @@
 #   scripts/hooks/run_gates.sh   (Perpetua-Tools only) see that dispatcher's gate table
 set -euo pipefail
 
+# Print the synopsis and the mandatory add -> verify -> commit-clean sequence.
 usage() {
   cat <<'EOF'
 Usage: scripts/git/commit-clean.sh -m "message" [--amend] [--allow-empty] [--dry-run]
@@ -89,6 +90,7 @@ author_email="${GIT_AUTHOR_EMAIL:-$(git config user.email)}"
   exit 1
 }
 author_email_lc="$(printf '%s' "$author_email" | tr '[:upper:]' '[:lower:]')"
+# Succeed when the author email's domain is a well-known AI or vendor domain: author_domain_ok <email>.
 author_domain_ok() {
   local email_lc="$1"
   local domain="${email_lc#*@}"
@@ -111,14 +113,57 @@ case "$author_email_lc" in
     ;;
 esac
 
+# Stdout contract: on success stdout is exactly one line, the new commit id. Every gate and
+# helper therefore writes to stderr, and each exit status is checked explicitly.
 verify_args=()
 [[ "$allow_empty" -eq 1 ]] && verify_args+=(--allow-empty)
 [[ "$amend" -eq 1 ]] && verify_args+=(--amend)
+verify_rc=0
 if [[ ${#verify_args[@]} -gt 0 ]]; then
-  bash "$SCRIPT_DIR/verify-staged-for-commit.sh" "${verify_args[@]}"
+  bash "$SCRIPT_DIR/verify-staged-for-commit.sh" "${verify_args[@]}" >&2 || verify_rc=$?
 else
-  bash "$SCRIPT_DIR/verify-staged-for-commit.sh"
+  bash "$SCRIPT_DIR/verify-staged-for-commit.sh" >&2 || verify_rc=$?
 fi
+if [[ "$verify_rc" -ne 0 ]]; then
+  echo "commit-clean: refusing to commit; staged-delta check failed (branch tip unchanged)" >&2
+  exit 1
+fi
+
+# Record the tip we are building on BEFORE any gate runs; update-ref later refuses to
+# overwrite a tip that moved in the meantime (compare-and-swap). Empty = unborn branch.
+commit_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)"
+[[ -n "$commit_ref" ]] || commit_ref="HEAD"
+orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
+
+# Freeze the tree that will be committed, then validate exactly that tree: the gates read a
+# private index (GIT_INDEX_FILE) populated from the frozen tree, never the user's live index,
+# which may change while the gates run. The real index is never modified here.
+tree="$(git write-tree)" || {
+  echo "error: git write-tree failed (unmerged paths?); branch tip unchanged" >&2
+  exit 1
+}
+git_dir="$(git rev-parse --absolute-git-dir)"
+private_dir="$(mktemp -d "$git_dir/commit-clean.XXXXXX")" || {
+  echo "error: cannot create a private index under the git directory" >&2
+  exit 1
+}
+trap 'rm -rf -- "$private_dir"' EXIT
+private_index="$private_dir/index"
+GIT_INDEX_FILE="$private_index" git read-tree "$tree" || {
+  echo "error: cannot populate the private index from tree ${tree}" >&2
+  exit 1
+}
+
+# run_gate_step LABEL CMD...: run CMD against the private index, stdout to stderr, check status.
+run_gate_step() {
+  local label="$1" step_rc=0
+  shift
+  GIT_INDEX_FILE="$private_index" "$@" >&2 || step_rc=$?
+  if [[ "$step_rc" -ne 0 ]]; then
+    echo "commit-clean: refusing to commit; ${label} failed (branch tip unchanged)" >&2
+    exit 1
+  fi
+}
 
 # Private-literal gate: scan the FULL staged blob of every staged path (the bytes
 # commit-tree will record), not the worktree. Fails closed on operator machines that
@@ -129,28 +174,21 @@ literal_gate="$SCRIPT_DIR/private_literal_gate.py"
   echo "error: private-literal gate missing: scripts/git/private_literal_gate.py (re-sync guards)" >&2
   exit 1
 }
-if ! python3 "$literal_gate" --staged; then
-  echo "commit-clean: refusing to commit; private-literal gate failed (branch tip unchanged)" >&2
-  exit 1
-fi
+run_gate_step "private-literal gate" python3 "$literal_gate" --staged
 
 if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
-  bash "$SCRIPT_DIR/check_markdown_lint.sh" || {
-    echo "commit-clean: refusing to commit; markdown lint failed (branch tip unchanged)" >&2
-    exit 1
-  }
+  run_gate_step "markdown lint" bash "$SCRIPT_DIR/check_markdown_lint.sh"
 fi
 
 # Bash 3.2 compatibility on lines this commit adds to shell scripts (forward-only).
 if [[ -f "$SCRIPT_DIR/check_bash32_compat.py" ]]; then
-  python3 "$SCRIPT_DIR/check_bash32_compat.py" --staged || {
-    echo "commit-clean: refusing to commit; bash 3.2 compatibility check failed (branch tip unchanged)" >&2
-    exit 1
-  }
+  run_gate_step "bash 3.2 compatibility check" python3 "$SCRIPT_DIR/check_bash32_compat.py" --staged
 fi
 
 # Repos that ship scripts/hooks/run_gates.sh (Perpetua-Tools) run the same gates as
 # pre-commit before commit-tree; repos without it (orama-system) skip this block.
+# Gates that read the index see the frozen tree; the repo-hygiene tracked-file scan reads the
+# worktree and is an environment check, not part of the frozen-tree guarantee.
 if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
   # Episodic append-only base (same rule as PT .githooks/pre-commit): merge-base with
   # origin/main when it resolves, else HEAD with a stderr warning (each commit is still
@@ -165,11 +203,9 @@ if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
     base=""
     echo "warning: origin/main and HEAD unavailable; skipping episodic append-only gate (CI re-checks against the merge base)" >&2
   fi
+  # Run one run_gates.sh gate against the frozen tree; refuse the commit if it fails.
   run_gate() {
-    bash "$repo_root/scripts/hooks/run_gates.sh" "$@" || {
-      echo "commit-clean: refusing to commit; gate '$1' failed (branch tip unchanged)" >&2
-      exit 1
-    }
+    run_gate_step "gate '$1'" bash "$repo_root/scripts/hooks/run_gates.sh" "$@"
   }
   run_gate repo-hygiene "$repo_root"
   run_gate memory-records
@@ -182,19 +218,25 @@ if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
   fi
 fi
 
-tree="$(git write-tree)"
-
 merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
 in_merge=0
 if [[ "$amend" -eq 0 && -f "$merge_head_path" ]]; then
   in_merge=1
 fi
 
+# Parents derive from the tip recorded before the gates, so they match the CAS expectation.
 parents=()
 if [[ "$amend" -eq 1 ]]; then
-  parents+=("$(git rev-parse HEAD^)")
-elif git rev-parse HEAD >/dev/null 2>&1; then
-  parents+=("$(git rev-parse HEAD)")
+  [[ -n "$orig_tip" ]] || {
+    echo "error: --amend needs an existing commit" >&2
+    exit 1
+  }
+  # A root commit has no parent: amending it yields another root commit.
+  if amend_parent="$(git rev-parse --verify -q "${orig_tip}^" 2>/dev/null)" && [[ -n "$amend_parent" ]]; then
+    parents+=("$amend_parent")
+  fi
+elif [[ -n "$orig_tip" ]]; then
+  parents+=("$orig_tip")
 fi
 
 if [[ "$in_merge" -eq 1 ]]; then
@@ -224,25 +266,24 @@ for parent_sha in ${parents[@]+"${parents[@]}"}; do
   commit_tree_args+=(-p "$parent_sha")
 done
 
-if ((${#commit_tree_args[@]} > 1)); then
-  new_sha="$(
-    printf '%s\n' "$message" |
-      GIT_AUTHOR_NAME="$author_name" GIT_AUTHOR_EMAIL="$author_email" \
-      git commit-tree "${commit_tree_args[@]}" -F -
-  )"
-else
-  new_sha="$(
-    printf '%s\n' "$message" |
-      GIT_AUTHOR_NAME="$author_name" GIT_AUTHOR_EMAIL="$author_email" \
-      git commit-tree "$tree" -F -
-  )"
-fi
+new_sha="$(
+  printf '%s\n' "$message" |
+    GIT_AUTHOR_NAME="$author_name" GIT_AUTHOR_EMAIL="$author_email" \
+    git commit-tree "${commit_tree_args[@]}" -F -
+)" || {
+  echo "error: git commit-tree failed; branch tip unchanged" >&2
+  exit 1
+}
 
-branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
-if [[ -n "$branch" ]]; then
-  git update-ref "refs/heads/${branch}" "$new_sha"
-else
-  git update-ref HEAD "$new_sha"
+# Compare-and-swap: advance the ref only if it still holds the tip recorded before the gates.
+# An unborn branch expects the all-zero object id, as long as this repository's object ids.
+expected_old="$orig_tip"
+if [[ -z "$expected_old" ]]; then
+  expected_old="$(printf '%*s' "${#new_sha}" '' | tr ' ' '0')"
+fi
+if ! git update-ref "$commit_ref" "$new_sha" "$expected_old" 2>/dev/null; then
+  echo "commit-clean: refusing to advance ${commit_ref}: it moved during the gates (expected ${orig_tip:-unborn}); concurrent tip kept, nothing committed (branch tip unchanged). Re-stage and retry." >&2
+  exit 1
 fi
 
 if [[ "$in_merge" -eq 1 ]]; then

@@ -8,6 +8,7 @@ bash-32-git-script-portability.md.
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,19 @@ BAD = [
     "shopt -s globstar",
     "wait -n",
     "coproc worker { cat; }",
+    "if mapfile -t rows < f; then :; fi",
+    "if ! mapfile -t rows < f; then :; fi",
+    "! mapfile -t rows < f",
+    "while mapfile -t rows < f; do :; done",
+    "x=$(mapfile -t rows < f)",
+    "{ mapfile -t rows < f; }",
+    "true && readarray -t rows < f",
+    "declare -r -A seen=()",
+    "declare -rA seen=()",
+    "typeset -g -n ref=x",
+    "local -i -n ref=$1",
+    "cat <<EOF\n${v,,}\nEOF",
+    'printf \'%s\\n\' "${v,,}"',
 ]
 GOOD = [
     "x=\"$(printf '%s' \"$y\" | tr '[:upper:]' '[:lower:]')\"",
@@ -49,20 +63,32 @@ GOOD = [
     "# mapfile is bash 4; do not use it",
     "cmd >>log 2>&1",
     'echo "${y,,}"  # bash32: ok (Linux-only cloud bootstrap)',
+    "printf '%s\\n' '${v,,}'",
+    "echo $'${v,,}' 'mapfile -t a'",
+    'echo "do not mapfile -t x; declare -A y"',
+    "declare -r -a seen=()",
+    "declare -a seen=() -- -A",
+    "echo then mapfile -t a",
+    "cat <<'EOF'\nmapfile -t a < f\n${v,,}\nEOF",
+    "cat <<EOF\nmapfile -t a < f\nEOF",
+    "x=$((1<<2)); echo ${#x}",
 ]
 
 
 @pytest.mark.parametrize("line", BAD)
 def test_bash4_constructs_are_flagged(line: str) -> None:
+    """Flags every known bash-4-only construct in BAD."""
     assert mod.line_problems(line), line
 
 
 @pytest.mark.parametrize("line", GOOD)
 def test_portable_lines_pass(line: str) -> None:
+    """Passes the portable, quoted, commented or pragma-marked lines in GOOD."""
     assert mod.line_problems(line) == [], line
 
 
 def test_shell_detection() -> None:
+    """Recognises shell scripts by extension, hook directory or shebang."""
     assert mod.is_shell_path("scripts/git/x.sh", b"")
     assert mod.is_shell_path(".githooks/pre-commit", b"")
     assert mod.is_shell_path("bin/tool", b"#!/usr/bin/env bash\n")
@@ -71,12 +97,32 @@ def test_shell_detection() -> None:
     assert not mod.is_shell_path("docs/x.md", b"")
 
 
+def _hermetic_env() -> dict[str, str]:
+    """Environment with no user/system git config and no inherited repository variables."""
+    probe = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True)
+    local = set(probe.stdout.split())
+    env = {key: value for key, value in os.environ.items() if key not in local}
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_SYSTEM"] = os.devnull
+    return env
+
+
 def _git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    """Run git in ``repo`` under the hermetic environment, raising on failure."""
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, env=_hermetic_env())
+
+
+def _git_out(repo: Path, *args: str) -> str:
+    """Run git in ``repo`` under the hermetic environment and return stripped stdout."""
+    done = subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=_hermetic_env()
+    )
+    return done.stdout.strip()
 
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
+    """Create a repo whose one commit holds a legacy script containing mapfile."""
     work = tmp_path / "repo"
     work.mkdir()
     _git(work, "init", "-q")
@@ -90,13 +136,15 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run the checker CLI against ``repo`` and return the completed process."""
     return subprocess.run(
         [sys.executable, str(CHECKER), "--repo", str(repo), *args],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, env=_hermetic_env(),
     )
 
 
 def test_staged_flags_only_added_lines(repo: Path) -> None:
+    """Flags only staged added lines; the untouched legacy mapfile line is not re-flagged."""
     script = repo / "legacy.sh"
     script.write_text(script.read_text() + "echo ok\n", encoding="utf-8")
     _git(repo, "add", "legacy.sh")
@@ -109,6 +157,7 @@ def test_staged_flags_only_added_lines(repo: Path) -> None:
 
 
 def test_staged_reads_the_index_not_the_worktree(repo: Path) -> None:
+    """Checks the staged blob even when the worktree copy has been cleaned."""
     script = repo / "new.sh"
     script.write_text("declare -A seen=()\n", encoding="utf-8")
     _git(repo, "add", "new.sh")
@@ -117,7 +166,8 @@ def test_staged_reads_the_index_not_the_worktree(repo: Path) -> None:
 
 
 def test_range_mode_for_ci(repo: Path) -> None:
-    base = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    """In --range mode flags lines a commit adds, and passes an empty range."""
+    base = _git_out(repo, "rev-parse", "HEAD")
     (repo / "hook").write_text("#!/bin/bash\ncmd |& tee log\n", encoding="utf-8")
     _git(repo, "add", "hook")
     _git(repo, "commit", "-qm", "hook")
@@ -128,6 +178,170 @@ def test_range_mode_for_ci(repo: Path) -> None:
 
 
 def test_non_shell_files_are_ignored(repo: Path) -> None:
+    """Ignores non-shell files even when they contain bash-4 text."""
     (repo / "notes.md").write_text('Use `${y,,}` only in bash 4.\n', encoding="utf-8")
     _git(repo, "add", "notes.md")
     assert _run(repo, "--staged").returncode == 0
+
+
+# --- lexical, lossless, forward-only behaviour through the CLI -------------------------
+
+
+def _commit(repo: Path, message: str = "c") -> str:
+    """Commit the index with ``message`` and return the new HEAD id."""
+    _git(repo, "commit", "-qm", message)
+    return _git_out(repo, "rev-parse", "HEAD")
+
+
+def _stage(repo: Path, name: str, body: str | bytes) -> None:
+    """Write ``body`` to ``name`` (creating parents) and stage it."""
+    target = repo / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(body, bytes):
+        target.write_bytes(body)
+    else:
+        target.write_text(body, encoding="utf-8")
+    _git(repo, "add", "--", name)
+
+
+def test_continued_declare_with_added_option_line_is_rejected(repo: Path) -> None:
+    """Rejects an added -A option line continued under an older declare."""
+    _stage(repo, "decl.sh", "#!/usr/bin/env bash\ndeclare \\\n  seen=()\n")
+    _commit(repo)
+    _stage(repo, "decl.sh", "#!/usr/bin/env bash\ndeclare \\\n  -A seen=()\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "decl.sh:3" in result.stderr  # first ADDED line of the logical line
+
+
+def test_continued_declare_unchanged_is_not_reflagged(repo: Path) -> None:
+    """Does not re-flag an unchanged continued declare when another line is added."""
+    _stage(repo, "decl.sh", "#!/usr/bin/env bash\ndeclare \\\n  -A seen=()\n")
+    _commit(repo)
+    _stage(repo, "decl.sh", "#!/usr/bin/env bash\ndeclare \\\n  -A seen=()\necho tail\n")
+    assert _run(repo, "--staged").returncode == 0
+
+
+def test_heading_like_body_line_does_not_hide_a_later_added_line(repo: Path) -> None:
+    """A heredoc body line starting with ++ does not hide a later added bad line."""
+    _stage(repo, "doc.sh", "#!/usr/bin/env bash\necho start\n")
+    _commit(repo)
+    _stage(repo, "doc.sh", "#!/usr/bin/env bash\necho start\ncat <<EOF\n++ heading\nEOF\nmapfile -t a < f\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "doc.sh:6" in result.stderr
+
+
+def test_quoted_heredoc_body_is_data(repo: Path) -> None:
+    """Treats a quoted heredoc body as data, so bash-4 text inside it passes."""
+    _stage(repo, "doc.sh", "#!/usr/bin/env bash\ncat <<'EOF'\n++ heading\nmapfile -t a < f\n${v,,}\nEOF\n")
+    assert _run(repo, "--staged").returncode == 0
+
+
+def test_unquoted_heredoc_body_keeps_expansions_only(repo: Path) -> None:
+    """Judges only the expansions in an unquoted heredoc body, not its other text."""
+    _stage(repo, "doc.sh", "#!/usr/bin/env bash\ncat <<EOF\nmapfile -t a < f\nEOF\n")
+    assert _run(repo, "--staged").returncode == 0
+    _stage(repo, "doc.sh", "#!/usr/bin/env bash\ncat <<EOF\nvalue ${v,,}\nEOF\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "doc.sh:3" in result.stderr
+
+
+ODD_NAMES = ["my script.sh", 'a"b.sh', "tab\tname.sh", "dir with space/x.sh"]
+GIT_CONFIGS = [(), ("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true")]
+
+
+@pytest.mark.parametrize("name", ODD_NAMES)
+@pytest.mark.parametrize("config", GIT_CONFIGS)
+def test_odd_filenames_and_diff_config_in_staged_mode(repo: Path, name: str, config: tuple[str, ...]) -> None:
+    """Reports odd filenames correctly in staged mode under diff prefix settings."""
+    if config:
+        _git(repo, "config", *config)
+    _stage(repo, name, "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1, result.stderr
+    assert f"{name}:2" in result.stderr
+
+
+@pytest.mark.parametrize("name", ODD_NAMES)
+@pytest.mark.parametrize("config", GIT_CONFIGS)
+def test_odd_filenames_and_diff_config_in_range_mode(repo: Path, name: str, config: tuple[str, ...]) -> None:
+    """Reports odd filenames correctly in range mode under diff prefix settings."""
+    if config:
+        _git(repo, "config", *config)
+    base = _git_out(repo, "rev-parse", "HEAD")
+    _stage(repo, name, "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    _commit(repo)
+    result = _run(repo, "--range", base, "HEAD")
+    assert result.returncode == 1, result.stderr
+    assert f"{name}:2" in result.stderr
+
+
+def test_pure_move_of_legacy_file_adds_nothing(repo: Path) -> None:
+    """A pure rename of a legacy script adds no lines and is not flagged."""
+    (repo / "sub").mkdir()
+    _git(repo, "mv", "legacy.sh", "sub/moved.sh")
+    assert _run(repo, "--staged").returncode == 0
+    base = _git_out(repo, "rev-parse", "HEAD")
+    _commit(repo)
+    assert _run(repo, "--range", base, "HEAD").returncode == 0
+
+
+def test_move_with_an_added_bad_line_is_flagged_at_that_line(repo: Path) -> None:
+    """A rename plus one added bad line is flagged at that line only."""
+    _git(repo, "mv", "legacy.sh", "moved.sh")
+    moved = repo / "moved.sh"
+    moved.write_text(moved.read_text() + 'x="${y,,}"\n', encoding="utf-8")
+    _git(repo, "add", "moved.sh")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "moved.sh:3" in result.stderr and "moved.sh:2" not in result.stderr
+
+
+def test_symlink_replaced_by_regular_script_is_scanned(repo: Path) -> None:
+    """Scans a regular script that replaces a symlink at the same path."""
+    os.symlink("legacy.sh", repo / "link.sh")
+    _git(repo, "add", "link.sh")
+    _commit(repo)
+    (repo / "link.sh").unlink()
+    _stage(repo, "link.sh", "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "link.sh:2" in result.stderr
+
+
+def test_symlinks_themselves_are_not_scanned(repo: Path) -> None:
+    """Does not scan symlinks, whose target text is not script content."""
+    os.symlink("mapfile -t a < f", repo / "link.sh")
+    _git(repo, "add", "link.sh")
+    assert _run(repo, "--staged").returncode == 0
+
+
+def test_shell_file_git_calls_binary_is_still_checked(repo: Path) -> None:
+    """Still checks a shell file that git treats as binary because of NUL bytes."""
+    body = b"#!/usr/bin/env bash\nmapfile -t a < f\n" + b"\0" * 8
+    _stage(repo, "bin.sh", body)
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "bin.sh:2" in result.stderr
+
+
+def test_clean_binary_classified_shell_file_passes(repo: Path) -> None:
+    """Passes a clean shell file that git classifies as binary."""
+    _stage(repo, "bin.sh", b"#!/usr/bin/env bash\necho ok\n\0\0")
+    assert _run(repo, "--staged").returncode == 0
+
+
+def test_git_failure_fails_closed(repo: Path) -> None:
+    """Exits 1 with a failed-closed message when git cannot resolve the range."""
+    result = _run(repo, "--range", "no-such-ref", "HEAD")
+    assert result.returncode == 1
+    assert "failed closed" in result.stderr
+
+
+def test_not_a_repository_fails_closed(tmp_path: Path) -> None:
+    """Exits 1 with a failed-closed message outside a git repository."""
+    result = _run(tmp_path, "--staged")
+    assert result.returncode == 1
+    assert "failed closed" in result.stderr

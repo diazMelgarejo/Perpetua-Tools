@@ -4,6 +4,7 @@
 # Canonical rule: docs/wiki/12-cursor-cloud-commit-attribution.md (orama-system).
 set -euo pipefail
 
+# Print the command synopsis for --help and argument errors.
 usage() {
   cat <<'EOF'
 Usage: scripts/git/verify-staged-for-commit.sh [--amend] [--allow-empty]
@@ -55,6 +56,7 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$repo_root"
 
+# Print the required add -> verify -> commit-clean sequence to stderr after a refusal.
 mandatory_sequence() {
   cat >&2 <<'EOF'
 
