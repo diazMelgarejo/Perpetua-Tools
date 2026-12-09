@@ -17,6 +17,7 @@ HYGIENE_PATH = ROOT / "scripts" / "review" / "repo_hygiene.py"
 
 
 def load_repo_hygiene():
+    """Import scripts/review/repo_hygiene.py as a fresh module."""
     spec = importlib.util.spec_from_file_location("repo_hygiene", HYGIENE_PATH)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -29,6 +30,7 @@ def load_repo_hygiene():
 # ---------------------------------------------------------------------------
 
 def test_personal_path_real_username_is_blocked(tmp_path):
+    """A Unix home path with a real username is reported with file, line and path."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "README.md"
     doc.write_text("Run: /Users/johndoe/projects/pt/start.sh\n", encoding="utf-8")
@@ -41,6 +43,7 @@ def test_personal_path_real_username_is_blocked(tmp_path):
 
 
 def test_personal_path_home_is_blocked(tmp_path):
+    """A Linux home-directory path is reported as a personal path."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "docs" / "setup.md"
     doc.parent.mkdir()
@@ -53,6 +56,7 @@ def test_personal_path_home_is_blocked(tmp_path):
 
 
 def test_personal_path_windows_path_is_blocked(tmp_path):
+    """A Windows user-profile path with a real username is reported."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "notes.md"
     win = "C:" + "\\Users\\johndoe\\Downloads\\SKILLS.md\\ultrathink"
@@ -63,6 +67,7 @@ def test_personal_path_windows_path_is_blocked(tmp_path):
 
 
 def test_personal_path_placeholder_usernames_are_allowed(tmp_path):
+    """Placeholder usernames (you, user, username, example) in paths are not reported."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "docs" / "install.md"
     doc.parent.mkdir()
@@ -108,6 +113,7 @@ def test_personal_path_test_file_is_exempt(tmp_path):
 
 
 def test_personal_path_clean_file_passes(tmp_path):
+    """Portable path forms (tilde, REPO_ROOT) produce no personal-path errors."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "README.md"
     doc.write_text(
@@ -134,6 +140,7 @@ _PDI = "⁩"  # Pop Directional Isolate
 
 
 def test_bidi_lre_is_blocked(tmp_path):
+    """A left-to-right embedding control is reported with its code point and name."""
     repo_hygiene = load_repo_hygiene()
     src = tmp_path / "orchestrator" / "agent.py"
     src.parent.mkdir()
@@ -147,6 +154,7 @@ def test_bidi_lre_is_blocked(tmp_path):
 
 
 def test_bidi_rlo_is_blocked(tmp_path):
+    """A right-to-left override control is reported with its code point and name."""
     repo_hygiene = load_repo_hygiene()
     src = tmp_path / "config.py"
     src.write_text(f"key = {_RLO}value\n", encoding="utf-8")
@@ -174,6 +182,7 @@ def test_bidi_multiple_chars_report_first_per_file(tmp_path):
 
 
 def test_bidi_clean_file_passes(tmp_path):
+    """A file without BiDi control characters produces no errors."""
     repo_hygiene = load_repo_hygiene()
     src = tmp_path / "clean.py"
     src.write_text("def hello():\n    return 'world'\n", encoding="utf-8")
@@ -207,6 +216,7 @@ def test_bidi_exceptions_are_exempt(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_mojibake_is_blocked(tmp_path):
+    """A mis-decoded 3-byte UTF-8 sequence is reported with file and line."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "docs" / "notes.md"
     doc.parent.mkdir()
@@ -221,6 +231,7 @@ def test_mojibake_is_blocked(tmp_path):
 
 
 def test_valid_utf8_punctuation_passes_mojibake_scan(tmp_path):
+    """Correctly encoded UTF-8 punctuation such as an em dash is not reported."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "docs" / "notes.md"
     doc.parent.mkdir()
@@ -232,6 +243,7 @@ def test_valid_utf8_punctuation_passes_mojibake_scan(tmp_path):
 
 
 def test_four_byte_utf8_mojibake_is_blocked(tmp_path):
+    """A mis-decoded 4-byte (emoji) UTF-8 sequence is reported with file and line."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "docs" / "notes.md"
     doc.parent.mkdir()
@@ -251,6 +263,7 @@ def test_four_byte_utf8_mojibake_is_blocked(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_generated_artifact_patterns_are_blocked():
+    """Tracked .DS_Store, bytecode and built wheel paths are reported; README.md is not."""
     repo_hygiene = load_repo_hygiene()
     errors = repo_hygiene.check_generated_artifact_tracking(
         [
@@ -272,6 +285,7 @@ def test_generated_artifact_patterns_are_blocked():
 # ---------------------------------------------------------------------------
 
 def test_private_generated_configs_are_blocked():
+    """Tracked .env and .env.local files are reported; README.md is not."""
     repo_hygiene = load_repo_hygiene()
     errors = repo_hygiene.check_private_generated_tracking(
         [".env", ".env.local", ".paths", "README.md"]
@@ -287,6 +301,7 @@ def test_private_generated_configs_are_blocked():
 # ---------------------------------------------------------------------------
 
 def test_forbidden_identity_token_is_blocked(tmp_path):
+    """A tracked file holding a forbidden identity token is reported by name."""
     repo_hygiene = load_repo_hygiene()
     doc = tmp_path / "notes.md"
     # Build token at runtime to avoid triggering the hygiene scan on THIS file.
@@ -300,6 +315,7 @@ def test_forbidden_identity_token_is_blocked(tmp_path):
 
 
 def test_forbidden_identity_exception_is_exempt(tmp_path):
+    """A forbidden identity token inside .mailmap is not reported."""
     repo_hygiene = load_repo_hygiene()
     mailmap = tmp_path / ".mailmap"
     token = "Lawrence " + "Melgarejo"
@@ -358,6 +374,9 @@ def test_topology_token_exemption_does_not_hide_real_leaks(tmp_path, monkeypatch
 
 
 def test_agent_memory_owner_gmail_identity_is_blocked(tmp_path, monkeypatch):
+    """A registered owner email in an .agent memory file is reported as a private verboten literal.
+
+    """
     repo_hygiene = load_repo_hygiene()
     literals = tmp_path / "verboten.local"
     private_email = "private.owner@example.invalid"
@@ -379,6 +398,9 @@ def test_agent_memory_owner_gmail_identity_is_blocked(tmp_path, monkeypatch):
 
 
 def test_private_verboten_literals_are_blocked_case_insensitively(tmp_path, monkeypatch):
+    """Registered email, name and attribution literals are matched case-insensitively across tracked
+    files.
+    """
     repo_hygiene = load_repo_hygiene()
     literals = tmp_path / "verboten.local"
     private_email = "private.owner@example.invalid"
@@ -410,6 +432,9 @@ def test_private_verboten_literals_are_blocked_case_insensitively(tmp_path, monk
 
 
 def test_owner_gmail_redaction_rule_allows_mechanical_allowlists(tmp_path, monkeypatch):
+    """Only the exact owner line in AUTHORIZED_CONTRIBUTORS.md is exempt; the email elsewhere is
+    reported.
+    """
     repo_hygiene = load_repo_hygiene()
     private_email = "private.owner@example.invalid"
     literals = tmp_path / ".cursor-private-literals"
@@ -528,6 +553,7 @@ def test_allowlist_requires_exact_full_line_not_embedded(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_agent_private_surface_blocks_unclassified_email_literal(tmp_path):
+    """An unclassified email in an .agent file is reported without echoing the address."""
     repo_hygiene = load_repo_hygiene()
     memory = tmp_path / ".agent" / "memory" / "semantic" / "lessons.jsonl"
     memory.parent.mkdir(parents=True)
@@ -546,6 +572,7 @@ def test_agent_private_surface_blocks_unclassified_email_literal(tmp_path):
 
 
 def test_agent_private_surface_allows_public_bot_and_synthetic_email_domains(tmp_path):
+    """Public bot and reserved-invalid email domains in .agent files are not reported."""
     repo_hygiene = load_repo_hygiene()
     memory = tmp_path / ".agent" / "memory" / "semantic" / "lessons.jsonl"
     memory.parent.mkdir(parents=True)
@@ -562,6 +589,7 @@ def test_agent_private_surface_allows_public_bot_and_synthetic_email_domains(tmp
 
 
 def test_agent_private_surface_blocks_configured_verboten_literals(tmp_path):
+    """A registered verboten literal in an .agent file is reported without echoing its value."""
     repo_hygiene = load_repo_hygiene()
     literals = tmp_path / ".verboten-literals.local"
     literals.write_text(
@@ -590,6 +618,9 @@ def test_agent_private_surface_blocks_configured_verboten_literals(tmp_path):
 
 
 def test_agent_private_surface_blocks_local_temp_and_workspace_paths(tmp_path):
+    """Registered local temp and workspace fragments in an .agent file give one error that omits
+    them.
+    """
     repo_hygiene = load_repo_hygiene()
     literals = tmp_path / ".verboten-literals.local"
     literals.write_text(
@@ -622,6 +653,9 @@ def test_agent_private_surface_blocks_local_temp_and_workspace_paths(tmp_path):
 
 
 def test_agent_private_surface_loads_topology_fragments_from_local_registry(tmp_path):
+    """A workspace fragment from the local registry is flagged in an .agent file without echoing it.
+
+    """
     repo_hygiene = load_repo_hygiene()
     literals = tmp_path / ".verboten-literals.local"
     literals.write_text("local_workspace_fragment=LOCAL_WORKSPACE_MARKER\n", encoding="utf-8")
@@ -649,6 +683,7 @@ def test_agent_private_surface_loads_topology_fragments_from_local_registry(tmp_
 
 
 def test_agent_private_surface_blocks_placeholder_path_forms(tmp_path):
+    """A registered placeholder path fragment in .agent protocol docs is reported."""
     repo_hygiene = load_repo_hygiene()
     literals = tmp_path / ".verboten-literals.local"
     literals.write_text("verboten_path_fragment=LOCAL_PLACEHOLDER_MARKER\n", encoding="utf-8")
@@ -673,6 +708,9 @@ def test_agent_private_surface_blocks_placeholder_path_forms(tmp_path):
 
 
 def test_agent_private_surface_blocks_secret_patterns(tmp_path):
+    """An API-key-shaped value in an .agent file is reported as a secret pattern without echoing it.
+
+    """
     repo_hygiene = load_repo_hygiene()
     memory = tmp_path / ".agent" / "memory" / "working" / "note.md"
     memory.parent.mkdir(parents=True)
@@ -779,6 +817,7 @@ def test_claude_md_with_portable_paths_passes(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_repo_hygiene_script_runs_clean():
+    """Running repo_hygiene.py on this repository exits 0."""
     result = subprocess.run(
         [sys.executable, "scripts/review/repo_hygiene.py", "."],
         cwd=ROOT,
@@ -809,6 +848,7 @@ def test_personal_path_windows_real_username_flagged(tmp_path):
 
 
 def _load_hygiene_core():
+    """Import scripts/review/repo_hygiene_core.py as a fresh module."""
     path = ROOT / "scripts" / "review" / "repo_hygiene_core.py"
     spec = importlib.util.spec_from_file_location("repo_hygiene_core", path)
     assert spec and spec.loader
@@ -833,6 +873,9 @@ def test_staged_rfc1918_literal_blocks_and_public_docs_address_does_not(tmp_path
     )
 
     def fake_run_git(root, *args):
+        """Stand-in for run_git returning the canned staged diff; asserts a cached diff is
+        requested.
+        """
         assert args[:2] == ("diff", "--cached")
         return subprocess.CompletedProcess(args=["git", *args], returncode=0, stdout=diff, stderr="")
 
@@ -851,6 +894,7 @@ def test_staged_rfc1918_literal_blocks_and_public_docs_address_does_not(tmp_path
 
 
 def test_placeholder_does_not_hide_another_value_on_the_line(tmp_path):
+    """An env placeholder on a line does not excuse a phone number placed on the same line."""
     hygiene = load_repo_hygiene()
     placeholder = '{"apiKey":"${env:PROVIDER_KEY}"}'
     path = tmp_path / "settings.json"
@@ -914,6 +958,7 @@ def test_scan_tracked_secrets_blocks_real_looking_phone_numbers(tmp_path):
 
 
 def test_registered_private_phone_is_blocked_even_without_a_prefix(tmp_path, monkeypatch):
+    """A phone number in the private registry is reported even as bare digits with no prefix."""
     repo_hygiene = load_repo_hygiene()
     digits = "44" + "7700" + "900456"
     registry = tmp_path / "verboten.local"
@@ -928,6 +973,7 @@ def test_registered_private_phone_is_blocked_even_without_a_prefix(tmp_path, mon
 
 
 def test_registered_private_phone_matches_grouped_in_exempt_file(tmp_path, monkeypatch):
+    """A registered phone number written with spaces is reported even in an identity-exempt file."""
     hygiene = load_repo_hygiene()
     digits = "44" + "7700" + "900456"
     registry = tmp_path / "verboten.local"
@@ -941,6 +987,7 @@ def test_registered_private_phone_matches_grouped_in_exempt_file(tmp_path, monke
 
 
 def test_scanning_a_long_run_of_short_groups_takes_linear_time(tmp_path):
+    """Scanning a very long run of short digit groups finishes within two seconds."""
     repo_hygiene = load_repo_hygiene()
     (tmp_path / "long.md").write_text("+" + "12" + " 3" * 60000 + "\n", encoding="utf-8")
     started = time.monotonic()
@@ -958,6 +1005,7 @@ _STEM = "zzmachinestem"
 
 
 def _gate_registry(tmp_path, monkeypatch, text=f"forbidden_attribution={_STEM}\nverboten_word={_WORD}\n"):
+    """Write a fake literal registry and point OPENCLAW_VERBOTEN_LITERALS at it; return its path."""
     literals = tmp_path / "gate.local"
     literals.write_text(text, encoding="utf-8")
     monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(literals))
@@ -965,6 +1013,9 @@ def _gate_registry(tmp_path, monkeypatch, text=f"forbidden_attribution={_STEM}\n
 
 
 def _scan(tmp_path, rel, text):
+    """Write ``text`` to ``rel`` under ``tmp_path`` and return the verboten-literal scan errors for
+    it.
+    """
     repo_hygiene = load_repo_hygiene()
     target = tmp_path / rel
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -973,6 +1024,7 @@ def _scan(tmp_path, rel, text):
 
 
 def test_verboten_word_is_whole_word_and_case_insensitive(tmp_path, monkeypatch):
+    """The verboten word matches as a whole word in any case but not inside a longer word."""
     _gate_registry(tmp_path, monkeypatch)
     assert _scan(tmp_path, "a.md", f"ok\nuser {_WORD} here\n") == [
         "private verboten literal in tracked file: a.md:2"
@@ -983,6 +1035,9 @@ def test_verboten_word_is_whole_word_and_case_insensitive(tmp_path, monkeypatch)
 
 
 def test_machine_stem_is_a_substring_rule_and_reports_omit_values(tmp_path, monkeypatch):
+    """The attribution stem matches as a case-insensitive substring and reports never echo values.
+
+    """
     _gate_registry(tmp_path, monkeypatch)
     errors = _scan(tmp_path, "docs/x.md", f"line\nhost-{_STEM.upper()}-01\n")
     assert errors == ["private verboten literal in tracked file: docs/x.md:2"]
@@ -990,6 +1045,7 @@ def test_machine_stem_is_a_substring_rule_and_reports_omit_values(tmp_path, monk
 
 
 def test_registry_value_with_hash_is_matched_whole(tmp_path, monkeypatch):
+    """A registry value containing '#' is kept whole and matched only in full."""
     _gate_registry(tmp_path, monkeypatch, "forbidden_attribution=zz#tail\n")
     repo_hygiene = load_repo_hygiene()
     assert repo_hygiene.private_literal_values(tmp_path, "forbidden_attribution") == ["zz#tail"]
@@ -998,6 +1054,7 @@ def test_registry_value_with_hash_is_matched_whole(tmp_path, monkeypatch):
 
 
 def test_git_bash_drive_example_still_passes(tmp_path, monkeypatch):
+    """A Git Bash drive-conversion example trips neither the literal nor the personal-path scan."""
     _gate_registry(tmp_path, monkeypatch)
     repo_hygiene = load_repo_hygiene()
     text = "MSYS path conversion turns C:\\ into C:\\c\\ in Git Bash.\n"
@@ -1006,6 +1063,7 @@ def test_git_bash_drive_example_still_passes(tmp_path, monkeypatch):
 
 
 def test_hygiene_delegates_registry_loading_to_the_shared_gate():
+    """The core module uses the shared private_literal_gate and its registry file name."""
     core = _load_hygiene_core()
     assert core.private_literal_gate.__name__ == "private_literal_gate"
     assert core.VERBOTEN_LITERALS_FILE == core.private_literal_gate.VERBOTEN_LITERALS_FILE

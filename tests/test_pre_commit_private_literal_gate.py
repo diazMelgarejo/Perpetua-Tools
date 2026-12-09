@@ -30,16 +30,33 @@ STUB_MEMORY_RECORDS = "import sys\nsys.exit(0)\n"
 
 
 def _git(repo: Path, *args: str) -> str:
+    """Run ``git -C repo args`` and return its stripped stdout; raise on failure."""
     return subprocess.run(
         ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
+def _local_env_vars() -> list[str]:
+    """Names of every repository-local Git variable (what `git rev-parse --local-env-vars` prints)."""
+    out = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True
+    ).stdout
+    return out.split()
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Fixture: an isolated git repo holding copies of the hook scripts and a fake literal registry.
+
+    """
+    # Before the first git command: an inherited GIT_DIR/GIT_INDEX_FILE (pytest run from a hook)
+    # would otherwise point the fixture's git calls, and the hook subprocess, at the caller's repo.
+    for name in _local_env_vars():
+        monkeypatch.delenv(name, raising=False)
     for name in ("OPENCLAW_PRIVATE_LITERALS_REQUIRED", "OPENCLAW_ROOT", "GITHUB_ACTIONS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "empty-gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     registry = tmp_path / "registry.local"
     registry.write_text(f"forbidden_attribution={STEM}\nverboten_word={WORD}\n", encoding="utf-8")
     monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(registry))
@@ -62,11 +79,13 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _commit_all(repo: Path) -> None:
+    """Stage everything in ``repo`` and commit it as the baseline."""
     _git(repo, "add", "--all")
     _git(repo, "commit", "-qm", "fixture")
 
 
 def _pre_commit(repo: Path) -> subprocess.CompletedProcess[str]:
+    """Run the repo's .githooks/pre-commit with bash and return the completed process."""
     return subprocess.run(
         ["bash", str(repo / ".githooks/pre-commit")],
         cwd=repo, capture_output=True, text=True, env=os.environ, check=False,
@@ -74,6 +93,7 @@ def _pre_commit(repo: Path) -> subprocess.CompletedProcess[str]:
 
 
 def test_staged_literal_removed_from_worktree_is_still_refused(repo: Path) -> None:
+    """The hook scans the staged blob, so a literal deleted only from the worktree still fails."""
     _commit_all(repo)
     notes = repo / "notes.md"
     notes.write_text(f"clean\nhost {STEM}\n", encoding="utf-8")
@@ -88,6 +108,7 @@ def test_staged_literal_removed_from_worktree_is_still_refused(repo: Path) -> No
 
 
 def test_staged_episodic_rewrite_restored_on_disk_is_refused(repo: Path) -> None:
+    """An episodic log rewrite that is staged but restored on disk is still refused."""
     _commit_all(repo)
     log = repo / LOG
     original = log.read_bytes()
@@ -100,6 +121,7 @@ def test_staged_episodic_rewrite_restored_on_disk_is_refused(repo: Path) -> None
 
 
 def test_without_origin_main_the_base_is_head_with_a_warning(repo: Path) -> None:
+    """Without origin/main the episodic gate uses HEAD as base, warns on stderr, and passes."""
     _commit_all(repo)
     log = repo / LOG
     log.write_bytes(log.read_bytes() + b'{"id":3}\n')
@@ -114,6 +136,7 @@ def test_without_origin_main_the_base_is_head_with_a_warning(repo: Path) -> None
 
 
 def test_without_head_only_the_episodic_gate_is_skipped(repo: Path) -> None:
+    """With no commit yet only the episodic gate is skipped; the literal gate still passes."""
     _git(repo, "add", "--all")  # nothing committed yet
     result = _pre_commit(repo)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -123,11 +146,13 @@ def test_without_head_only_the_episodic_gate_is_skipped(repo: Path) -> None:
 
 
 def test_hook_is_executable_in_the_repo() -> None:
+    """The tracked .githooks/pre-commit file has the owner execute bit set."""
     mode = (ROOT / ".githooks/pre-commit").stat().st_mode
     assert mode & stat.S_IXUSR
 
 
 def test_a_staged_bash4_line_is_refused(repo: Path) -> None:
+    """A staged shell script using a bash 4 expansion fails the bash32 gate with file and line."""
     _commit_all(repo)
     (repo / "tool.sh").write_text('#!/usr/bin/env bash\nx="${1,,}"\n', encoding="utf-8")
     _git(repo, "add", "tool.sh")
@@ -135,3 +160,41 @@ def test_a_staged_bash4_line_is_refused(repo: Path) -> None:
     assert result.returncode == 1, result.stdout + result.stderr
     assert "FAIL: bash32" in result.stderr
     assert "tool.sh:2" in result.stderr
+
+
+@pytest.fixture
+def foreign_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A different repository that an inherited GIT_DIR points at (set up before ``repo``)."""
+    other = tmp_path / "foreign"
+    other.mkdir()
+    clean = {k: v for k, v in os.environ.items() if k not in _local_env_vars()}
+    subprocess.run(["git", "-C", str(other), "init", "-q"], check=True, env=clean)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    return other
+
+
+def _snapshot(other: Path) -> tuple[bytes, bytes, str]:
+    """Capture the foreign repo's config, index and branch names to detect any change to it."""
+    git_dir = other / ".git"
+    return (
+        (git_dir / "config").read_bytes(),
+        (git_dir / "index").read_bytes() if (git_dir / "index").exists() else b"",
+        "".join(sorted(p.name for p in (git_dir / "refs" / "heads").iterdir())),
+    )
+
+
+def test_inherited_git_dir_does_not_leak_into_the_fixture_or_hook(
+    foreign_repo: Path, repo: Path
+) -> None:
+    """An inherited GIT_DIR is not used by the fixture or hook and leaves the foreign repo
+    unchanged.
+    """
+    before = _snapshot(foreign_repo)
+    _commit_all(repo)
+    (repo / "notes.md").write_text("clean\n", encoding="utf-8")
+    _git(repo, "add", "notes.md")
+    result = _pre_commit(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "GIT_DIR" not in os.environ
+    assert _snapshot(foreign_repo) == before
+    assert _git(repo, "rev-parse", "--show-toplevel") == str(repo.resolve())
