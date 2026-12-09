@@ -171,3 +171,37 @@ def test_plan_without_python_falls_back_to_default_openclaw(tmp_path: Path) -> N
     done = _run(tmp_path, "--plan", path=_path_without_python(tmp_path))
     assert done.returncode == 0, done.stderr
     assert "npm install -g openclaw@2026.10.6" in done.stdout
+
+
+def _installed_manifest(home: Path, scope: str, text: str) -> None:
+    pkg = home / ".alphaclaw" / "node_modules" / scope / "alphaclaw"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "package.json").write_text(text, encoding="utf-8")
+
+
+def test_plan_refuses_malformed_fork_manifest_instead_of_the_default(tmp_path: Path) -> None:
+    # Automatic path: a malformed fork manifest must stop, not silently select DEFAULT_OPENCLAW.
+    _installed_manifest(tmp_path, "@diazmelgarejo", "{not-json")
+    _installed_manifest(tmp_path, "@chrysb", '{"dependencies": {"openclaw": "2026.9.9"}}')
+    done = _run(tmp_path, "--plan")
+    assert done.returncode == 2
+    assert "cannot read AlphaClaw openclaw pin" in done.stderr
+    assert "npm install -g openclaw@" not in done.stdout
+
+
+@pytest.mark.parametrize("deps", ["null", "[]", '"openclaw"'])
+def test_explicit_openclaw_rejects_non_object_dependencies(tmp_path: Path, deps: str) -> None:
+    # A manifest whose dependencies is not an object is malformed metadata, not "unpinned".
+    _installed_manifest(tmp_path, "@diazmelgarejo", '{"dependencies": ' + deps + "}")
+    done = _run(tmp_path, "--plan", "--openclaw", "2026.10.6")
+    assert done.returncode == 2
+    assert "cannot read AlphaClaw openclaw pin" in done.stderr
+    assert "nvm install" not in done.stdout
+
+
+def test_explicit_openclaw_allows_readable_manifest_without_a_pin(tmp_path: Path) -> None:
+    # A readable manifest with no openclaw dependency is confirmed unpinned.
+    _installed_manifest(tmp_path, "@diazmelgarejo", "{}")
+    done = _run(tmp_path, "--plan", "--openclaw", "2026.10.6")
+    assert done.returncode == 0, done.stderr
+    assert "npm install -g openclaw@2026.10.6" in done.stdout
