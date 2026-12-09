@@ -22,8 +22,13 @@ with `sync-attribution-guard-scripts.sh`. This repository adds `--index` to
 `repo_hygiene_core.py`. Behaviour that differs from the original text below:
 
 - `owner_gmail` and `owner_name` are checked only when the caller passes
-  `identity_exempt_paths`. `repo_hygiene.py` passes `IDENTITY_DOC_EXCEPTIONS`;
-  the standalone `--staged` CLI (pre-commit, `commit-clean.sh`) checks the
+  `identity_exempt_paths`. `repo_hygiene.py` passes `IDENTITY_DOC_EXCEPTIONS`,
+  and the staged gate run through `run_gates.sh private-literal` (pre-commit,
+  `commit-clean.sh`) passes `--identity-exempt-list
+  scripts/review/identity_exempt_paths.txt`, so the identity keys are checked
+  against the staged blobs of every path not on that list. The list is the one
+  source of truth: `IDENTITY_DOC_EXCEPTIONS` is loaded from it, and a missing
+  list fails closed. The bare `--staged` CLI without the flag checks the
   strict keys only.
 - `forbidden_attribution` is checked in every file, including the
   identity-document exemptions.
@@ -135,8 +140,27 @@ remain substring checks and apply only under `.agent/`. Do not put the short
 account token on those keys.
 
 After editing the file, set the GitHub Actions secret
-`OPENCLAW_VERBOTEN_LITERALS_CONTENT` to the same contents so CI matches the
-operator machine. Do not print the secret while setting it.
+`OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12` to the same contents so CI matches
+the operator machine. That is the reviewed list: when it is set, the
+"Provision verboten-literals for CI" step in `.github/workflows/ci.yml`
+enforces it and nothing else. The unsuffixed `OPENCLAW_VERBOTEN_LITERALS_CONTENT`
+is only the fallback, used when the reviewed secret is absent; entries that
+exist only there are not enforced and appear as warnings from the advisory step
+("Private literals only in the previous list"). Updating only the unsuffixed
+secret therefore leaves CI enforcing the old reviewed list.
+
+Set the secret from the allowlist-filtered contents, the same keys the CI
+`keep_keys()` step keeps, so no other line of the local file (for example an
+API key) leaves the machine. Run it from the repository, with the registry path
+in `REGISTRY`, and do not print the output:
+
+```bash
+grep -E '^[[:space:]]*(#|(forbidden_attribution|verboten_word|private_phone|owner_gmail|owner_name|local_path_fragment|local_workspace_fragment|verboten_path_fragment)[[:space:]]*=)' "$REGISTRY" \
+  | gh secret set OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12
+```
+
+Local enforcement does not depend on either secret. Leave the unsuffixed secret
+as it is until the advisory step reports no extra hits, then retire it.
 
 ## Code the local agent implements
 

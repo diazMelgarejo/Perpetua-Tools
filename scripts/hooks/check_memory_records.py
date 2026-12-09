@@ -69,23 +69,49 @@ def strict_json(text: str, origin: str):
 
 
 def staged_files() -> list[Path]:
-    """Return staged added/changed/renamed ``.json`` and ``.jsonl`` paths under the memory root."""
-    out = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
-        capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
+    """Return staged added/changed/renamed ``.json`` and ``.jsonl`` paths under the memory root.
+
+    ``git diff --cached`` reads the index named by ``GIT_INDEX_FILE`` when it is set.
+    """
+    raw = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
+        capture_output=True, check=True,
+    ).stdout.decode("utf-8", "surrogateescape")
+    out = [p for p in raw.split("\0") if p]
     return [Path(p) for p in out if p.startswith(str(MEMORY_ROOT)) and (p.endswith(".json") or p.endswith(".jsonl"))]
 
 
+def read_index_text(path: Path | str) -> str:
+    """Return the staged bytes of ``path`` (``git show :path``, honouring ``GIT_INDEX_FILE``) as text.
+
+    Raises ``ValueError`` naming the path when the index holds no blob for it, so the
+    caller reports it as a problem instead of falling back to the worktree copy.
+    """
+    result = subprocess.run(
+        ["git", "show", f":{Path(path).as_posix()}"], capture_output=True,
+    )
+    if result.returncode != 0:
+        raise ValueError(f"{path}: not readable from the index")
+    try:
+        return result.stdout.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: staged content is not UTF-8: {exc}") from exc
+
+
 def tracked_candidate_records() -> dict[str, dict]:
-    """Load tracked candidate JSON files into a dict keyed by record id."""
-    out = subprocess.run(
-        ["git", "ls-files", str(MEMORY_ROOT / "candidates")],
-        capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
+    """Load candidate JSON blobs from the index into a dict keyed by record id."""
+    raw = subprocess.run(
+        ["git", "ls-files", "-s", "-z", "--", str(MEMORY_ROOT / "candidates")],
+        capture_output=True, check=True,
+    ).stdout.decode("utf-8", "surrogateescape")
     records: dict[str, dict] = {}
-    for line in out:
-        data = json.loads(Path(line).read_text(encoding="utf-8-sig"))
+    for entry in (e for e in raw.split("\0") if e):
+        meta, _, name = entry.partition("\t")
+        _mode, sha, _stage = meta.split()
+        blob = subprocess.run(
+            ["git", "cat-file", "blob", sha], capture_output=True, check=True,
+        ).stdout
+        data = json.loads(blob.decode("utf-8-sig"))
         if isinstance(data, dict) and data.get("id"):
             records[data["id"]] = data
     return records
@@ -99,15 +125,18 @@ def derived_candidate_ids(claim: str, conditions: list | tuple | None = None) ->
     }
 
 
-def load_id_allowlist(path: Path = ID_ALLOWLIST) -> dict[str, set[str]]:
+def load_id_allowlist(path: Path = ID_ALLOWLIST, text: str | None = None) -> dict[str, set[str]]:
     """Ids whose claim was corrected after minting, keyed to provable derivations.
 
     An entry only counts if its id derives from the entry's own recorded
     original claim/conditions, so the list cannot launder an invented id.
+    When ``text`` is given it is parsed instead of reading ``path`` from disk.
     """
-    if not path.exists():
-        return {}
-    doc = strict_json(path.read_text(encoding="utf-8"), str(path))
+    if text is None:
+        if not path.exists():
+            return {}
+        text = path.read_text(encoding="utf-8")
+    doc = strict_json(text, str(path))
     allowed: dict[str, set[str]] = {}
     for entry in doc.get("entries", []):
         entry_id = entry.get("id")
@@ -130,13 +159,17 @@ def validate_candidate(
     tracked: dict[str, dict],
     tracked_claims: set[str],
     id_allowlist: dict[str, set[str]] | None = None,
+    text: str | None = None,
 ) -> None:
     """Validate one staged candidate record and append any problems to ``problems``.
 
     Checks schema fields, id derivation (or allowlist), status, duplicate claims, the supersedes
-    target, and a reviewer decision for records under graduated/ or rejected/.
+    target, and a reviewer decision for records under graduated/ or rejected/. ``text`` is the
+    record content to validate (main passes the staged blob); without it the file is read from disk.
     """
-    data = strict_json(path.read_text(encoding="utf-8-sig"), str(path))
+    if text is None:
+        text = path.read_text(encoding="utf-8-sig")
+    data = strict_json(text, str(path))
     if not isinstance(data, dict):
         problems.append(f"{path}: top-level JSON must be an object")
         return
@@ -194,6 +227,24 @@ def validate_candidate(
                 )
 
 
+def _staged_allowlist_text() -> str:
+    """Return the staged id-allowlist text; an index without the file yields an empty allowlist."""
+    probe = subprocess.run(
+        ["git", "cat-file", "-e", f":{_allowlist_repo_path()}"], capture_output=True,
+    )
+    if probe.returncode != 0:
+        return '{"entries": []}'
+    return read_index_text(_allowlist_repo_path())
+
+
+def _allowlist_repo_path() -> str:
+    """Repo-relative POSIX path of the id allowlist file."""
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    return ID_ALLOWLIST.resolve().relative_to(Path(top).resolve()).as_posix()
+
+
 def main() -> int:
     """Validate all staged memory records; print problems to stderr and return the exit code."""
     paths = staged_files()
@@ -208,24 +259,29 @@ def main() -> int:
     tracked_claims = {
         normalized(record["claim"]) for record in tracked.values() if record.get("claim")
     }
+    try:
+        id_allowlist = load_id_allowlist(text=_staged_allowlist_text())
+    except ValueError as exc:
+        problems.append(f"id allowlist: {exc}")
+        id_allowlist = {}
     for path in paths:
-        if path.suffix == ".jsonl":
-            for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-                if line.strip():
-                    try:
-                        strict_json(line, f"{path}:{number}")
-                    except ValueError as exc:
-                        problems.append(str(exc))
-        elif path.suffix == ".json" and "candidates" in path.parts:
-            try:
-                validate_candidate(path, problems, tracked, tracked_claims)
-            except ValueError as exc:
-                problems.append(str(exc))
-        elif path.suffix == ".json":
-            try:
-                strict_json(path.read_text(encoding="utf-8-sig"), str(path))
-            except ValueError as exc:
-                problems.append(str(exc))
+        try:
+            text = read_index_text(path)
+            if path.suffix == ".jsonl":
+                for number, line in enumerate(text.splitlines(), 1):
+                    if line.strip():
+                        try:
+                            strict_json(line, f"{path}:{number}")
+                        except ValueError as exc:
+                            problems.append(str(exc))
+            elif "candidates" in path.parts:
+                validate_candidate(
+                    path, problems, tracked, tracked_claims, id_allowlist, text=text
+                )
+            else:
+                strict_json(text, str(path))
+        except ValueError as exc:
+            problems.append(str(exc))
     for problem in problems:
         print(f"MEMORY-RECORDS: {problem}", file=sys.stderr)
     return 1 if problems else 0

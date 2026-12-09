@@ -12,12 +12,14 @@ import shutil
 import stat
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 STEM = "zzmachinestem"
 WORD = "zzsample"
+OWNER = "zzowner-identity"
 LOG = ".agent/memory/episodic/AGENT_LEARNINGS.jsonl"
 COPIED = (
     ".githooks/pre-commit",
@@ -25,6 +27,7 @@ COPIED = (
     "scripts/review/check_episodic_append_only.py",
     "scripts/git/private_literal_gate.py",
     "scripts/git/check_bash32_compat.py",
+    "scripts/review/identity_exempt_paths.txt",
 )
 STUB_MEMORY_RECORDS = "import sys\nsys.exit(0)\n"
 
@@ -162,15 +165,11 @@ def test_a_staged_bash4_line_is_refused(repo: Path) -> None:
     assert "tool.sh:2" in result.stderr
 
 
-@pytest.fixture
-def foreign_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A different repository that an inherited GIT_DIR points at (set up before ``repo``)."""
-    other = tmp_path / "foreign"
-    other.mkdir()
-    clean = {k: v for k, v in os.environ.items() if k not in _local_env_vars()}
-    subprocess.run(["git", "-C", str(other), "init", "-q"], check=True, env=clean)
-    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
-    return other
+class Foreign(NamedTuple):
+    """A foreign repository and its state captured before any other fixture ran."""
+
+    path: Path
+    baseline: tuple[bytes, bytes, str]
 
 
 def _snapshot(other: Path) -> tuple[bytes, bytes, str]:
@@ -183,18 +182,84 @@ def _snapshot(other: Path) -> tuple[bytes, bytes, str]:
     )
 
 
+@pytest.fixture
+def foreign_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Foreign:
+    """A different repository that an inherited GIT_DIR points at, with its baseline snapshot.
+
+    The baseline is taken here, before ``repo`` runs ``git init`` or ``git config``.
+    """
+    other = tmp_path / "foreign"
+    other.mkdir()
+    clean = {k: v for k, v in os.environ.items() if k not in _local_env_vars()}
+    subprocess.run(["git", "-C", str(other), "init", "-q"], check=True, env=clean)
+    baseline = _snapshot(other)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    return Foreign(other, baseline)
+
+
+@pytest.fixture
+def repo_under_foreign_git_dir(foreign_repo: Foreign, repo: Path) -> Path:
+    """``repo`` set up strictly after ``foreign_repo`` (explicit dependency on it)."""
+    return repo
+
+
 def test_inherited_git_dir_does_not_leak_into_the_fixture_or_hook(
-    foreign_repo: Path, repo: Path
+    foreign_repo: Foreign, repo_under_foreign_git_dir: Path
 ) -> None:
     """An inherited GIT_DIR is not used by the fixture or hook and leaves the foreign repo
-    unchanged.
+    unchanged from its pre-setup baseline.
     """
-    before = _snapshot(foreign_repo)
+    repo = repo_under_foreign_git_dir
     _commit_all(repo)
     (repo / "notes.md").write_text("clean\n", encoding="utf-8")
     _git(repo, "add", "notes.md")
     result = _pre_commit(repo)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "GIT_DIR" not in os.environ
-    assert _snapshot(foreign_repo) == before
+    assert _snapshot(foreign_repo.path) == foreign_repo.baseline
     assert _git(repo, "rev-parse", "--show-toplevel") == str(repo.resolve())
+
+
+# --- owner identity runs against the frozen staged blobs (needs canonical sync) ---------------
+
+
+def _add_identity_registry(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Point the gate at a registry that also holds an invented ``owner_name``."""
+    registry = tmp_path / "identity-registry.local"
+    registry.write_text(
+        f"forbidden_attribution={STEM}\nverboten_word={WORD}\nowner_name={OWNER}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(registry))
+
+
+def test_staged_owner_identity_removed_from_worktree_is_refused(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """NEEDS CANONICAL SYNC: a non-exempt blob holding the owner identity is refused although
+    the worktree copy is clean.
+    """
+    _add_identity_registry(monkeypatch, tmp_path)
+    _commit_all(repo)
+    notes = repo / "notes.md"
+    notes.write_text(f"clean\nby {OWNER}\n", encoding="utf-8")
+    _git(repo, "add", "notes.md")
+    notes.write_text("clean\n", encoding="utf-8")
+    result = _pre_commit(repo)
+    out = result.stdout + result.stderr
+    assert result.returncode == 1, out
+    assert "FAIL: private-literal" in out
+    assert "notes.md:2" in out
+    assert OWNER not in out
+
+
+def test_staged_owner_identity_in_an_exempt_path_passes(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """NEEDS CANONICAL SYNC: the same identity staged in an exempt path (.mailmap) is accepted."""
+    _add_identity_registry(monkeypatch, tmp_path)
+    _commit_all(repo)
+    (repo / ".mailmap").write_text(f"{OWNER}\n", encoding="utf-8")
+    _git(repo, "add", ".mailmap")
+    result = _pre_commit(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
