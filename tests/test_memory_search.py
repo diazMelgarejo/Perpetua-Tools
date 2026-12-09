@@ -677,8 +677,15 @@ def test_operators_attached_to_parens_never_fall_back_to_like(monkeypatch, tmp_p
     if mod.check_fts5():
         assert all(path != "semantic/a.md" or "NOT" not in query
                    for path, _ in mod.search_fts5(query))
-    assert any(mod._is_operator(tok) or mod._is_operator(tok.lstrip("(").rstrip(")"))
-               for tok in mod._split_operator_parens(query.split()))
+    assert mod._query_has_operator(query)
+
+
+@pytest.mark.parametrize("query", ["alpha (NOT beta) 漢", "alpha NOT(beta?) 漢"])
+def test_cjk_fallback_refuses_paren_attached_operators(monkeypatch, tmp_path, query):
+    """CJK LIKE must share the operator gate so exclusions never become literal matches."""
+    mod = _topup_module(monkeypatch, tmp_path, {"a.md": f"literal text: {query}"})
+    assert mod._query_has_operator(query)
+    assert [path for path, _ in mod.search_fts5(query)] == []
 
 
 @pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")

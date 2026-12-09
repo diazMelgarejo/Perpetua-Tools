@@ -268,6 +268,11 @@ def _is_operator_token(tok: str) -> bool:
     return _is_operator(core) or _is_operator(core.rstrip(")"))
 
 
+def _query_has_operator(query: str) -> bool:
+    """True when the query uses an FTS operator once grouping parens are normalized."""
+    return any(_is_operator_token(tok) for tok in _split_operator_parens(query.split()))
+
+
 def _quote_token(tok: str) -> str:
     """Quote one token's word, leaving grouping parens and operators bare."""
     if _is_operator(tok):
@@ -340,8 +345,7 @@ def search_fts5(query: str):
                 except sqlite3.OperationalError:
                     rows = []
             # LIKE cannot honour an exclusion, so operator queries never use it.
-            if not rows and not any(_is_operator_token(tok)
-                                    for tok in _split_operator_parens(query.split())):
+            if not rows and not _query_has_operator(query):
                 rows = _like_rows(conn, query)
 
         def live_count():
@@ -370,8 +374,8 @@ def search_fts5(query: str):
                 if key not in seen and not row[1].startswith(_RETIRED_PREFIXES):
                     rows.append(row)
                     seen.add(key)
-        if (not rows and CJK_RE.search(query)
-                and not any(_is_operator(tok) for tok in query.split())):
+        # Same gate as the primary LIKE path: CJK must not revive an exclusion as a literal match.
+        if not rows and CJK_RE.search(query) and not _query_has_operator(query):
             rows = _like_rows(conn, query)
     return _live_first(rows)
 
