@@ -481,6 +481,18 @@ def path_redactor(root: Path) -> private_literal_gate.PathRedactor:
     return private_literal_gate.PathRedactor(private_literal_gate.load_registry(root))
 
 
+def _shower(root: Path | None, redactor: private_literal_gate.PathRedactor | None):
+    """Return the path renderer for one scan: the caller's redactor, else one built from one snapshot.
+
+    Without a root (and so without a registry) paths are only control-escaped.
+    """
+    if redactor is not None:
+        return redactor.show
+    if root is None:
+        return private_literal_gate.escape_path
+    return path_redactor(root).show
+
+
 def private_literal_values(root: Path, key: str) -> list[str]:
     """Return the registry values stored under ``key`` (shared gate parser).
 
@@ -534,11 +546,16 @@ def is_binary(path: Path) -> bool:
     return b"\0" in chunk
 
 
-def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
+def scan_forbidden_identity(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Report tracked text files containing a forbidden identity token.
 
     Files in IDENTITY_DOC_EXCEPTIONS, binary files and non-UTF-8 files are skipped.
     """
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in IDENTITY_DOC_EXCEPTIONS:
@@ -552,7 +569,7 @@ def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
             continue
         for token in FORBIDDEN_TOKENS:
             if token in text:
-                errors.append(f"forbidden identity token in tracked file: {rel}")
+                errors.append(f"forbidden identity token in tracked file: {show(rel)}")
                 break
     return errors
 
@@ -747,13 +764,18 @@ def scan_agent_private_surface(
     return errors
 
 
-def scan_personal_paths(root: Path, files: list[str]) -> list[str]:
+def scan_personal_paths(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block absolute /Users/<name>/ or /home/<name>/ paths in tracked files.
 
     Workstation paths in committed files are an OpSec leak (developer name,
     directory layout, sometimes machine hostname). They also break portability.
     Use ~, $REPO_ROOT, or <workspace> placeholders instead.
     """
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in PERSONAL_PATH_EXCEPTIONS:
@@ -774,19 +796,24 @@ def scan_personal_paths(root: Path, files: list[str]) -> list[str]:
             if username and username in PERSONAL_PATH_PLACEHOLDERS:
                 continue
             errors.append(
-                f"personal absolute path in tracked file: {rel}:{line_no}: "
+                f"personal absolute path in tracked file: {show(rel)}:{line_no}: "
                 f"matched {m.group(0)!r} — use $HOME/, %USERPROFILE%\\, or $REPO_ROOT"
             )
             break
     return errors
 
 
-def scan_bidi_controls(root: Path, files: list[str]) -> list[str]:
+def scan_bidi_controls(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block Unicode BiDi control characters (Trojan-Source defense).
 
     These invisible characters can reorder source code so the rendered
     text differs from the parsed AST. CVE-2021-42574.
     """
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in BIDI_CONTROL_EXCEPTIONS:
@@ -802,7 +829,7 @@ def scan_bidi_controls(root: Path, files: list[str]) -> list[str]:
             for ch, name in BIDI_CONTROL_CHARS.items():
                 if ch in line:
                     errors.append(
-                        f"BiDi control char in tracked file: {rel}:{line_no}: "
+                        f"BiDi control char in tracked file: {show(rel)}:{line_no}: "
                         f"U+{ord(ch):04X} ({name})"
                     )
                     break
@@ -812,8 +839,13 @@ def scan_bidi_controls(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def scan_mojibake(root: Path, files: list[str]) -> list[str]:
+def scan_mojibake(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block UTF-8 mojibake byte pairs in tracked text (LINT-007)."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         path = root / rel
@@ -827,7 +859,7 @@ def scan_mojibake(root: Path, files: list[str]) -> list[str]:
             match = MOJIBAKE_RE.search(line)
             if match:
                 errors.append(
-                    f"UTF-8 mojibake in tracked file: {rel}:{line_no}: "
+                    f"UTF-8 mojibake in tracked file: {show(rel)}:{line_no}: "
                     f"U+{ord(match.group()[0]):04X} mis-decoded sequence "
                     "(see docs/LESSONS.md 2026-06-10 / CIDF LINT-007)"
                 )
@@ -835,23 +867,33 @@ def scan_mojibake(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def check_private_generated_tracking(files: list[str]) -> list[str]:
+def check_private_generated_tracking(
+    files: list[str],
+    root: Path | None = None,
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Report each tracked path that is a private or generated config file."""
+    show = _shower(root, redactor)
     return [
-        f"private/generated config is tracked: {rel}"
+        f"private/generated config is tracked: {show(rel)}"
         for rel in files
         if rel in PRIVATE_GENERATED_TRACKED
     ]
 
 
-def check_generated_artifact_tracking(files: list[str]) -> list[str]:
+def check_generated_artifact_tracking(
+    files: list[str],
+    root: Path | None = None,
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Report tracked paths that match a generated-artifact pattern, minus exceptions."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in GENERATED_ARTIFACT_EXCEPTIONS:
             continue
         if any(fnmatch.fnmatch(rel, pattern) for pattern in GENERATED_ARTIFACT_PATTERNS):
-            errors.append(f"generated artifact is tracked: {rel}")
+            errors.append(f"generated artifact is tracked: {show(rel)}")
     return errors
 
 
@@ -860,8 +902,13 @@ def _line_has_secret_placeholder(line: str) -> bool:
     return any(marker in line for marker in SECRET_PLACEHOLDER_MARKERS)
 
 
-def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
+def scan_tracked_secrets(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block committed API keys, bot tokens, private keys, and similar secrets."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in SECRET_PATTERN_EXCEPTIONS:
@@ -881,7 +928,7 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
                     detected = any(not _line_has_secret_placeholder(match.group()) for match in pattern.finditer(line))
                 if detected:
                     errors.append(
-                        f"tracked secret pattern ({kind}): {rel}:{line_no} — {label}; "
+                        f"tracked secret pattern ({kind}): {show(rel)}:{line_no} — {label}; "
                         "use ${env:VAR} placeholders or move to .env"
                     )
                     break
@@ -891,14 +938,17 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def check_git_internal_junk(root: Path) -> list[str]:
+def check_git_internal_junk(
+    root: Path, redactor: private_literal_gate.PathRedactor | None = None
+) -> list[str]:
     """Report macOS ``.DS_Store`` files found inside ``.git/refs``."""
+    show = _shower(root, redactor)
     git_dir = root / ".git"
     refs_dir = git_dir / "refs"
     if not refs_dir.exists():
         return []
     return [
-        f"macOS metadata file inside git refs: {path.relative_to(root)}"
+        f"macOS metadata file inside git refs: {show(str(path.relative_to(root)))}"
         for path in refs_dir.rglob(".DS_Store")
     ]
 
@@ -1070,6 +1120,7 @@ def scan_staged_prohibited_address_literals(
     *,
     diff_base: str | None = None,
     diff_head: str | None = None,
+    redactor: private_literal_gate.PathRedactor | None = None,
 ) -> list[str]:
     """Block prohibited address literals on added lines.
 
@@ -1078,6 +1129,7 @@ def scan_staged_prohibited_address_literals(
     range, because a CI checkout has an empty index. Error text names the
     path, line, and address class, never the literal.
     """
+    show = _shower(root, redactor)
     spec = _address_scan_diff_spec(diff_base, diff_head)
     if isinstance(spec, str):
         return [f"prohibited private-range scan failed: {spec}"]
@@ -1104,13 +1156,16 @@ def scan_staged_prohibited_address_literals(
                 continue
             reported.add(key)
             errors.append(
-                f"prohibited private-range literal ({kind}) in {where}: {rel}:{line_no}"
+                f"prohibited private-range literal ({kind}) in {where}: {show(rel)}:{line_no}"
             )
     return errors
 
 
-def check_workflow_permissions(root: Path) -> list[str]:
+def check_workflow_permissions(
+    root: Path, redactor: private_literal_gate.PathRedactor | None = None
+) -> list[str]:
     """Report workflows that use a write marker but declare no explicit write permission."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     workflow_dir = root / ".github" / "workflows"
     if not workflow_dir.exists():
@@ -1126,7 +1181,7 @@ def check_workflow_permissions(root: Path) -> list[str]:
             and "pull-requests: write" not in text
             and "issues: write" not in text
         ):
-            errors.append(f"workflow may write but lacks explicit write permission: {rel}")
+            errors.append(f"workflow may write but lacks explicit write permission: {show(str(rel))}")
     return errors
 
 
@@ -1147,13 +1202,25 @@ def private_literal_registry_errors(
     return [] if ok else [message]
 
 
-def report_status(root: Path) -> list[str]:
-    """Return informational lines: ``git status --short --branch`` and shallow-clone state."""
+def report_status(
+    root: Path, redactor: private_literal_gate.PathRedactor | None = None
+) -> list[str]:
+    """Return informational lines: ``git status --short --branch`` and shallow-clone state.
+
+    The branch name and every listed path are rendered through the redactor (the two-column
+    status code stays as is), so a registered value in a name is withheld here too.
+    """
+    show = _shower(root, redactor)
     warnings: list[str] = []
     status = run_git(root, "status", "--short", "--branch")
     if status.returncode != 0:
-        return [f"git status failed: {status.stderr.strip()}"]
-    warnings.append(status.stdout.strip())
+        return [f"git status failed: {show(status.stderr.strip())}"]
+    lines = status.stdout.strip().splitlines()
+    rendered = [
+        f"{line[:3]}{show(line[3:])}" if line[:3] == "## " or line[2:3] == " " else show(line)
+        for line in lines
+    ]
+    warnings.append("\n".join(rendered))
     shallow = run_git(root, "rev-parse", "--is-shallow-repository")
     if shallow.returncode == 0:
         warnings.append(f"shallow={shallow.stdout.strip()}")
@@ -1209,15 +1276,15 @@ def main() -> int:
     errors: list[str] = []
     errors.extend(private_literal_registry_errors(root, registry))
     errors.extend(check_identity(root, registry))
-    errors.extend(scan_forbidden_identity(root, files))
-    errors.extend(scan_personal_paths(root, files))
-    errors.extend(scan_bidi_controls(root, files))
-    errors.extend(scan_mojibake(root, files))
-    errors.extend(scan_tracked_secrets(root, files))
-    errors.extend(check_private_generated_tracking(files))
-    errors.extend(check_generated_artifact_tracking(files))
-    errors.extend(check_git_internal_junk(root))
-    errors.extend(check_workflow_permissions(root))
+    errors.extend(scan_forbidden_identity(root, files, redactor))
+    errors.extend(scan_personal_paths(root, files, redactor))
+    errors.extend(scan_bidi_controls(root, files, redactor))
+    errors.extend(scan_mojibake(root, files, redactor))
+    errors.extend(scan_tracked_secrets(root, files, redactor))
+    errors.extend(check_private_generated_tracking(files, root, redactor))
+    errors.extend(check_generated_artifact_tracking(files, root, redactor))
+    errors.extend(check_git_internal_junk(root, redactor))
+    errors.extend(check_workflow_permissions(root, redactor))
     errors.extend(scan_private_verboten_literals(root, files, redactor, registry))
     errors.extend(scan_agent_private_surface(root, files, redactor, registry))
     errors.extend(
@@ -1225,10 +1292,11 @@ def main() -> int:
             root,
             diff_base=args.address_diff_base,
             diff_head=args.address_diff_head,
+            redactor=redactor,
         )
     )
 
-    for line in report_status(root):
+    for line in report_status(root, redactor):
         print(f"INFO: {line}")
 
     if errors:

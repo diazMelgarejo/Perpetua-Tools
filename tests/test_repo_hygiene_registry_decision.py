@@ -408,3 +408,103 @@ def test_odd_filenames_are_detected_and_displayed_safely(isolated, monkeypatch):
         assert fragment in out, (fragment, out)
     assert "\nplain.md" not in out.replace("\\nplain.md", "")  # no raw newline inside a name
     assert b"\xff" not in (result.stdout + result.stderr)  # no raw undecodable byte printed
+
+
+# ---------------------------------------------------------------------------
+# Withheld paths in every non-private-literal message
+# ---------------------------------------------------------------------------
+
+def _hostile_content() -> str:
+    """Lines that trip several non-private-literal checks (built at runtime, never literal here)."""
+    return "\n".join([
+        "see " + "/ho" + "me/" + "realperson" + "/project",
+        "key AI" + "za" + "A" * 24,
+        "bidi " + chr(0x202E) + " end",
+        "mojibake " + chr(0xC3) + chr(0xA9),
+        "",
+    ])
+
+
+@pytest.fixture
+def hostile_repo(isolated, monkeypatch) -> Path:
+    """A repo whose registered-stem file and ordinary file both carry non-private-literal findings."""
+    registry = isolated / "registry.local"
+    registry.write_text(f"forbidden_attribution={STEM}\n", encoding="utf-8")
+    monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(registry))
+    repo = isolated / "repo"
+    (repo / "dir").mkdir(parents=True)
+    for name in (f"{STEM}-notes.md", "plain.md"):
+        (repo / "dir" / name).write_text(_hostile_content(), encoding="utf-8")
+    _git(repo.parent, "init", "-q", str(repo))
+    _git(repo, "config", "user.name", "test")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "add", "--all")
+    _git(repo, "commit", "-qm", "fixture")
+    # A staged private-range address (prohibited-address scan) and an untracked stem file (status).
+    (repo / "dir" / f"{STEM}-notes.md").write_text(
+        _hostile_content() + "host " + ".".join(["10", "1", "2", "3"]) + "\n", encoding="utf-8"
+    )
+    _git(repo, "add", f"dir/{STEM}-notes.md")
+    (repo / "dir" / f"{STEM}-untracked.txt").write_text("x\n", encoding="utf-8")
+    return repo
+
+
+def test_every_path_message_withholds_a_matching_path(hostile_repo, monkeypatch, capsys):
+    """Through main(): personal-path, BiDi, mojibake, secret, address and status lines withhold the stem."""
+    code, out = _run_main(_load_hygiene(), hostile_repo, monkeypatch, capsys)
+
+    assert code == 1, out
+    assert STEM not in out
+    for message in (
+        "personal absolute path in tracked file",
+        "BiDi control char in tracked file",
+        "UTF-8 mojibake in tracked file",
+        "tracked secret pattern",
+        "prohibited private-range literal",
+    ):
+        withheld = [line for line in out.splitlines() if message in line and "<withheld-path-" in line]
+        plain = [line for line in out.splitlines() if message in line and "dir/plain.md" in line]
+        assert withheld, f"{message}: {out}"
+        if message != "prohibited private-range literal":
+            assert plain, f"{message}: {out}"
+    assert any(line.startswith("INFO:") or "<withheld-path-" in line for line in out.splitlines())
+
+
+def test_hostile_run_through_the_real_entry_point_never_prints_the_stem(hostile_repo):
+    """The command line entry point withholds the path from every message, status included."""
+    result = subprocess.run(
+        [sys.executable, str(HYGIENE_PATH), str(hostile_repo)],
+        capture_output=True, text=True, check=False, env=os.environ,
+    )
+    out = result.stdout + result.stderr
+
+    assert result.returncode == 1, out
+    assert STEM not in out
+    assert "<withheld-path-" in out
+    assert "dir/plain.md:1" in out
+
+
+def test_standalone_scans_build_their_own_redactor(hostile_repo):
+    """Each path-printing scan called without a redactor still withholds a registered path."""
+    hygiene = _load_hygiene()
+    files = [f"dir/{STEM}-notes.md", "dir/plain.md"]
+
+    for scan in (
+        hygiene.scan_personal_paths,
+        hygiene.scan_bidi_controls,
+        hygiene.scan_mojibake,
+        hygiene.scan_tracked_secrets,
+    ):
+        errors = scan(hostile_repo, files)
+        assert len(errors) == 2, scan.__name__
+        joined = "\n".join(errors)
+        assert STEM not in joined, scan.__name__
+        assert "<withheld-path-1>:" in joined, scan.__name__
+        assert "dir/plain.md:" in joined, scan.__name__
+
+    staged = hygiene.scan_staged_prohibited_address_literals(hostile_repo)
+    assert staged and STEM not in "\n".join(staged)
+    assert "<withheld-path-" in staged[0]
+    status = "\n".join(hygiene.report_status(hostile_repo))
+    assert STEM not in status
+    assert "<withheld-path-" in status
