@@ -28,6 +28,7 @@ GUARD_SYNC_EXECUTABLES=(
   commit-clean.sh
   verify-staged-for-commit.sh
   commit_clean_test.sh
+  commit_clean_concurrency_test.sh
   apply-attribution-guard-all-repos.sh
   sync-attribution-guard-scripts.sh
   guard-sync-manifest.sh
@@ -58,6 +59,7 @@ GUARD_SYNC_EXECUTABLES=(
 # Non-executable policy/data files (mode 0644 when synced).
 GUARD_SYNC_DATA_FILES=(
   audit_engine.py
+  commit_clean_test_lib.sh
   identity-policy.json
   identity-policy.schema.json
 )

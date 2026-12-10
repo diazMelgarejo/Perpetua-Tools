@@ -458,3 +458,107 @@ def test_staged_bad_base_fails_closed(repo: Path) -> None:
 def test_base_requires_staged(repo: Path) -> None:
     """--base without --staged is a usage error."""
     assert _run(repo, "--range", "HEAD", "HEAD", "--base", "HEAD").returncode == 2
+
+
+# --- round 4: one lexer for substitutions, shopt option words ----------------------------
+# Each pair is (executable construct that must be flagged, data look-alike that must pass).
+# Every pair runs through the pure scanner and through both CLI entry points.
+
+HDR = "#!/usr/bin/env bash\n"
+LEXER_PAIRS = {
+    # a ')' inside a comment must not end the substitution (executable: mapfile follows it)
+    "comment-paren-in-heredoc-substitution": (
+        HDR + "cat <<EOF\n$(echo hi # )\n  mapfile -t rows < f\n)\nEOF\n",
+        HDR + "cat <<EOF\n$(echo hi # (\n)\nmapfile -t rows < f\nEOF\n",
+    ),
+    # a case-pattern ')' must not end the substitution
+    "case-pattern-in-heredoc-substitution": (
+        HDR + "cat <<EOF\n$(case $x in a) mapfile -t rows < f ;; esac)\nEOF\n",
+        HDR + "cat <<EOF\n$(case $x in a) echo a ;; esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    "case-pattern-multiline-and-optional-paren": (
+        HDR + "cat <<EOF\n$(\n  case $x in\n    (a|b) echo ok ;;\n    c) mapfile -t r < f ;;\n  esac\n)\nEOF\n",
+        HDR + "cat <<EOF\n$(\n  case $x in\n    (a|b) echo ok ;;\n    c) echo c ;;\n  esac\n)\nmapfile -t r < f\nEOF\n",
+    ),
+    # '$(' as plain data: comment in code, quoted case pattern, heredoc text
+    "dollar-paren-comment-vs-code": (
+        HDR + "echo $(mapfile -t rows < f)\n",
+        HDR + "# $(mapfile -t rows < f)\necho ok\n",
+    ),
+    "dollar-paren-case-pattern-vs-code": (
+        HDR + "case $x in\n  a) echo $(mapfile -t rows < f) ;;\nesac\n",
+        HDR + "case $x in\n  '$(mapfile -t rows < f)') echo ok ;;\nesac\n",
+    ),
+    "dollar-paren-heredoc-data-vs-code": (
+        HDR + "cat <<EOF\n$(mapfile -t rows < f)\nEOF\n",
+        HDR + "cat <<'EOF'\n$(mapfile -t rows < f)\nEOF\n",
+    ),
+    "nested-substitution-quote-and-comment": (
+        HDR + "cat <<EOF\n$(echo \"a)\" $(echo b) # )\n  mapfile -t r < f\n)\nEOF\n",
+        HDR + "cat <<EOF\n$(echo \"a)\" $(echo b) # mapfile -t r < f\n)\nEOF\n",
+    ),
+    # shopt: the option list ends at the command boundary, not at '#' or end of line
+    "shopt-globstar-in-list": (
+        HDR + "shopt -s extglob globstar\n",
+        HDR + "shopt -s extglob; echo globstar\n",
+    ),
+    "shopt-lastpipe-second-command": (
+        HDR + "shopt -s nullglob; shopt -s lastpipe\n",
+        HDR + "shopt -s nullglob && echo lastpipe\n",
+    ),
+    "shopt-pipe-and-background-boundaries": (
+        HDR + "shopt -s globstar | cat\n",
+        HDR + "shopt -s nullglob | grep globstar\n",
+    ),
+    "shopt-quoted-punctuation-is-not-a-boundary": (
+        HDR + "shopt -s nullglob extglob globstar\n",
+        HDR + "shopt -s nullglob 'a;b' extglob\nprintf '%s\\n' globstar\n",
+    ),
+    "shopt-query-does-not-enable": (
+        HDR + "shopt -s globstar\n",
+        HDR + "shopt -q globstar\nshopt -u lastpipe\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(LEXER_PAIRS))
+def test_lexer_pair_scanner(name: str) -> None:
+    """Scanner: the executable fixture is flagged, its data look-alike passes."""
+    bad, good = LEXER_PAIRS[name]
+    every = lambda s: set(range(1, s.count("\n") + 2))  # noqa: E731
+    assert mod.scan_script(bad, every(bad)), f"{name}: executable construct missed"
+    assert mod.scan_script(good, every(good)) == [], f"{name}: data was flagged"
+
+
+@pytest.mark.parametrize("name", sorted(LEXER_PAIRS))
+def test_lexer_pair_staged_entry_point(repo: Path, name: str) -> None:
+    """--staged: same pairs through the CLI."""
+    bad, good = LEXER_PAIRS[name]
+    _stage(repo, "t.sh", bad)
+    assert _run(repo, "--staged").returncode == 1, f"{name}: executable construct missed"
+    _stage(repo, "t.sh", good)
+    result = _run(repo, "--staged")
+    assert result.returncode == 0, f"{name}: data was flagged: {result.stderr}"
+
+
+@pytest.mark.parametrize("name", sorted(LEXER_PAIRS))
+def test_lexer_pair_range_entry_point(repo: Path, name: str) -> None:
+    """--range: same pairs through the CLI."""
+    bad, good = LEXER_PAIRS[name]
+    base = _git_out(repo, "rev-parse", "HEAD")
+    _stage(repo, "t.sh", bad)
+    bad_head = _commit(repo, "bad")
+    assert _run(repo, "--range", base, bad_head).returncode == 1, f"{name}: executable construct missed"
+    _git(repo, "reset", "-q", "--hard", base)
+    _stage(repo, "t.sh", good)
+    good_head = _commit(repo, "good")
+    result = _run(repo, "--range", base, good_head)
+    assert result.returncode == 0, f"{name}: data was flagged: {result.stderr}"
+
+
+def test_heredoc_findings_keep_physical_line_numbers_after_case() -> None:
+    """The case-pattern fix keeps findings on the physical line inside the heredoc."""
+    src = "cat <<EOF\nx\n$(case $x in\n a) mapfile -t r < f ;;\nesac)\nEOF\n"
+    found = mod.scan_script(src, {4})
+    assert found and found[0][0] == 4
+    assert mod.scan_script(src, {2}) == []

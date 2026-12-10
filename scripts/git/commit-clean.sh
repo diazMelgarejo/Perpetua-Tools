@@ -6,6 +6,27 @@
 #   check_markdown_lint.sh       bin/orama-system/references/markdown-editing-rule.md
 #   check_bash32_compat.py       bin/orama-system/skills/git-history-surgery/references/bash-32-git-script-portability.md
 #   scripts/hooks/run_gates.sh   (Perpetua-Tools only) see that dispatcher's gate table
+#
+# Exit status contract (stdout is exactly one line, the new commit id, on 0 and on 3):
+#   0  committed; the merge files of a finalized merge were removed (or were already gone)
+#   1  refused or failed; nothing was committed and the branch tip is unchanged. Safe to
+#      re-stage and retry.
+#   3  PUBLISHED, merge-state cleanup pending: the commit exists and the branch advanced
+#      exactly once, but at least one of MERGE_HEAD, MERGE_MODE, MERGE_MSG no longer matched
+#      the snapshot (or could not be removed) and was left in place. Do NOT retry the commit;
+#      inspect the listed files. Stderr says: published <sha>; merge-state cleanup pending:
+#      <files> (do not retry the commit).
+#
+# Precondition (the operator's, not enforced here): exclusive ownership of the worktree and its
+# merge state while commit-clean runs. Native Git does not honour any lock this script could
+# take, so it cannot exclude a concurrent merge or abort. It narrows the window instead: it
+# snapshots the ref, tip, tree and the exact bytes of the three merge files, revalidates them
+# before publishing, publishes with a compare-and-swap, and afterwards removes each merge file
+# only if it is still byte-identical to the snapshot.
+#
+# Test-only seam: COMMIT_CLEAN_TEST_READ_FAIL=<file name> makes reading that existing merge
+# file fail (file permissions do not stop root, so tests cannot rely on chmod). Never set it
+# outside tests.
 set -euo pipefail
 
 # Print the synopsis and the mandatory add -> verify -> commit-clean sequence.
@@ -29,6 +50,9 @@ Options:
   --amend         Replace HEAD (its parents are kept; message-only amend allowed)
   --allow-empty   Allow intentional empty commits (rare)
   --dry-run       Verify and print summary; do not update the branch
+
+Exit status: 0 committed; 1 refused, nothing committed; 3 published but merge-state cleanup is
+pending (do not retry the commit; see the script header).
 
 Environment overrides: GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, COMMIT_CLEAN_ALLOW_EMPTY=1
 EOF
@@ -115,26 +139,75 @@ esac
 
 
 # --- Snapshot ---------------------------------------------------------------------------------
-# One snapshot, taken before any check: {ref name or detached, tip, frozen tree, MERGE_HEAD bytes}.
-# Every gate then reads only that snapshot (a private index built from the frozen tree, and the
-# recorded tip as the explicit base). Before publishing, the live values are re-read; if any
-# differ the script refuses and changes nothing (no retry, no write to the caller's index, no
-# merge-file removal). Stdout contract: on success stdout is exactly one line, the new commit
-# id. Every gate and helper therefore writes to stderr, and each exit status is checked.
-merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
+# One snapshot, taken before any check: {ref name or detached, tip, frozen tree, the exact bytes
+# of MERGE_HEAD, MERGE_MODE and MERGE_MSG}. Every gate then reads only that snapshot (a private
+# index built from the frozen tree, and the recorded tip as the explicit base). Before publishing,
+# the live values are re-read; if any differ the script refuses and changes nothing (no retry, no
+# write to the caller's index, no merge-file removal). Stdout contract: on success stdout is
+# exactly one line, the new commit id. Every gate and helper therefore writes to stderr, and each
+# exit status is checked.
+merge_names=(MERGE_HEAD MERGE_MODE MERGE_MSG)
+merge_paths=()
+for merge_name in "${merge_names[@]}"; do
+  merge_path="$(git rev-parse --git-path "$merge_name")" || {
+    echo "error: cannot locate ${merge_name} in the git directory; nothing committed" >&2
+    exit 1
+  }
+  merge_paths+=("$merge_path")
+done
 
-# Print the exact bytes of MERGE_HEAD followed by a sentinel "x" (absent file = just "x"), so
-# trailing newlines survive command substitution: read_merge_state.
-read_merge_state() {
-  if [[ -f "$merge_head_path" ]]; then
-    cat -- "$merge_head_path" 2>/dev/null || true
+# Print one merge file's state and return its status: "absent", or "file:" + the exact bytes +
+# the sentinel "x" (so trailing newlines survive command substitution). Status 0 read; 2 the path
+# exists but is not a regular file (a directory, a symlink, ...); 3 the file or its directory
+# cannot be read. Output printed before a non-zero status is partial and must be discarded, which
+# is why callers check the status of the substitution itself.
+read_state_file() {
+  local p="$1" parent
+  if [[ -n "${COMMIT_CLEAN_TEST_READ_FAIL:-}" && "${p##*/}" == "$COMMIT_CLEAN_TEST_READ_FAIL" && ( -e "$p" || -L "$p" ) ]]; then
+    return 3
   fi
-  printf x
+  if [[ -L "$p" ]]; then
+    return 2
+  fi
+  if [[ -e "$p" ]]; then
+    [[ -f "$p" ]] || return 2
+    printf 'file:'
+    cat -- "$p" || return 3
+    printf x
+    return 0
+  fi
+  # Not there: that is "absent" only when the directory itself can be searched.
+  parent="."
+  [[ "$p" == */* ]] && parent="${p%/*}"
+  [[ -d "$parent" && -x "$parent" ]] || return 3
+  printf absent
+}
+
+# Read all three merge files into the array merge_states (same order as merge_names). Returns 1
+# with a message, changing nothing, when a file has the wrong type or cannot be read.
+read_merge_states() {
+  local i read_rc out
+  merge_states=()
+  i=0
+  while [[ "$i" -lt "${#merge_names[@]}" ]]; do
+    read_rc=0
+    out="$(read_state_file "${merge_paths[$i]}")" || read_rc=$?
+    if [[ "$read_rc" -eq 2 ]]; then
+      echo "commit-clean: refusing to commit; ${merge_names[$i]} (${merge_paths[$i]}) is not a regular file; nothing committed (branch tip unchanged)." >&2
+      return 1
+    elif [[ "$read_rc" -ne 0 ]]; then
+      echo "commit-clean: refusing to commit; cannot read ${merge_names[$i]} (${merge_paths[$i]}); nothing committed (branch tip unchanged)." >&2
+      return 1
+    fi
+    merge_states+=("$out")
+    i=$((i + 1))
+  done
 }
 
 snap_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)" # empty = detached HEAD
 orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)" # empty = unborn
-snap_merge="$(read_merge_state)"
+read_merge_states || exit 1
+snap_states=("${merge_states[@]}")
 tree="$(git write-tree)" || {
   echo "error: git write-tree failed (unmerged paths?); branch tip unchanged" >&2
   exit 1
@@ -145,10 +218,10 @@ commit_ref="$snap_ref"
 # Refuse, changing nothing, when HEAD, its tip or the merge state differs from the snapshot:
 # revalidate_snapshot WHEN.
 revalidate_snapshot() {
-  local when="$1" now_ref now_tip now_merge
+  local when="$1" now_ref now_tip i changed=""
   now_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)"
   now_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
-  now_merge="$(read_merge_state)"
+  read_merge_states || exit 1
   if [[ "$now_ref" != "$snap_ref" ]]; then
     echo "commit-clean: refusing to commit; HEAD switched from ${snap_ref:-a detached HEAD} to ${now_ref:-a detached HEAD} ${when}; nothing committed (branch tip unchanged). Re-stage and retry." >&2
     exit 1
@@ -157,12 +230,26 @@ revalidate_snapshot() {
     echo "commit-clean: refusing to commit; the branch tip moved ${when} (was ${orig_tip:-unborn}, now ${now_tip:-unborn}); concurrent tip kept, nothing committed. Re-stage and retry." >&2
     exit 1
   fi
-  if [[ "$now_merge" != "$snap_merge" ]]; then
-    echo "commit-clean: refusing to commit; merge state (MERGE_HEAD) changed ${when}; nothing committed, merge files left as found (branch tip unchanged). Re-stage and retry." >&2
+  i=0
+  while [[ "$i" -lt "${#merge_names[@]}" ]]; do
+    [[ "${merge_states[$i]}" == "${snap_states[$i]}" ]] || changed="${changed:+$changed }${merge_names[$i]}"
+    i=$((i + 1))
+  done
+  if [[ -n "$changed" ]]; then
+    echo "commit-clean: refusing to commit; merge state (${changed}) changed ${when}; nothing committed, merge files left as found (branch tip unchanged). Re-stage and retry." >&2
     exit 1
   fi
 }
 revalidate_snapshot "while the snapshot was taken"
+
+# The snapshot's MERGE_HEAD bytes ("" when absent), without the "file:" tag and the sentinel.
+snap_merge_head="${snap_states[0]}"
+if [[ "$snap_merge_head" == file:* ]]; then
+  snap_merge_head="${snap_merge_head#file:}"
+  snap_merge_head="${snap_merge_head%x}"
+else
+  snap_merge_head=""
+fi
 
 # Parents come from the snapshot only: the recorded tip (an immutable object) and the recorded
 # MERGE_HEAD bytes, never a live re-read.
@@ -195,7 +282,7 @@ if [[ "$amend" -eq 1 ]]; then
   done <<<"$tip_object"
 else
   [[ -z "$orig_tip" ]] || parents+=("$orig_tip")
-  merge_bytes="${snap_merge%x}"
+  merge_bytes="$snap_merge_head"
   if [[ -n "$merge_bytes" ]]; then
     in_merge=1
     while IFS= read -r merge_parent || [[ -n "$merge_parent" ]]; do
@@ -230,12 +317,20 @@ run_gate_step() {
   fi
 }
 
-# Staged-delta check on the frozen tree (the private index). verify-staged-for-commit.sh compares
-# the index with the live HEAD; the final revalidation below proves HEAD is still the recorded
-# tip, so that comparison is against the snapshot's base.
+# Staged-delta check on the frozen tree (the private index), against the recorded tip passed as
+# --base (verify-staged-for-commit.sh would otherwise read the live HEAD).
 verify_args=()
 [[ "$allow_empty" -eq 1 ]] && verify_args+=(--allow-empty)
 [[ "$amend" -eq 1 ]] && verify_args+=(--amend)
+# The base is the recorded tip, or the empty tree on an unborn branch: never the live HEAD.
+verify_base="$orig_tip"
+if [[ -z "$verify_base" ]]; then
+  verify_base="$(git hash-object -t tree /dev/null)" || {
+    echo "error: cannot compute the empty tree id; nothing committed" >&2
+    exit 1
+  }
+fi
+verify_args+=(--base "$verify_base")
 run_gate_step "staged-delta check" bash "$SCRIPT_DIR/verify-staged-for-commit.sh" ${verify_args[@]+"${verify_args[@]}"}
 
 # Private-literal gate: scan the FULL staged blob of every staged path (the bytes
@@ -356,12 +451,37 @@ if ! git "${update_cmd[@]}"; then
   exit 1
 fi
 
-# Merge files are removed only after the ref advanced from an unchanged snapshot.
+# Merge files are removed only after the ref advanced from an unchanged snapshot, and each only
+# if it is still byte-identical to that snapshot. A file that is already gone is done; one that
+# changed (another operation took over the merge state), changed type, cannot be read or cannot
+# be removed is left alone and reported. The commit is published either way, so the outcome is
+# then status 3, never "no commit" and never a prompt to retry.
+pending=()
 if [[ "$in_merge" -eq 1 ]]; then
-  rm -f \
-    "$merge_head_path" \
-    "$(git rev-parse --git-path MERGE_MODE)" \
-    "$(git rev-parse --git-path MERGE_MSG)"
+  i=0
+  while [[ "$i" -lt "${#merge_names[@]}" ]]; do
+    cleanup_name="${merge_names[$i]}"
+    cleanup_path="${merge_paths[$i]}"
+    cleanup_snap="${snap_states[$i]}"
+    i=$((i + 1))
+    [[ "$cleanup_snap" == absent ]] && continue # not ours: it did not exist at the snapshot
+    cleanup_rc=0
+    cleanup_now="$(read_state_file "$cleanup_path")" || cleanup_rc=$?
+    if [[ "$cleanup_rc" -eq 0 && "$cleanup_now" == absent ]]; then
+      continue
+    fi
+    if [[ "$cleanup_rc" -ne 0 || "$cleanup_now" != "$cleanup_snap" ]]; then
+      pending+=("$cleanup_name")
+      continue
+    fi
+    if ! rm -f -- "$cleanup_path" || [[ -e "$cleanup_path" || -L "$cleanup_path" ]]; then
+      pending+=("$cleanup_name")
+    fi
+  done
 fi
 
 echo "$new_sha"
+if ((${#pending[@]} > 0)); then
+  echo "commit-clean: published ${new_sha}; merge-state cleanup pending: ${pending[*]} (do not retry the commit)" >&2
+  exit 3
+fi

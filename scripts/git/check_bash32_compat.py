@@ -23,7 +23,9 @@ How it works, in three independent steps (no diff body is ever interpreted):
 3. A small lexer masks single-quoted and ``$'..'`` strings, comments and quoted-delimiter
    heredoc bodies; double quotes keep only expansions. An unquoted heredoc body keeps only
    its executable parts (``${..}``, ``$(..)`` and backtick substitutions, also across
-   lines), which are lexed like any other code at their physical lines. Command positions
+   lines), which are lexed like any other code at their physical lines; where such a
+   substitution ends is decided by this same lexer (quotes, comments, nesting and
+   ``case`` patterns), never by a second scanner. Command positions
    are line start, ``; & | ( {``, ``$(``, backtick and the words
    ``if elif while until then do else ! time``. ``<<<`` is one here-string operator. The
    ``bash32: ok`` pragma counts only inside a comment the lexer recognised.
@@ -33,6 +35,11 @@ Every git call checks its exit status and fails closed (exit 1, message on stder
 Shell scripts: ``*.sh``/``*.bash``, anything under ``.githooks/``, or a file whose
 first line is a ``bash``/``sh`` shebang. A logical line that must stay bash-4 (Linux-only
 tooling) carries ``# bash32: ok (<reason>)``.
+
+Case patterns: a ``case`` word at a command position opens a frame that ends at ``esac``;
+inside it a ``)`` is a pattern terminator, not the end of an enclosing ``$(..)``. Grammar the
+lexer does not model (``case``/``esac`` used as a pattern or argument at a command position,
+aliases, ``eval``) must be waived with ``# bash32: ok (<reason>)``, not guessed at.
 
 Out of static scope (covered by running scripts under native /bin/bash 3.2 in tests):
 an empty array expanded as ``"${a[@]}"`` under ``set -u`` is "unbound" in bash 3.2 (write
@@ -79,11 +86,15 @@ RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<!\|)\|&"), "|& is bash 4; use 2>&1 |"),
     (re.compile(r"\$\{" + r"[A-Za-z_][A-Za-z0-9_]*\[-[0-9]+\]\}"),
      "negative array index is bash 4.3; use ${a[${#a[@]}-1]}"),
-    (re.compile(CMD + r"shopt\s+-s\b[^#]*\b(?:globstar|lastpipe)\b"), "globstar/lastpipe are bash 4"),
     (re.compile(CMD + r"wait\s+-n\b"), "wait -n is bash 4.3"),
     (re.compile(r";;?&"), "case fallthrough ;& and ;;& are bash 4"),
     (re.compile(CMD + r"coproc(?![\w-])"), "coproc is bash 4"),
 )
+SHOPT_MESSAGE = "globstar/lastpipe are bash 4"
+_SHOPT_BASH4 = frozenset({"globstar", "lastpipe"})
+_SHOPT = re.compile(CMD + r"shopt(?![\w-])")
+_CASE_WORD = re.compile(CMD + r"case$")
+_ESAC_WORD = re.compile(CMD + r"esac$")
 DECLARE_MESSAGE = "associative arrays (-A) and namerefs (-n) are bash 4"
 _DECLARE = re.compile(CMD + r"(?:declare|local|typeset)(?![\w-])")
 _OPTION_WORD = re.compile(r"[-+][A-Za-z]+")
@@ -119,6 +130,7 @@ class _Lexer:
         self.segments: list[Segment] = []
         self.pending: list[tuple[str, bool, bool]] = []  # (delimiter, quoted, strip tabs)
         self.pragma = False  # the current logical line has a real ``# bash32: ok`` comment
+        self.stop_when_empty = False  # scan mode: stop as soon as the opening construct closes
 
     # -- helpers -------------------------------------------------------------------
     def _top(self) -> str:
@@ -289,7 +301,9 @@ class _Lexer:
             self.out.append("<<<")
             self.i += 3
         elif ch == "<" and src.startswith("<<", self.i) \
-                and top in ("base", "sub", "paren", "bt") and self._heredoc_start():
+                and top in ("base", "sub", "paren", "bt", "case") and self._heredoc_start():
+            return
+        elif ch in "ce" and top in ("base", "sub", "paren", "bt", "case") and self._case_word(ch):
             return
         elif ch == "(" and top != "param":
             self._open_paren()
@@ -302,6 +316,24 @@ class _Lexer:
         else:
             self.out.append(ch)
             self.i += 1
+
+    def _case_word(self, ch: str) -> bool:
+        """Open a ``case`` frame at ``case`` and close it at ``esac`` (command position only)."""
+        word, pattern = ("case", _CASE_WORD) if ch == "c" else ("esac", _ESAC_WORD)
+        end = self.i + len(word)
+        if not self.src.startswith(word, self.i) or (end < self.n and self.src[end] not in " \t\n;&|)"):
+            return False
+        if word == "case" and (end >= self.n or self.src[end] not in " \t\n"):
+            return False
+        if not pattern.search("".join(self.out) + word):
+            return False
+        if word == "case":
+            self.stack.append("case")
+        elif self._top() == "case":
+            self.stack.pop()
+        self.out.append(word)
+        self.i = end
+        return True
 
     def _open_paren(self) -> None:
         """Open a ``((`` arithmetic or ``(`` subshell/group context."""
@@ -325,7 +357,7 @@ class _Lexer:
             self.stack.pop()
             self.out.append(")")
         else:  # case-pattern terminator at the base level: a command may follow
-            self.out.append(";" if top == "base" else ")")
+            self.out.append(";" if top in ("base", "case") else ")")
         self.i += 1
 
     def run(self) -> list[Segment]:
@@ -338,29 +370,20 @@ class _Lexer:
                 self._step_dq(ch)
             else:
                 self._step_code(ch)
+            if self.stop_when_empty and not self.stack:
+                break
         self._flush(self.n)
         return self.segments
 
+    def end_of_expansion(self, kind: str, body_start: int) -> int:
+        """Index just past the ``kind`` (``sub`` or ``param``) expansion whose body starts at ``body_start``.
 
-def _match_end(text: str, start: int, opener: str, closer: str) -> int:
-    """Index just past the ``closer`` matching the ``opener`` at ``start`` (quote-aware)."""
-    depth, k, n = 0, start, len(text)
-    while k < n:
-        ch = text[k]
-        if ch == "\\":
-            k += 2
-            continue
-        if ch in "'\"":
-            close = k + 1
-            while close < n and text[close] != ch:
-                close += 2 if ch == '"' and text[close] == "\\" else 1
-            k = close + 1
-            continue
-        depth += (ch == opener) - (ch == closer)
-        k += 1
-        if depth == 0:
-            return k
-    return n
+        Runs the ordinary lexer from there with that one construct open, so quotes, comments,
+        nesting and case patterns decide where it ends; an unterminated one ends at the source end.
+        """
+        self.i, self.stack, self.stop_when_empty = body_start, [kind], True
+        self.run()
+        return self.i
 
 
 def _mask_heredoc_body(body: str) -> str:
@@ -377,9 +400,9 @@ def _mask_heredoc_body(body: str) -> str:
             j += 2
             continue
         if body.startswith("$(", j):
-            end = _match_end(body, j + 1, "(", ")")
+            end = _Lexer(body).end_of_expansion("sub", j + 2)
         elif body.startswith("${", j):
-            end = _match_end(body, j + 1, "{", "}")
+            end = _Lexer(body).end_of_expansion("param", j + 2)
         elif ch == "`":
             end = j + 1
             while end < n and body[end] != "`":
@@ -418,11 +441,29 @@ def _declare_hits_bash4(text: str) -> bool:
     return False
 
 
+def _shopt_hits_bash4(text: str) -> bool:
+    """True when a ``shopt`` command enables globstar/lastpipe.
+
+    The command is its own words up to a real boundary (``; & | )`` or newline; quoted text is
+    already masked, so punctuation inside quotes is not a boundary). Flag words (``-s``, ``-qs``)
+    must include ``s``; every other word before the boundary is an option name.
+    """
+    for match in _SHOPT.finditer(text):
+        rest = re.split(r"[;&|)\n]", text[match.end():], maxsplit=1)[0]
+        words = rest.split()
+        enabling = any(w.startswith("-") and "s" in w[1:] for w in words)
+        if enabling and any(w in _SHOPT_BASH4 for w in words):
+            return True
+    return False
+
+
 def segment_problems(text: str) -> list[str]:
     """Rule messages violated by one masked logical line."""
     found = [message for pattern, message in RULES if pattern.search(text)]
     if _declare_hits_bash4(text):
         found.append(DECLARE_MESSAGE)
+    if _shopt_hits_bash4(text):
+        found.append(SHOPT_MESSAGE)
     return found
 
 

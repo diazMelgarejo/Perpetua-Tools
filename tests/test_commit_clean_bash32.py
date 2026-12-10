@@ -15,7 +15,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ("scripts/git/commit-clean.sh", "scripts/git/commit_clean_test.sh")
+SCRIPTS = (
+    "scripts/git/commit-clean.sh",
+    "scripts/git/commit_clean_test.sh",
+    "scripts/git/commit_clean_concurrency_test.sh",
+    "scripts/git/commit_clean_test_lib.sh",
+)
 BASH4_CASE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*(,,|\^\^|,|\^)\}")
 
 

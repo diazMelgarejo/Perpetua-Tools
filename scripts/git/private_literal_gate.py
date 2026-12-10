@@ -46,18 +46,24 @@ CLI::
 
 ``--identity-exempt-list FILE`` (with ``--staged`` or ``--tracked``) turns on the
 owner-identity keys for every scanned path not listed in FILE. FILE is repo-relative,
-one path per line; blank lines and ``#`` comments are ignored. With ``--staged`` it is
-read from the index (so the frozen tree governs, honouring ``GIT_INDEX_FILE``); with
-``--tracked`` it is read from the worktree. A missing FILE fails closed. Without the
-option the identity keys are not checked. ``load_identity_exempt_list`` is the public
-parser, reusable by repo hygiene.
+one path per line; blank lines and ``#`` comments are ignored. With ``--staged`` it must be
+exactly one stage-0 index entry of mode 100644/100755, read by full blob id (so the frozen
+tree governs, honouring ``GIT_INDEX_FILE``); with ``--tracked`` it must be a regular file
+inside the checkout with no symlink in any path component. A missing, unmerged, symlinked
+or directory FILE, or an explicitly empty argument, fails closed; a valid FILE with zero
+entries exempts nothing. Omitting the option skips the identity keys.
+``load_identity_exempt_list`` is the public parser, reusable by repo hygiene.
 
 The gate is REQUIRED (fail closed) only on explicit opt-in (see
 ``require_usable_registry``, also used by scripts/review/repo_hygiene.py):
 ``OPENCLAW_PRIVATE_LITERALS_REQUIRED=1`` or
 ``git config --global openclaw.privateLiteralsRequired true``. When required, a
 missing, unreadable, empty, or incomplete registry exits 1. Hits always exit 1.
-Output never contains a matched value.
+``registry_decision`` is the single decision (CLI and hygiene): a syntax error in a supplied
+registry, or an explicit ``OPENCLAW_VERBOTEN_LITERALS`` file that is unreadable, fails even
+when not required; an absent or empty optional registry still exits 0.
+Output never contains a matched value: a pathname that matches the registry is withheld
+whole as ``<withheld-path-N>`` (``PathRedactor``), other paths have control characters escaped.
 
 Canonical rules: docs/wiki/08-git-hygiene-and-branching.md ("Private-literal commit
 gate") and docs/v2/47-portable-memory-local-topology-invariant.md (orama-system);
@@ -71,11 +77,12 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import stat
 import subprocess
 import sys
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 VERBOTEN_LITERALS_FILE = ".verboten-literals.local"
 REQUIRED_ENV = "OPENCLAW_PRIVATE_LITERALS_REQUIRED"
@@ -90,6 +97,7 @@ PATH_FRAGMENT_EXEMPT_PATHS = frozenset({".agent/memory/path_hygiene.py"})
 ALLOWLIST_FILE = ".github/AUTHORIZED_CONTRIBUTORS.md"
 INCOMPLETE_MESSAGE = "private literal registry missing or incomplete"
 SYNTAX_MESSAGE = "private literal registry has syntax errors"
+UNREADABLE_MESSAGE = "private literal registry is unreadable or invalidly encoded"
 ERR_UNTERMINATED = "unterminated quoted value"
 ERR_TRAILING = "unexpected text after closing quote"
 
@@ -285,7 +293,7 @@ def load_registry(root: Path | None = None) -> Registry:
     """Load the registry; a missing or unreadable file yields an empty registry with that state."""
     path = registry_path(root)
     if not path.is_file():
-        return Registry(path, STATE_MISSING)
+        return Registry(path, STATE_UNREADABLE if path.exists() else STATE_MISSING)
     try:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
@@ -326,21 +334,47 @@ def is_required() -> bool:
     return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
-def registry_problem(registry: Registry | None = None, root: Path | None = None) -> str | None:
-    """Return a failure message when the registry is unusable for a required gate, else None."""
+def registry_explicit() -> bool:
+    """True when the operator named the registry file via ``OPENCLAW_VERBOTEN_LITERALS``."""
+    return bool(os.getenv("OPENCLAW_VERBOTEN_LITERALS"))
+
+
+def registry_decision(registry: Registry | None = None, *, required: bool, root: Path | None = None) -> tuple[bool, str]:
+    """Decide once whether the registry lets the gate run; return (ok, content-free message).
+
+    * Syntax errors in any supplied registry fail, required or not (also under CI).
+    * An absent or empty registry passes when not required (message is the status label).
+    * When required, an absent, empty, unreadable or incomplete registry fails.
+    * An explicitly supplied registry (``OPENCLAW_VERBOTEN_LITERALS``) that is unreadable or
+      invalidly encoded fails even when not required; it is never reported as absent.
+
+    The registry is parsed once (by the caller or here); the message never holds a value.
+    """
     reg = registry or load_registry(root)
     if reg.errors:
-        return f"{SYNTAX_MESSAGE} ({'; '.join(reg.errors)})"
-    if reg.state != STATE_CONFIGURED or any(not reg.get(key) for key in REQUIRED_KEYS):
-        return INCOMPLETE_MESSAGE
-    return None
+        return False, f"{SYNTAX_MESSAGE} ({'; '.join(reg.errors)})"
+    if required:
+        if reg.state != STATE_CONFIGURED or any(not reg.get(key) for key in REQUIRED_KEYS):
+            return False, INCOMPLETE_MESSAGE
+    elif reg.state == STATE_UNREADABLE and registry_explicit():
+        return False, UNREADABLE_MESSAGE
+    return True, registry_status(reg)
+
+
+def registry_problem(registry: Registry | None = None, root: Path | None = None) -> str | None:
+    """Return a failure message when the registry is unusable for a required gate, else None."""
+    ok, message = registry_decision(registry, required=True, root=root)
+    return None if ok else message
 
 
 def require_usable_registry(registry: Registry | None = None, root: Path | None = None) -> str | None:
-    """Return the incomplete-registry problem only when the gate is required and the registry is unusable."""
-    if not is_required():
-        return None
-    return registry_problem(registry, root)
+    """Return the failure message when the registry decision fails, else None.
+
+    A syntax error or an unreadable explicit registry fails always; absent/empty/incomplete
+    only when the gate is required (``is_required``). Kept for repo-hygiene callers.
+    """
+    ok, message = registry_decision(registry, required=is_required(), root=root)
+    return None if ok else message
 
 
 def scan_text(
@@ -394,36 +428,118 @@ def _is_binary(data: bytes) -> bool:
     return b"\0" in data[:4096]
 
 
+def escape_path(path: str) -> str:
+    """Return ``path`` with control, unprintable and undecodable characters escaped (``\\n``, ``\\x1b``)."""
+    out: list[str] = []
+    for char in path:
+        code = ord(char)
+        if char == "\\":
+            out.append("\\\\")
+        elif 0xDC80 <= code <= 0xDCFF:  # surrogateescape of an undecodable byte
+            out.append(f"\\x{code - 0xDC00:02x}")
+        elif char == "\n":
+            out.append("\\n")
+        elif char == "\r":
+            out.append("\\r")
+        elif char == "\t":
+            out.append("\\t")
+        elif char.isprintable() and not 0xD800 <= code <= 0xDFFF:
+            out.append(char)
+        elif code <= 0xFF:
+            out.append(f"\\x{code:02x}")
+        elif code <= 0xFFFF:
+            out.append(f"\\u{code:04x}")
+        else:
+            out.append(f"\\U{code:08x}")
+    return "".join(out)
+
+
+class PathRedactor:
+    """Render pathnames for diagnostics without ever printing a registered value.
+
+    A pathname that would itself match the registry under the gate's own matching policy
+    (casefold substring for attribution, identity and fragment values; case-insensitive
+    whole word for ``verboten_word``; grouped-digit match for phones; any key) is withheld
+    whole behind a stable per-instance label ``<withheld-path-N>``. No partial replacement
+    is attempted. Every other path is shown with control characters escaped.
+    """
+
+    def __init__(self, registry: Registry) -> None:
+        """Build the matcher from ``registry`` (values stay inside this object)."""
+        self._registry = registry
+        self._labels: dict[str, str] = {}
+
+    def _matches(self, text: str) -> bool:
+        """Return True when ``text`` matches any registry key under the gate's matching policy."""
+        reg = self._registry
+        folded = text.casefold()
+        substrings = [*reg.attribution, *(token for token, _ in reg.identity), *reg.fragments]
+        return (
+            any(token in folded for token in substrings)
+            or any(pattern.search(text) for pattern in reg.words)
+            or any(pattern.search(text) for pattern in reg.phones)
+        )
+
+    def show(self, path: str) -> str:
+        """Return the safe display form of ``path``: a stable label if it matches, else escaped."""
+        normalized = path.replace("\\", "/")
+        escaped = escape_path(path)
+        if self._matches(path) or self._matches(normalized) or self._matches(escaped):
+            return self._labels.setdefault(path, f"<withheld-path-{len(self._labels) + 1}>")
+        return escaped
+
+
+def format_finding(path: str, line: int, redactor: PathRedactor) -> str:
+    """Return the content-free finding line for ``path:line`` (hygiene callers reuse this)."""
+    return f"private verboten literal in {redactor.show(path)}:{line}"
+
+
+Show = Callable[[str], str]
+
+
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     """Run ``git -C root ...`` and return the completed process without raising on failure."""
     return subprocess.run(["git", "-C", str(root), *args], check=False, capture_output=True)
 
 
-def staged_blobs(root: Path) -> Iterable[tuple[str, bytes]]:
+_OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+_MODES_REGULAR = frozenset({"100644", "100755"})
+_MODES_READABLE = frozenset({*_MODES_REGULAR, "120000"})
+
+
+def staged_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, bytes]]:
     """Yield (path, full staged blob) for every staged added/copied/modified/renamed/type-changed path.
 
-    Reads the index blob (the bytes ``git commit-tree`` will record), never the worktree.
-    Submodule gitlinks are skipped. A git failure raises RuntimeError (fail closed).
+    Reads the index blob (the bytes ``git commit-tree`` will record) by its full object id
+    (``--no-abbrev``, so ``core.abbrev`` cannot shorten it), never the worktree. Submodule
+    gitlinks are skipped. A git failure, an unexpected mode or a malformed record raises
+    RuntimeError (fail closed). ``show`` renders paths in error messages.
     """
-    diff = _git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--diff-filter=ACMRT")
+    diff = _git(root, "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMRT")
     if diff.returncode != 0:
         raise RuntimeError("git diff --cached failed")
     fields = diff.stdout.split(b"\0")
-    index = 0
-    while index + 1 < len(fields) and fields[index]:
+    if fields and fields[-1] == b"":
+        fields.pop()
+    if len(fields) % 2:
+        raise RuntimeError("git diff --cached returned a malformed raw record")
+    for index in range(0, len(fields), 2):
         meta = fields[index].decode("ascii", "replace").split()
         path = fields[index + 1].decode("utf-8", "surrogateescape")
-        index += 2
+        if len(meta) != 5 or not meta[0].startswith(":"):
+            raise RuntimeError("git diff --cached returned a malformed raw record")
         mode, blob = meta[1], meta[3]
         if mode == "160000":
             continue
+        if mode not in _MODES_READABLE or not _OID.fullmatch(blob):
+            raise RuntimeError(f"unexpected staged mode or object id for {show(path)}")
         shown = _git(root, "cat-file", "blob", blob)
         if shown.returncode != 0:
-            raise RuntimeError(f"cannot read staged blob for {path}")
+            raise RuntimeError(f"cannot read staged blob for {show(path)}")
         yield path, shown.stdout
 
 
-def tracked_blobs(root: Path) -> Iterable[tuple[str, bytes]]:
+def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, bytes]]:
     """Yield (path, worktree bytes) for every ``git ls-files`` path that is a regular file."""
     listing = _git(root, "ls-files", "-z")
     if listing.returncode != 0:
@@ -438,29 +554,85 @@ def tracked_blobs(root: Path) -> Iterable[tuple[str, bytes]]:
         try:
             yield path, target.read_bytes()
         except OSError:
-            raise RuntimeError(f"cannot read tracked file {path}") from None
+            raise RuntimeError(f"cannot read tracked file {show(path)}") from None
 
 
-def load_identity_exempt_list(root: Path, rel: str, staged: bool) -> frozenset[str]:
+def _staged_list_bytes(root: Path, rel: str, label: str) -> bytes:
+    """Return the staged bytes of regular file ``rel``, read by its full blob id (else RuntimeError)."""
+    listing = _git(root, "ls-files", "--stage", "-z", "--", f":(literal){rel}")
+    if listing.returncode != 0:
+        raise RuntimeError(f"identity exempt list {label} could not be looked up in the index")
+    entries: list[tuple[str, str, str, str]] = []
+    for record in listing.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, _, raw_path = record.partition(b"\t")
+        parts = meta.decode("ascii", "replace").split()
+        if len(parts) != 3:
+            raise RuntimeError(f"identity exempt list {label} has a malformed index entry")
+        entries.append((parts[0], parts[1], parts[2], raw_path.decode("utf-8", "surrogateescape")))
+    exact = [entry for entry in entries if entry[3] == rel]
+    if not exact:
+        if entries:
+            raise RuntimeError(f"identity exempt list {label} is a directory, not a regular file")
+        raise RuntimeError(f"identity exempt list {label} not found in the index")
+    if len(exact) != 1 or exact[0][2] != "0":
+        raise RuntimeError(f"identity exempt list {label} is unmerged in the index")
+    mode, oid, _stage, _path = exact[0]
+    if mode not in _MODES_REGULAR:
+        raise RuntimeError(f"identity exempt list {label} must be a regular file (not a symlink or submodule)")
+    if not _OID.fullmatch(oid):
+        raise RuntimeError(f"identity exempt list {label} has a malformed index entry")
+    shown = _git(root, "cat-file", "blob", oid)
+    if shown.returncode != 0:
+        raise RuntimeError(f"identity exempt list {label} could not be read from the index")
+    return shown.stdout
+
+
+def _worktree_list_bytes(root: Path, rel: str, label: str) -> bytes:
+    """Return the bytes of worktree file ``rel``: inside the checkout, a regular file, no symlink anywhere."""
+    parts = PurePosixPath(rel).parts
+    current = root
+    for position, part in enumerate(parts):
+        current = current / part
+        try:
+            mode = os.lstat(current).st_mode
+        except FileNotFoundError:
+            raise RuntimeError(f"identity exempt list {label} not found") from None
+        except OSError:
+            raise RuntimeError(f"identity exempt list {label} not found or unreadable") from None
+        if stat.S_ISLNK(mode):
+            raise RuntimeError(f"identity exempt list {label} must be a regular file (a symlink is in its path)")
+        if position < len(parts) - 1 and not stat.S_ISDIR(mode):
+            raise RuntimeError(f"identity exempt list {label} not found")
+        if position == len(parts) - 1 and not stat.S_ISREG(mode):
+            raise RuntimeError(f"identity exempt list {label} must be a regular file, not a directory or special file")
+    try:
+        if not current.resolve().is_relative_to(root.resolve()):
+            raise RuntimeError(f"identity exempt list {label} must be inside the checkout")
+        return current.read_bytes()
+    except OSError:
+        raise RuntimeError(f"identity exempt list {label} not found or unreadable") from None
+
+
+def load_identity_exempt_list(root: Path, rel: str, staged: bool, show: Show = escape_path) -> frozenset[str]:
     """Return the repo-relative paths exempt from the owner-identity keys, read from ``rel``.
 
-    One path per line; blank lines and ``#`` comments are ignored. With ``staged`` the file
-    is read from the index (``git cat-file blob :rel``, which honours ``GIT_INDEX_FILE``) so
-    the frozen tree governs; otherwise from the worktree. A missing, unreadable or invalid
-    list raises ``RuntimeError`` (fail closed); the message names the list path only.
+    One path per line; blank lines and ``#`` comments are ignored. A file with zero entries
+    is valid and exempts nothing. ``rel`` must be a non-empty repo-relative path.
+
+    * ``staged``: exactly one stage-0 index entry of mode 100644/100755, read by its full
+      blob id (``GIT_INDEX_FILE`` is honoured), so the frozen tree governs.
+    * otherwise: a regular file inside the checkout with no symlink in any path component.
+
+    A missing, unmerged, symlinked, directory or unreadable list raises ``RuntimeError``
+    (fail closed); the message names the list path (via ``show``) and never a registry value.
     """
-    if not rel or rel.startswith("/") or ".." in Path(rel).parts:
-        raise RuntimeError("identity exempt list must be a repo-relative path")
-    if staged:
-        shown = _git(root, "cat-file", "blob", f":{rel}")
-        if shown.returncode != 0:
-            raise RuntimeError(f"identity exempt list {rel} not found in the index")
-        data = shown.stdout
-    else:
-        try:
-            data = (root / rel).read_bytes()
-        except OSError:
-            raise RuntimeError(f"identity exempt list {rel} not found or unreadable") from None
+    label = show(rel)
+    if not rel or rel.startswith("/") or ".." in PurePosixPath(rel).parts or "\0" in rel:
+        raise RuntimeError("identity exempt list must be a non-empty repo-relative path")
+    rel = rel[2:] if rel.startswith("./") else rel
+    data = _staged_list_bytes(root, rel, label) if staged else _worktree_list_bytes(root, rel, label)
     paths: set[str] = set()
     for raw in data.decode("utf-8", "replace").splitlines():
         entry = raw.strip().replace("\\", "/")
@@ -497,11 +669,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--identity-exempt-list",
         metavar="FILE",
+        default=None,
         help="repo-relative list of paths exempt from the owner-identity keys; "
         "enables those keys for every other path (--staged reads FILE from the index)",
     )
     args = parser.parse_args(argv)
-    if args.identity_exempt_list and args.status:
+    if args.identity_exempt_list is not None and args.status:
         parser.error("--identity-exempt-list requires --staged or --tracked")
 
     toplevel = _git(Path(args.repo), "rev-parse", "--show-toplevel")
@@ -509,11 +682,9 @@ def main(argv: list[str] | None = None) -> int:
     registry = load_registry(root)
     print(f"private-literal registry: {registry_status(registry)}", file=sys.stderr)
 
-    problem = require_usable_registry(registry)
-    if problem is None and registry.errors:
-        problem = registry_problem(registry)
-    if problem:
-        print(f"error: {problem}", file=sys.stderr)
+    ok, message = registry_decision(registry, required=is_required())
+    if not ok:
+        print(f"error: {message}", file=sys.stderr)
         print(
             "  Provision the local-only registry (forbidden_attribution and verboten_word keys) "
             "or set OPENCLAW_VERBOTEN_LITERALS; --no-verify is not the way around it.",
@@ -523,19 +694,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         return 0
 
+    redactor = PathRedactor(registry)
     try:
         exempt = (
-            load_identity_exempt_list(root, args.identity_exempt_list, staged=args.staged)
-            if args.identity_exempt_list
+            load_identity_exempt_list(root, args.identity_exempt_list, staged=args.staged, show=redactor.show)
+            if args.identity_exempt_list is not None
             else None
         )
-        blobs = staged_blobs(root) if args.staged else tracked_blobs(root)
+        blobs = staged_blobs(root, redactor.show) if args.staged else tracked_blobs(root, redactor.show)
         hits = scan_blobs(blobs, registry, exempt)
     except RuntimeError as exc:
         print(f"error: private-literal scan failed closed: {exc}", file=sys.stderr)
         return 1
     for path, line in hits:
-        print(f"private verboten literal in {path}:{line}", file=sys.stderr)
+        print(format_finding(path, line, redactor), file=sys.stderr)
     return 1 if hits else 0
 
 
