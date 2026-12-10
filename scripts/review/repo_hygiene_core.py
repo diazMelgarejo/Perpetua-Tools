@@ -489,7 +489,7 @@ def private_literal_values(root: Path, key: str) -> list[str]:
     return list(private_literal_gate.private_literal_values(key, root))
 
 
-def local_topology_fragments(root: Path) -> list[str]:
+def local_topology_fragments(root: Path, registry: private_literal_gate.Registry | None = None) -> list[str]:
     """Load concrete local path/topology fragments from the local-only registry.
 
     The repository may describe the invariant, but must not hardcode the
@@ -497,18 +497,32 @@ def local_topology_fragments(root: Path) -> list[str]:
     beside the other off-repo verboten values, using keys such as
     local_path_fragment, local_workspace_fragment, or verboten_path_fragment.
     """
+    snapshot = registry or private_literal_gate.load_registry(root)
     fragments: list[str] = []
     for key in ("local_path_fragment", "local_workspace_fragment", "verboten_path_fragment"):
-        fragments.extend(private_literal_values(root, key))
+        fragments.extend(snapshot.get(key))
     return fragments
 
 
 def tracked_files(root: Path) -> list[str]:
-    """List the repository's tracked paths; raise RuntimeError if ``git ls-files`` fails."""
-    proc = run_git(root, "ls-files")
+    """List the repository's tracked paths exactly as stored; raise RuntimeError on a git failure.
+
+    Reads ``git ls-files -z`` as bytes (no display quoting, so a name with a quote, a newline or
+    a non-UTF-8 byte is the real on-disk name), checks the return code (a failed enumeration is
+    never a clean scan), splits on NUL and decodes with filesystem semantics (``os.fsdecode``,
+    so an undecodable byte round-trips). Display and redaction happen later, on a copy.
+    """
+    git_exe = shutil.which("git") or shutil.which("git.cmd") or "git"
+    proc = subprocess.run(
+        [git_exe, "-C", str(root), "ls-files", "-z"],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "git ls-files failed")
-    return [line for line in proc.stdout.splitlines() if line]
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detail or "git ls-files failed")
+    return [os.fsdecode(raw) for raw in proc.stdout.split(b"\0") if raw]
 
 
 def is_binary(path: Path) -> bool:
@@ -547,6 +561,7 @@ def scan_private_verboten_literals(
     root: Path,
     files: list[str],
     redactor: private_literal_gate.PathRedactor | None = None,
+    registry: private_literal_gate.Registry | None = None,
 ) -> list[str]:
     """Report ``path:line`` for tracked files that contain private-registry literals.
 
@@ -559,8 +574,11 @@ def scan_private_verboten_literals(
 
     The path-fragment keys are left to scan_agent_private_surface, which owns the
     ``.agent/`` topology policy and its TOPOLOGY_TOKEN_EXCEPTIONS.
+
+    ``registry`` is the caller's single snapshot (main() passes the one it validated); without
+    one the registry is loaded once at entry. Matching and redaction use the same snapshot.
     """
-    loaded = private_literal_gate.load_registry(root)
+    loaded = registry or private_literal_gate.load_registry(root)
     redactor = redactor or private_literal_gate.PathRedactor(loaded)
     registry = private_literal_gate.Registry(
         loaded.path,
@@ -591,6 +609,7 @@ def scan_agent_private_surface(
     root: Path,
     files: list[str],
     redactor: private_literal_gate.PathRedactor | None = None,
+    registry: private_literal_gate.Registry | None = None,
 ) -> list[str]:
     """Apply the strict portable-brain boundary to every tracked .agent file.
 
@@ -604,17 +623,21 @@ def scan_agent_private_surface(
     Public bot/vendor domains and synthetic documentation domains are allowed
     for full email literals; personal mail domains are not. Error messages
     intentionally report only the path and line, never the literal value.
+
+    ``registry`` is the caller's single snapshot; without one it is loaded once at entry. The
+    token lists and the redactor are all derived from that one object.
     """
     errors: list[str] = []
-    redactor = redactor or path_redactor(root)
+    snapshot = registry or private_literal_gate.load_registry(root)
+    redactor = redactor or private_literal_gate.PathRedactor(snapshot)
     private_tokens = [
         token.casefold()
         for key in ("owner_gmail", "owner_name", "forbidden_attribution")
-        for token in private_literal_values(root, key)
+        for token in snapshot.get(key)
     ]
     topology_tokens = [
         token.casefold()
-        for token in local_topology_fragments(root)
+        for token in local_topology_fragments(root, snapshot)
         if token
     ]
     for rel in files:
@@ -880,9 +903,10 @@ def check_git_internal_junk(root: Path) -> list[str]:
     ]
 
 
-def check_identity(root: Path) -> list[str]:
+def check_identity(root: Path, registry: private_literal_gate.Registry | None = None) -> list[str]:
     """Check the configured git identity against the approved or private-registry identities.
 
+    ``registry`` is the caller's snapshot (loaded once here when omitted).
     In GitHub Actions with no identity set the check passes. Returns an error list.
     """
     name = run_git(root, "config", "user.name").stdout.strip()
@@ -890,12 +914,9 @@ def check_identity(root: Path) -> list[str]:
     if os.getenv("GITHUB_ACTIONS") == "true" and not name and not email:
         return []
     identities = set(APPROVED_IDENTITIES)
-    private_emails = {
-        value.casefold() for value in private_literal_values(root, "owner_gmail")
-    }
-    private_names = [
-        value.casefold() for value in private_literal_values(root, "owner_name")
-    ]
+    snapshot = registry or private_literal_gate.load_registry(root)
+    private_emails = {value.casefold() for value in snapshot.get("owner_gmail")}
+    private_names = [value.casefold() for value in snapshot.get("owner_name")]
     # Backward compatible: if no owner_name is configured, fall back to the
     # prior hardcoded "cyre" pairing rather than silently rejecting every
     # private-email identity for configs that never set owner_name.
@@ -1139,6 +1160,22 @@ def report_status(root: Path) -> list[str]:
     return warnings
 
 
+def _printable(text: str) -> str:
+    """Escape control characters and undecodable bytes so a hostile name cannot forge output lines."""
+    out: list[str] = []
+    for char in text:
+        code = ord(char)
+        if 0xDC80 <= code <= 0xDCFF:
+            out.append(f"\\x{code - 0xDC00:02x}")
+        elif char in "\n\r\t":
+            out.append(char.encode("unicode_escape").decode("ascii"))
+        elif char.isprintable():
+            out.append(char)
+        else:
+            out.append(char.encode("unicode_escape").decode("ascii"))
+    return "".join(out)
+
+
 def main() -> int:
     """Run every hygiene check on the repository root; print results and return the exit code."""
     parser = argparse.ArgumentParser(description="Repo hygiene guard for Perpetua-Tools")
@@ -1156,7 +1193,12 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(args.repo).resolve()
-    files = tracked_files(root)
+    try:
+        files = tracked_files(root)
+    except RuntimeError as exc:
+        print(f"ERROR: cannot enumerate tracked files: {_printable(str(exc))}", file=sys.stderr)
+        return 1
+    # One snapshot per invocation: validation, matching and redaction all use this object.
     registry = private_literal_gate.load_registry(root)
     redactor = private_literal_gate.PathRedactor(registry)
     print(
@@ -1166,7 +1208,7 @@ def main() -> int:
 
     errors: list[str] = []
     errors.extend(private_literal_registry_errors(root, registry))
-    errors.extend(check_identity(root))
+    errors.extend(check_identity(root, registry))
     errors.extend(scan_forbidden_identity(root, files))
     errors.extend(scan_personal_paths(root, files))
     errors.extend(scan_bidi_controls(root, files))
@@ -1176,8 +1218,8 @@ def main() -> int:
     errors.extend(check_generated_artifact_tracking(files))
     errors.extend(check_git_internal_junk(root))
     errors.extend(check_workflow_permissions(root))
-    errors.extend(scan_private_verboten_literals(root, files, redactor))
-    errors.extend(scan_agent_private_surface(root, files, redactor))
+    errors.extend(scan_private_verboten_literals(root, files, redactor, registry))
+    errors.extend(scan_agent_private_surface(root, files, redactor, registry))
     errors.extend(
         scan_staged_prohibited_address_literals(
             root,
@@ -1191,7 +1233,7 @@ def main() -> int:
 
     if errors:
         for error in errors:
-            print(f"ERROR: {error}", file=sys.stderr)
+            print(f"ERROR: {_printable(error)}", file=sys.stderr)
         return 1
 
     print("OK: repo hygiene checks passed")

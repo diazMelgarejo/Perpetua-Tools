@@ -48,7 +48,7 @@ def _local_env_vars() -> list[str]:
 
 
 @pytest.fixture
-def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Path:
     """Fixture: an isolated git repo holding copies of the hook scripts and a fake literal registry.
 
     """
@@ -65,7 +65,13 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(registry))
     work = tmp_path / "repo"
     work.mkdir()
-    _git(work, "init", "-q")
+    object_format = getattr(request, "param", "sha1")  # indirect parametrization selects sha256
+    init = subprocess.run(
+        ["git", "-C", str(work), "init", "-q", f"--object-format={object_format}"],
+        capture_output=True, text=True, check=False,
+    )
+    if init.returncode != 0:
+        pytest.skip(f"git cannot init a {object_format} repository: {init.stderr.strip()}")
     _git(work, "config", "user.name", "test")
     _git(work, "config", "user.email", "test@example.invalid")
     _git(work, "config", "core.hooksPath", "/dev/null")
@@ -274,6 +280,7 @@ def _run_private_literal_route(repo: Path, trace: Path) -> subprocess.CompletedP
     )
 
 
+@pytest.mark.parametrize("repo", ["sha1", "sha256"], indirect=True)
 def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -282,7 +289,7 @@ def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
     core.abbrev=4, a staged exemption list that differs from the worktree one, and unusual
     names (leading dash, space, newline): the staged list governs, staged bytes are scanned
     (the worktree copies are clean), output escapes the newline, and every ``cat-file blob``
-    argument is a full 40-hex id.
+    argument is a full-width id for the repository's object format (40 hex for SHA-1, 64 for SHA-256).
     """
     registry = tmp_path / "owner-registry.local"
     registry.write_text(
@@ -322,4 +329,6 @@ def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
         if " cat-file blob " in line
     ]
     assert len(blob_ids) >= 4, blob_ids  # exemption list plus the three staged blobs
-    assert all(len(blob_id) == 40 for blob_id in blob_ids), blob_ids
+    width = len(_git(repo, "rev-parse", "HEAD"))  # the real full-ID width of this repo's format
+    assert width == {"sha1": 40, "sha256": 64}[_git(repo, "rev-parse", "--show-object-format")]
+    assert all(len(blob_id) == width for blob_id in blob_ids), blob_ids

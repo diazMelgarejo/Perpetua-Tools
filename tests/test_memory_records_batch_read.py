@@ -37,6 +37,7 @@ def mod():
 
 
 def _git(repo: Path, *args: str, env: dict | None = None, data: bytes | None = None) -> str:
+    """Run ``git -C repo args`` (extra env merged in, optional stdin) and return stripped stdout."""
     return subprocess.run(
         ["git", "-C", str(repo), *args], check=True, capture_output=True, input=data,
         env={**os.environ, **(env or {})},
@@ -87,6 +88,7 @@ def _reference(mod) -> dict[str, dict]:
 
 
 def _corpus(repo: Path) -> None:
+    """Stage the shared corpus: valid records, a BOM, multi-line JSON, unicode, no-id and list files."""
     _put(repo, "a.json", json.dumps({"id": "aaa", "claim": "one"}).encode())
     _put(repo, "b.json", b'{\n  "id": "bbb",\n  "claim": "multi\\nline",\n  "x": [1,\n 2]\n}\n')
     _put(repo, "c.json", b"\xef\xbb\xbf" + json.dumps({"id": "ccc", "claim": "bom"}).encode())
@@ -96,6 +98,7 @@ def _corpus(repo: Path) -> None:
 
 
 def test_result_map_equals_reference_implementation(mod, repo: Path) -> None:
+    """The batched reader returns the same id-to-record map as the per-blob reference."""
     _corpus(repo)
     got = mod.tracked_candidate_records()
     assert got == _reference(mod)
@@ -103,6 +106,7 @@ def test_result_map_equals_reference_implementation(mod, repo: Path) -> None:
 
 
 def test_raw_payloads_are_byte_identical(mod, repo: Path) -> None:
+    """Batched blob bytes (NUL, blank lines, empty) equal what ``git cat-file blob`` returns."""
     payloads = [b'{"id":"x"}', b"line1\nline2\n\n", b"\x00\xff\n\n", b"", b"{\n}\n"]
     oids = [_put(repo, f"p{i}.json", p) for i, p in enumerate(payloads)]
     blobs = mod.read_blobs_batch(oids)
@@ -114,6 +118,7 @@ def test_raw_payloads_are_byte_identical(mod, repo: Path) -> None:
 
 
 def test_duplicate_oids_are_read_once_and_every_entry_resolves(mod, repo: Path) -> None:
+    """Entries sharing one blob OID are requested once and still all resolve."""
     same = json.dumps({"id": "dup1", "claim": "same bytes"}).encode()
     o1 = _put(repo, "one.json", same)
     o2 = _put(repo, "two.json", same)
@@ -123,6 +128,7 @@ def test_duplicate_oids_are_read_once_and_every_entry_resolves(mod, repo: Path) 
 
 
 def test_duplicate_ids_last_encountered_wins_like_reference(mod, repo: Path) -> None:
+    """Two records with the same id resolve to the later index entry, as in the reference."""
     _put(repo, "a.json", json.dumps({"id": "same", "claim": "first"}).encode())
     _put(repo, "b.json", json.dumps({"id": "same", "claim": "second"}).encode())
     got = mod.tracked_candidate_records()
@@ -131,6 +137,7 @@ def test_duplicate_ids_last_encountered_wins_like_reference(mod, repo: Path) -> 
 
 
 def test_malformed_record_raises_value_error_like_reference(mod, repo: Path) -> None:
+    """A malformed JSON record raises ValueError, in the reader and the reference alike."""
     _put(repo, "ok.json", b'{"id": "ok"}')
     _put(repo, "bad.json", b'{"id": ')
     with pytest.raises(ValueError):
@@ -140,16 +147,19 @@ def test_malformed_record_raises_value_error_like_reference(mod, repo: Path) -> 
 
 
 def test_non_utf8_record_raises_value_error(mod, repo: Path) -> None:
+    """A record that is not valid UTF-8 raises ValueError rather than being skipped."""
     _put(repo, "bad.json", b'{"id": "\xff"}')
     with pytest.raises(ValueError):
         mod.tracked_candidate_records()
 
 
 def test_empty_candidate_directory_yields_empty_map(mod, repo: Path) -> None:
+    """With no staged candidates the reader returns an empty map."""
     assert mod.tracked_candidate_records() == {}
 
 
 def test_alternate_index_is_honoured(mod, repo: Path, tmp_path: Path) -> None:
+    """GIT_INDEX_FILE is honoured: the alternate index, not the default one, is read."""
     _put(repo, "default.json", b'{"id": "indefault"}')
     alt = {"GIT_INDEX_FILE": str(tmp_path / "alt-index")}
     _put(repo, "alt.json", b'{"id": "inalt"}', env=alt)
@@ -165,6 +175,7 @@ def test_alternate_index_is_honoured(mod, repo: Path, tmp_path: Path) -> None:
 
 
 def test_encounter_order_is_index_order(mod, repo: Path) -> None:
+    """Records come back in git index (path-sorted) order, not insertion order."""
     for name, rid in [("z.json", "zz"), ("a.json", "aa"), ("m.json", "mm")]:
         _put(repo, name, json.dumps({"id": rid}).encode())
     assert list(mod.tracked_candidate_records()) == ["aa", "mm", "zz"]  # git index is path-sorted
@@ -173,9 +184,11 @@ def test_encounter_order_is_index_order(mod, repo: Path) -> None:
 # --- strict response parsing, driven through an injected child -------------------------------
 
 def _fake(monkeypatch, mod, stdout: bytes, returncode: int = 0, stderr: bytes = b"") -> None:
+    """Replace ``subprocess.run`` for ``git cat-file --batch`` with a canned result; others run for real."""
     real = subprocess.run
 
     def run(cmd, *a, **k):
+        """Return the canned batch result for ``git cat-file --batch``, else delegate to the real run."""
         if cmd[:3] == ["git", "cat-file", "--batch"]:
             return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
         return real(cmd, *a, **k)
@@ -188,18 +201,21 @@ OID2 = "b" * 40
 
 
 def test_missing_object_is_rejected(mod, monkeypatch) -> None:
+    """A ``missing`` response for a requested OID is rejected."""
     _fake(monkeypatch, mod, f"{OID} missing\n".encode())
     with pytest.raises(ValueError, match="missing"):
         mod.read_blobs_batch([OID])
 
 
 def test_non_blob_type_is_rejected(mod, monkeypatch) -> None:
+    """A response whose object type is not ``blob`` is rejected."""
     _fake(monkeypatch, mod, f"{OID} tree 2\nxx\n".encode())
     with pytest.raises(ValueError, match="not a blob"):
         mod.read_blobs_batch([OID])
 
 
 def test_echoed_oid_mismatch_is_rejected(mod, monkeypatch) -> None:
+    """A response echoing a different OID than requested is rejected."""
     _fake(monkeypatch, mod, f"{OID2} blob 2\nxx\n".encode())
     with pytest.raises(ValueError, match="requested"):
         mod.read_blobs_batch([OID])
@@ -207,30 +223,35 @@ def test_echoed_oid_mismatch_is_rejected(mod, monkeypatch) -> None:
 
 @pytest.mark.parametrize("body", [b"x", b"xx", b"xxy"])
 def test_truncated_or_misframed_payload_is_rejected(mod, monkeypatch, body: bytes) -> None:
+    """A payload shorter or longer than its declared size, or unframed, is rejected as truncated."""
     _fake(monkeypatch, mod, f"{OID} blob 3\n".encode() + body)
     with pytest.raises(ValueError, match="truncated"):
         mod.read_blobs_batch([OID])
 
 
 def test_missing_response_is_rejected(mod, monkeypatch) -> None:
+    """Fewer responses than requested OIDs is rejected."""
     _fake(monkeypatch, mod, f"{OID} blob 1\nx\n".encode())
     with pytest.raises(ValueError, match="missing response"):
         mod.read_blobs_batch([OID, OID2])
 
 
 def test_extra_response_is_rejected(mod, monkeypatch) -> None:
+    """More responses than requested OIDs is rejected as extra output."""
     _fake(monkeypatch, mod, f"{OID} blob 1\nx\n{OID2} blob 1\ny\n".encode())
     with pytest.raises(ValueError, match="extra output"):
         mod.read_blobs_batch([OID])
 
 
 def test_malformed_header_is_rejected(mod, monkeypatch) -> None:
+    """A response header that does not parse is rejected."""
     _fake(monkeypatch, mod, b"garbage\n")
     with pytest.raises(ValueError, match="malformed header"):
         mod.read_blobs_batch([OID])
 
 
 def test_nonzero_child_exit_is_rejected_with_stderr(mod, monkeypatch) -> None:
+    """A nonzero child exit is rejected and carries the child's stderr."""
     _fake(monkeypatch, mod, b"", returncode=3, stderr=b"fatal: boom\n")
     with pytest.raises(ValueError, match=r"exit 3.*fatal: boom"):
         mod.read_blobs_batch([OID])

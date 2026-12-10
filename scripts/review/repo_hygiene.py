@@ -69,11 +69,13 @@ def authorized_private_identity_hashes(root: Path) -> set[str]:
     return hashes
 
 
-def check_identity(root: Path) -> list[str]:
+def check_identity(root: Path, registry: _core.private_literal_gate.Registry | None = None) -> list[str]:
     """Check the git identity against the shared policy, fingerprint list, or private registry.
 
-    Replaces the core check. Returns an empty list when approved, else one error line.
+    Replaces the core check. ``registry`` is the caller's single snapshot (loaded once here when
+    omitted). Returns an empty list when approved, else one error line.
     """
+    snapshot = registry or _core.private_literal_gate.load_registry(root)
     name = _core.run_git(root, "config", "user.name").stdout.strip()
     email = _core.run_git(root, "config", "user.email").stdout.strip()
     if os.getenv("GITHUB_ACTIONS") == "true" and not name and not email:
@@ -84,7 +86,7 @@ def check_identity(root: Path) -> list[str]:
             email,
             root=root,
             repo_name=root.name,
-            private_literal_values_fn=_core.private_literal_values,
+            private_literal_values_fn=lambda _root, key: list(snapshot.get(key)),
             profile="configured",
         )
     except audit_engine.IdentityPolicyError as exc:
@@ -95,10 +97,10 @@ def check_identity(root: Path) -> list[str]:
         return []
 
     private_emails = {
-        value.casefold() for value in _core.private_literal_values(root, "owner_gmail")
+        value.casefold() for value in snapshot.get("owner_gmail")
     }
     private_names = [
-        value.casefold() for value in _core.private_literal_values(root, "owner_name")
+        value.casefold() for value in snapshot.get("owner_name")
     ]
     name_tokens = private_names or ["cyre"]
     if email.casefold() in private_emails and any(
