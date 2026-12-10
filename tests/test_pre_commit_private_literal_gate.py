@@ -263,3 +263,63 @@ def test_staged_owner_identity_in_an_exempt_path_passes(
     _git(repo, "add", ".mailmap")
     result = _pre_commit(repo)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _run_private_literal_route(repo: Path, trace: Path) -> subprocess.CompletedProcess[str]:
+    """Drive the real dispatcher route (run_gates.sh private-literal) and trace every git call."""
+    return subprocess.run(
+        ["bash", str(repo / "scripts/hooks/run_gates.sh"), "private-literal"],
+        cwd=repo, capture_output=True, text=True, check=False,
+        env={**os.environ, "GIT_TRACE": str(trace)},
+    )
+
+
+def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """run_gates.sh private-literal reads the staged exemption list and blobs by full object id.
+
+    core.abbrev=4, a staged exemption list that differs from the worktree one, and unusual
+    names (leading dash, space, newline): the staged list governs, staged bytes are scanned
+    (the worktree copies are clean), output escapes the newline, and every ``cat-file blob``
+    argument is a full 40-hex id.
+    """
+    registry = tmp_path / "owner-registry.local"
+    registry.write_text(
+        f"forbidden_attribution={STEM}\nverboten_word={WORD}\nowner_name={OWNER}\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(registry))
+    _commit_all(repo)
+    _git(repo, "config", "core.abbrev", "4")
+    exempt_list = repo / "scripts/review/identity_exempt_paths.txt"
+    original_list = exempt_list.read_bytes()
+    exempt_list.write_bytes(original_list + b"-lead.md\nsp ace.md\n")
+    _git(repo, "add", "scripts/review/identity_exempt_paths.txt")
+    exempt_list.write_bytes(original_list)  # worktree list exempts nothing; the staged one governs
+    for name in ("-lead.md", "sp ace.md"):
+        (repo / name).write_text(f"owner {OWNER}\n", encoding="utf-8")
+        _git(repo, "add", "--", name)
+        (repo / name).write_text("clean\n", encoding="utf-8")
+
+    trace = tmp_path / "trace.log"
+    clean = _run_private_literal_route(repo, trace)
+    assert clean.returncode == 0, clean.stdout + clean.stderr
+
+    odd = "nl\nname.md"
+    (repo / odd).write_text(f"owner {OWNER}\n", encoding="utf-8")
+    _git(repo, "add", "--", odd)
+    (repo / odd).write_text("clean\n", encoding="utf-8")
+    trace.write_text("", encoding="utf-8")
+    refused = _run_private_literal_route(repo, trace)
+    out = refused.stdout + refused.stderr
+    assert refused.returncode == 1, out
+    assert "nl\\nname.md:1" in out
+    assert "\nname.md" not in out
+    assert OWNER not in out and "-lead.md:" not in out and "sp ace.md:" not in out
+
+    blob_ids = [
+        line.split()[-1] for line in trace.read_text(encoding="utf-8").splitlines()
+        if " cat-file blob " in line
+    ]
+    assert len(blob_ids) >= 4, blob_ids  # exemption list plus the three staged blobs
+    assert all(len(blob_id) == 40 for blob_id in blob_ids), blob_ids

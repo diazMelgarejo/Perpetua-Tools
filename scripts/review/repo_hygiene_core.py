@@ -476,6 +476,11 @@ def openclaw_workspace_root(root: Path) -> Path:
     return private_literal_gate.openclaw_workspace_root(root)
 
 
+def path_redactor(root: Path) -> private_literal_gate.PathRedactor:
+    """Return a ``PathRedactor`` for ``root``'s registry (one per hygiene invocation)."""
+    return private_literal_gate.PathRedactor(private_literal_gate.load_registry(root))
+
+
 def private_literal_values(root: Path, key: str) -> list[str]:
     """Return the registry values stored under ``key`` (shared gate parser).
 
@@ -538,7 +543,11 @@ def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
+def scan_private_verboten_literals(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Report ``path:line`` for tracked files that contain private-registry literals.
 
     Loading and matching live in scripts/git/private_literal_gate.py (shared with
@@ -552,6 +561,7 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
     ``.agent/`` topology policy and its TOPOLOGY_TOKEN_EXCEPTIONS.
     """
     loaded = private_literal_gate.load_registry(root)
+    redactor = redactor or private_literal_gate.PathRedactor(loaded)
     registry = private_literal_gate.Registry(
         loaded.path,
         loaded.state,
@@ -573,11 +583,15 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
         for line in private_literal_gate.scan_text(
             rel, text, registry, identity_exempt_paths=IDENTITY_DOC_EXCEPTIONS
         ):
-            errors.append(f"private verboten literal in tracked file: {rel}:{line}")
+            errors.append(f"private verboten literal in tracked file: {redactor.show(rel)}:{line}")
     return errors
 
 
-def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
+def scan_agent_private_surface(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Apply the strict portable-brain boundary to every tracked .agent file.
 
     The local-only verboten registry remains the source of truth for exact
@@ -592,6 +606,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
     intentionally report only the path and line, never the literal value.
     """
     errors: list[str] = []
+    redactor = redactor or path_redactor(root)
     private_tokens = [
         token.casefold()
         for key in ("owner_gmail", "owner_name", "forbidden_attribution")
@@ -605,6 +620,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
     for rel in files:
         if not rel.startswith(".agent/"):
             continue
+        shown = redactor.show(rel)
         path = root / rel
         if not path.is_file() or is_binary(path):
             continue
@@ -643,7 +659,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
         ]
         if private_lines:
             errors.extend(
-                f"private verboten literal in .agent file: {rel}:{line_no}"
+                f"private verboten literal in .agent file: {shown}:{line_no}"
                 for line_no in private_lines
             )
             continue
@@ -657,7 +673,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
                 )
                 if username not in PERSONAL_PATH_PLACEHOLDERS:
                     errors.append(
-                        f"personal absolute path in .agent file: {rel}:{line_no}"
+                        f"personal absolute path in .agent file: {shown}:{line_no}"
                     )
                     break
             line_lc = line.casefold()
@@ -669,25 +685,25 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
             # outright, with no local-registry configuration required.
             if has_private_ip and not operational_evidence_exempt:
                 errors.append(
-                    f"private RFC1918 network topology in .agent file: {rel}:{line_no}"
+                    f"private RFC1918 network topology in .agent file: {shown}:{line_no}"
                 )
                 break
             if not (operational_evidence_exempt and has_private_ip) and not is_topology_exempt_file:
                 if any(token and token in line_lc for token in topology_tokens):
                     errors.append(
-                        f"local/workspace path form in .agent file: {rel}:{line_no}"
+                        f"local/workspace path form in .agent file: {shown}:{line_no}"
                     )
                     break
             if not _line_has_secret_placeholder(line):
                 for kind, pattern, _label in SECRET_PATTERNS:
                     if pattern.search(line):
                         errors.append(
-                            f"secret pattern ({kind}) in .agent file: {rel}:{line_no}"
+                            f"secret pattern ({kind}) in .agent file: {shown}:{line_no}"
                         )
                         break
                 else:
                     pass
-                if errors and errors[-1].endswith(f"{rel}:{line_no}"):
+                if errors and errors[-1].endswith(f"{shown}:{line_no}"):
                     break
             # The graduated-lesson RFC1918 exemption above covers IP
             # literals only. An email literal on the same line is a
@@ -699,7 +715,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
                 if domain in AGENT_EMAIL_LITERAL_ALLOWED_DOMAINS:
                     continue
                 errors.append(
-                    f"private/unclassified email literal in .agent file: {rel}:{line_no}"
+                    f"private/unclassified email literal in .agent file: {shown}:{line_no}"
                 )
                 break
             else:
@@ -1093,21 +1109,21 @@ def check_workflow_permissions(root: Path) -> list[str]:
     return errors
 
 
-def private_literal_registry_errors(root: Path) -> list[str]:
-    """Fail closed when the operator opted in to a required registry and it is unusable.
+def private_literal_registry_errors(
+    root: Path, registry: private_literal_gate.Registry | None = None
+) -> list[str]:
+    """Return the shared registry decision as hygiene errors (one parse per decision).
 
-    Optional mode (no env marker, no global git marker) returns no errors. Uses the shared
-    gate's ``require_usable_registry`` when the synced gate provides it, else the equivalent
-    ``is_required()`` + ``registry_problem()`` pair.
+    ``registry_decision`` is the single rule the CLI gate uses: a syntax error in a supplied
+    registry, or an unreadable explicit one, is an error even when the gate is not required;
+    an absent or empty optional registry (and unprovisioned fork CI) is not. The marker
+    (``is_required``) decides only the absent/empty/incomplete cases.
     """
-    require = getattr(private_literal_gate, "require_usable_registry", None)
-    if require is not None:
-        problem = require(private_literal_gate.load_registry(root))
-    elif private_literal_gate.is_required():
-        problem = private_literal_gate.registry_problem(root=root)
-    else:
-        problem = None
-    return [problem] if problem else []
+    reg = registry or private_literal_gate.load_registry(root)
+    ok, message = private_literal_gate.registry_decision(
+        reg, required=private_literal_gate.is_required(), root=root
+    )
+    return [] if ok else [message]
 
 
 def report_status(root: Path) -> list[str]:
@@ -1141,13 +1157,15 @@ def main() -> int:
 
     root = Path(args.repo).resolve()
     files = tracked_files(root)
+    registry = private_literal_gate.load_registry(root)
+    redactor = private_literal_gate.PathRedactor(registry)
     print(
-        f"private-literal registry: {private_literal_gate.registry_status(root=root)}",
+        f"private-literal registry: {private_literal_gate.registry_status(registry)}",
         file=sys.stderr,
     )
 
     errors: list[str] = []
-    errors.extend(private_literal_registry_errors(root))
+    errors.extend(private_literal_registry_errors(root, registry))
     errors.extend(check_identity(root))
     errors.extend(scan_forbidden_identity(root, files))
     errors.extend(scan_personal_paths(root, files))
@@ -1158,8 +1176,8 @@ def main() -> int:
     errors.extend(check_generated_artifact_tracking(files))
     errors.extend(check_git_internal_junk(root))
     errors.extend(check_workflow_permissions(root))
-    errors.extend(scan_private_verboten_literals(root, files))
-    errors.extend(scan_agent_private_surface(root, files))
+    errors.extend(scan_private_verboten_literals(root, files, redactor))
+    errors.extend(scan_agent_private_surface(root, files, redactor))
     errors.extend(
         scan_staged_prohibited_address_literals(
             root,
