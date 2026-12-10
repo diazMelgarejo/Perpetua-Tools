@@ -1,0 +1,81 @@
+{
+  "id": "3ce681f617dd",
+  "key": "manual_3ce681",
+  "name": "manual_3ce681",
+  "claim": "Run parallel remediation by the canonical input-synthesis protocol: subagents edit only and never commit; the orchestrator is the single committer; keep at most five subagents in flight; verify every report by copying its new tests onto the base commit (they must fail) and re-running them on the branch (they must pass) before integrating; push once per repository, canonical first; reply only after the push with repository-local SHAs.",
+  "conditions": [
+    "after",
+    "base",
+    "before",
+    "branch",
+    "canonical",
+    "commit",
+    "committer",
+    "copying",
+    "edit",
+    "every",
+    "fail",
+    "first",
+    "five",
+    "flight",
+    "input-synthesis",
+    "integrating",
+    "keep",
+    "most",
+    "never",
+    "new",
+    "once",
+    "only",
+    "onto",
+    "orchestrator",
+    "parallel",
+    "pass",
+    "per",
+    "protocol",
+    "push",
+    "re-running",
+    "remediation",
+    "reply",
+    "report",
+    "repository",
+    "repository-local",
+    "run",
+    "shas",
+    "single",
+    "subagents",
+    "tests",
+    "them",
+    "they",
+    "verify"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:29.625202+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:29.625202+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:29.625202+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:29.901336+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Rounds 4-5 lockstep (orama #540 / PT #535): drift from the canonical input-synthesis protocol was corrected mid-round; red-on-base checks then confirmed every stream.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:29.625202+00:00"
+      ],
+      "lessons_sha": "38a955ee017b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:29.901314+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Rounds 4-5 lockstep (orama #540 / PT #535): drift from the canonical input-synthesis protocol was corrected mid-round; red-on-base checks then confirmed every stream.",
+  "supersedes": null
+}

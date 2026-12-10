@@ -1,0 +1,59 @@
+{
+  "id": "9f8db0af541a",
+  "key": "manual_9f8db0",
+  "name": "manual_9f8db0",
+  "claim": "Before editing a pull-request body through the API, check it for raw HTML such as <source> or <picture>; the write path escapes those tags, so put corrections in a PR comment instead of a body PATCH.",
+  "conditions": [
+    "api",
+    "before",
+    "body",
+    "check",
+    "comment",
+    "corrections",
+    "editing",
+    "escapes",
+    "html",
+    "instead",
+    "patch",
+    "path",
+    "picture",
+    "pull-request",
+    "put",
+    "raw",
+    "source",
+    "such",
+    "tags",
+    "through",
+    "write"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:31.651569+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:31.651569+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:31.651569+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:31.812125+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PATCHing PT #531's body escaped its <source> tags twice; PT #535's body also carries one.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:31.651569+00:00"
+      ],
+      "lessons_sha": "4ab768eaee01"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:31.812105+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PATCHing PT #531's body escaped its <source> tags twice; PT #535's body also carries one.",
+  "supersedes": null
+}

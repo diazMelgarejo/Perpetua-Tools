@@ -1,0 +1,60 @@
+{
+  "id": "93b6a943f3f5",
+  "key": "manual_93b6a9",
+  "name": "manual_93b6a9",
+  "claim": "A resolved review thread is not an answered one: after each push list resolved roots that have no reply from us and reply with the fixing SHA anyway, without re-resolving; post review-body findings as one summary comment per PR.",
+  "conditions": [
+    "after",
+    "answered",
+    "anyway",
+    "comment",
+    "each",
+    "findings",
+    "fixing",
+    "list",
+    "one",
+    "per",
+    "post",
+    "push",
+    "re-resolving",
+    "reply",
+    "resolved",
+    "review",
+    "review-body",
+    "roots",
+    "sha",
+    "summary",
+    "thread",
+    "without"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:31.421671+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:31.421671+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:31.421671+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:31.585983+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "CodeRabbit auto-resolved seven PT threads after a push; a reply agent skipped them as already resolved, leaving fixes without a recorded SHA.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:31.421671+00:00"
+      ],
+      "lessons_sha": "005828eb6b4c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:31.585961+00:00",
+  "reviewer": "learn.py",
+  "rationale": "CodeRabbit auto-resolved seven PT threads after a push; a reply agent skipped them as already resolved, leaving fixes without a recorded SHA.",
+  "supersedes": null
+}
