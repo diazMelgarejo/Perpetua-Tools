@@ -98,20 +98,86 @@ def read_index_text(path: Path | str) -> str:
         raise ValueError(f"{path}: staged content is not UTF-8: {exc}") from exc
 
 
-def tracked_candidate_records() -> dict[str, dict]:
-    """Load candidate JSON blobs from the index into a dict keyed by record id."""
+def _indexed_candidate_oids() -> list[str]:
+    """Full blob OIDs of the indexed candidate paths, in index (encounter) order.
+
+    One ``git ls-files --stage -z`` call (path, mode, stage, OID); honours ``GIT_INDEX_FILE``.
+    """
     raw = subprocess.run(
-        ["git", "ls-files", "-s", "-z", "--", str(MEMORY_ROOT / "candidates")],
+        ["git", "ls-files", "--stage", "-z", "--", str(MEMORY_ROOT / "candidates")],
         capture_output=True, check=True,
     ).stdout.decode("utf-8", "surrogateescape")
-    records: dict[str, dict] = {}
+    oids: list[str] = []
     for entry in (e for e in raw.split("\0") if e):
-        meta, _, name = entry.partition("\t")
-        _mode, sha, _stage = meta.split()
-        blob = subprocess.run(
-            ["git", "cat-file", "blob", sha], capture_output=True, check=True,
-        ).stdout
-        data = json.loads(blob.decode("utf-8-sig"))
+        meta, _, _name = entry.partition("\t")
+        _mode, oid, _stage = meta.split()
+        oids.append(oid)
+    return oids
+
+
+def read_blobs_batch(oids: list[str]) -> dict[str, bytes]:
+    """Read every blob in ``oids`` with a single ``git cat-file --batch`` child.
+
+    Returns ``{oid: raw bytes}``. Each response header ``<oid> <type> <size>\\n`` is parsed and
+    exactly ``size`` payload bytes plus the trailing LF are consumed (payloads are never split
+    on newlines). Raises ``ValueError`` for a missing object, a non-blob type, an echoed OID that
+    differs from the request, a truncated payload, extra output, or a non-zero child exit.
+
+    ``communicate()`` feeds all requests at once, which is fine for this corpus (a few MB);
+    larger corpora should chunk the requests, or stream with coordinated reads and writes,
+    to avoid a stdin/stdout pipe deadlock.
+    """
+    unique = list(dict.fromkeys(oids))
+    if not unique:
+        return {}
+    proc = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        input="".join(f"{oid}\n" for oid in unique).encode("ascii"),
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()
+        raise ValueError(f"git cat-file --batch failed (exit {proc.returncode}): {detail}")
+    out = proc.stdout
+    pos = 0
+    blobs: dict[str, bytes] = {}
+    for oid in unique:
+        eol = out.find(b"\n", pos)
+        if eol < 0:
+            raise ValueError(f"git cat-file --batch: missing response for {oid}")
+        header = out[pos:eol].decode("utf-8", "replace")
+        pos = eol + 1
+        parts = header.split()
+        if len(parts) == 2 and parts[1] == "missing":
+            raise ValueError(f"git cat-file --batch: object {oid} is missing")
+        if len(parts) != 3 or not parts[2].isdigit():
+            raise ValueError(f"git cat-file --batch: malformed header for {oid}: {header!r}")
+        got, kind, size = parts[0], parts[1], int(parts[2])
+        if got != oid:
+            raise ValueError(f"git cat-file --batch: requested {oid} but received {got}")
+        if kind != "blob":
+            raise ValueError(f"git cat-file --batch: object {oid} is a {kind}, not a blob")
+        end = pos + size
+        if end + 1 > len(out) or out[end:end + 1] != b"\n":
+            raise ValueError(f"git cat-file --batch: truncated payload for {oid}")
+        blobs[oid] = out[pos:end]
+        pos = end + 1
+    if pos != len(out):
+        raise ValueError("git cat-file --batch: unexpected extra output after the last response")
+    return blobs
+
+
+def tracked_candidate_records() -> dict[str, dict]:
+    """Load candidate JSON blobs from the index into a dict keyed by record id.
+
+    Blobs are read in one batched ``git cat-file --batch`` call; semantics are unchanged
+    (BOM-tolerant UTF-8 decode, plain ``json.loads``, later records win on a duplicate id).
+    """
+    oids = _indexed_candidate_oids()
+    blobs = read_blobs_batch(oids)
+    records: dict[str, dict] = {}
+    for oid in oids:
+        data = json.loads(blobs[oid].decode("utf-8-sig"))
         if isinstance(data, dict) and data.get("id"):
             records[data["id"]] = data
     return records
