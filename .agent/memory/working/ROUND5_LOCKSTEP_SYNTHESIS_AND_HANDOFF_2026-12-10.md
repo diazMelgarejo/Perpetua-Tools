@@ -62,4 +62,5 @@ merge-state cleanup pending: <files> (do not retry the commit)". No helper lock 
   contains raw HTML that the write path escapes.
 - Lessons: `lesson_3ce681f617dd`, `lesson_b7753be142c9`, `lesson_335fa465bf28`,
   `lesson_e4de83e83cb2`, `lesson_cb65e0857392`, `lesson_14fd00970d23`, `lesson_5d9482b5e286`,
-  `lesson_93b6a943f3f5`, `lesson_9f8db0af541a` (all provisional).
+  `lesson_93b6a943f3f5`, `lesson_9f8db0af541a`; integration and verification: `lesson_2ba02e7ac7f8`,
+  `lesson_a3a01b0a98d6`, `lesson_0278927beb06`, `lesson_ef34b54fcd98` (all provisional).

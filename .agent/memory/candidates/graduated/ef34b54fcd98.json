@@ -1,0 +1,67 @@
+{
+  "id": "ef34b54fcd98",
+  "key": "manual_ef34b5",
+  "name": "manual_ef34b5",
+  "claim": "With GitHub reachable only through gh api REST, find unanswered review roots through pulls/{n}/ccr/review_threads and per-comment reads, page list endpoints explicitly with per_page=100&page=N because --paginate can stop silently, and avoid paginating every review comment on a large PR.",
+  "conditions": [
+    "api",
+    "avoid",
+    "because",
+    "ccr",
+    "comment",
+    "endpoints",
+    "every",
+    "explicitly",
+    "find",
+    "github",
+    "large",
+    "list",
+    "only",
+    "page",
+    "paginate",
+    "paginating",
+    "per-comment",
+    "per_page",
+    "pulls",
+    "reachable",
+    "reads",
+    "rest",
+    "review",
+    "review_threads",
+    "roots",
+    "silently",
+    "stop",
+    "through",
+    "unanswered"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:58:30.964783+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:58:30.964783+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:58:30.964783+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:58:31.135017+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 5: the GitHub MCP server was retired for the organization; a duplicate-reply check that paginated every PR review comment ran past the command timeout.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:58:30.964783+00:00"
+      ],
+      "lessons_sha": "94ba29e89c6c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:58:31.134998+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 5: the GitHub MCP server was retired for the organization; a duplicate-reply check that paginated every PR review comment ran past the command timeout.",
+  "supersedes": null
+}
