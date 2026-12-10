@@ -289,15 +289,41 @@ def parse_registry(text: str) -> dict[str, tuple[str, ...]]:
     return parse_registry_counted(text)[0]
 
 
-def load_registry(root: Path | None = None) -> Registry:
-    """Load the registry; a missing or unreadable file yields an empty registry with that state."""
-    path = registry_path(root)
-    if not path.is_file():
-        return Registry(path, STATE_UNREADABLE if path.exists() else STATE_MISSING)
+def _read_registry_bytes(path: Path) -> bytes | None:
+    """Return the registry bytes, or None when the file is genuinely absent.
+
+    One narrowly classified handler covers every metadata and read step, so no OS error
+    (a too-long name, a wrong type, a denied read) can escape with the path in a traceback.
+    ``os.open`` with ``O_NONBLOCK`` then ``fstat`` keeps the non-regular-path policy without
+    ever blocking on a FIFO. Raises ``OSError`` or ``ValueError`` for anything unreadable.
+    """
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0))
+    except FileNotFoundError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("registry is not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            return handle.read()
+    finally:
+        os.close(fd)
+
+
+def load_registry(root: Path | None = None) -> Registry:
+    """Load the registry; a missing or unreadable file yields an empty registry with that state.
+
+    Only an absent file is ``STATE_MISSING``; every metadata or read failure, too-long name,
+    wrong type or invalid encoding is ``STATE_UNREADABLE``. Nothing here raises or prints the path.
+    """
+    path = registry_path(root)
+    try:
+        data = _read_registry_bytes(path)
+        text = None if data is None else data.decode("utf-8-sig")
+    except (OSError, ValueError):  # UnicodeDecodeError and embedded-NUL paths are ValueErrors
         return Registry(path, STATE_UNREADABLE)
+    if text is None:
+        return Registry(path, STATE_MISSING)
     values, comments, errors = parse_registry_checked(text)
     return Registry(path, STATE_CONFIGURED if values else STATE_EMPTY, values, comments, errors)
 
@@ -391,7 +417,9 @@ def scan_text(
     returned. ``root`` only locates the registry when ``registry`` is not given.
     """
     reg = registry or load_registry(root)
-    rel = rel_path.replace("\\", "/")
+    # Git spells repository paths with "/" only; a literal backslash is part of a distinct
+    # POSIX file name, so the scanned path is compared exactly, never folded.
+    rel = rel_path
     check_identity = identity_exempt_paths is not None and rel not in identity_exempt_paths
     allowlisted = rel == ALLOWLIST_FILE
     scan_fragments = (
@@ -635,6 +663,8 @@ def load_identity_exempt_list(root: Path, rel: str, staged: bool, show: Show = e
     data = _staged_list_bytes(root, rel, label) if staged else _worktree_list_bytes(root, rel, label)
     paths: set[str] = set()
     for raw in data.decode("utf-8", "replace").splitlines():
+        # Rule: a backslash in a list ENTRY is a Windows-style separator (hand-written lists);
+        # the scanned path is never folded, so a literal-backslash file name is not exempted.
         entry = raw.strip().replace("\\", "/")
         if not entry or entry.startswith("#"):
             continue

@@ -28,7 +28,11 @@ How it works, in three independent steps (no diff body is ever interpreted):
    ``case`` patterns), never by a second scanner. Command positions
    are line start, ``; & | ( {``, ``$(``, backtick and the words
    ``if elif while until then do else ! time``. ``<<<`` is one here-string operator. The
-   ``bash32: ok`` pragma counts only inside a comment the lexer recognised.
+   ``bash32: ok`` pragma counts only inside a comment the lexer recognised. Command position and
+case state are tracked incrementally as the lexer emits text (never by rescanning the line).
+Each logical line also keeps a decoded "static" view: quoted literals are kept (quote marks
+removed) so ``shopt -s 'globstar'`` is seen, while every syntax rule still reads the masked
+view; a dynamic argument (``$x``, ``$(..)``, backticks) is unknown, never evaluated.
 
 Every git call checks its exit status and fails closed (exit 1, message on stderr).
 
@@ -37,7 +41,8 @@ first line is a ``bash``/``sh`` shebang. A logical line that must stay bash-4 (L
 tooling) carries ``# bash32: ok (<reason>)``.
 
 Case patterns: a ``case`` word at a command position opens a frame that ends at ``esac``;
-inside it a ``)`` is a pattern terminator, not the end of an enclosing ``$(..)``. Grammar the
+inside it a ``)`` is a pattern terminator, not the end of an enclosing ``$(..)``. ``esac`` right
+after ``in`` (an empty case) closes the frame too. Grammar the
 lexer does not model (``case``/``esac`` used as a pattern or argument at a command position,
 aliases, ``eval``) must be waived with ``# bash32: ok (<reason>)``, not guessed at.
 
@@ -93,8 +98,12 @@ RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 SHOPT_MESSAGE = "globstar/lastpipe are bash 4"
 _SHOPT_BASH4 = frozenset({"globstar", "lastpipe"})
 _SHOPT = re.compile(CMD + r"shopt(?![\w-])")
-_CASE_WORD = re.compile(CMD + r"case$")
-_ESAC_WORD = re.compile(CMD + r"esac$")
+_KEYWORDS = frozenset({"if", "elif", "while", "until", "then", "do", "else", "time", "!"})
+_BOUNDARY_CHARS = frozenset(";&|()`")
+# Static-view markers: literal text from quotes is escaped so it can never act as syntax.
+_QUOTED = "\x01"  # starts a word part that came from quotes (stripped when decoding)
+_OPAQUE = "\x02"  # a quoted character that is not a plain name character
+_WORD_SAFE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
 DECLARE_MESSAGE = "associative arrays (-A) and namerefs (-n) are bash 4"
 _DECLARE = re.compile(CMD + r"(?:declare|local|typeset)(?![\w-])")
 _OPTION_WORD = re.compile(r"[-+][A-Za-z]+")
@@ -112,6 +121,12 @@ class Segment:
     first: int
     last: int
     pragma: bool = False
+    static: str = ""  # decoded view for static-word rules; "" means same as ``text``
+
+
+def _escape(literal: str) -> str:
+    """Quoted text for the static view: name characters stay, everything else becomes opaque."""
+    return "".join(ch if ch in _WORD_SAFE else _OPAQUE for ch in literal)
 
 
 class _Lexer:
@@ -125,6 +140,11 @@ class _Lexer:
         self.line = 1
         self.stack: list[str] = []  # dq, sub, paren, arith, param, bt
         self.out: list[str] = []
+        self.sout: list[str] = []  # static view, emitted in step with ``out``
+        self.cmd = True  # a command word may start at the next word boundary
+        self.word = ""  # the word being built since the last blank or boundary character
+        self.after_in = False  # only blanks since the ``in`` of a case: ``esac`` may follow
+        self.case_wait: list[bool] = []  # per open case frame: ``in`` not yet seen
         self.seg_start = 0
         self.seg_first = 1
         self.segments: list[Segment] = []
@@ -137,14 +157,43 @@ class _Lexer:
         """Return the innermost open construct (``base`` outside any quoting or expansion)."""
         return self.stack[-1] if self.stack else "base"
 
+    def _emit(self, text: str, static: str | None = None) -> None:
+        """Append masked ``text`` (and its static view) and advance the command-position state."""
+        self.out.append(text)
+        self.sout.append(text if static is None else static)
+        for ch in text:
+            if ch.isspace():
+                self._end_word()
+            elif ch in _BOUNDARY_CHARS:
+                self.word, self.cmd, self.after_in = "", True, False
+            else:
+                self.word += ch
+                self.after_in = False
+
+    def _end_word(self) -> None:
+        """A blank ended ``self.word``: update command position and the case ``in`` state."""
+        word, self.word = self.word, ""
+        if not word:
+            return
+        if word == "in" and self._top() == "case" and self.case_wait and self.case_wait[-1]:
+            self.case_wait[-1] = False
+            self.after_in = True
+        if word.endswith("{") and not word.endswith("${"):
+            self.cmd = True
+        elif not (self.cmd and word in _KEYWORDS):
+            self.cmd = False
+
     def _flush(self, end: int) -> None:
         """End the current logical line at ``end``; keep it only if its masked text is not blank."""
         text = "".join(self.out)
         if text.strip():
+            static = "".join(self.sout)
             self.segments.append(
-                Segment(text, self.src[self.seg_start:end], self.seg_first, self.line, self.pragma)
+                Segment(text, self.src[self.seg_start:end], self.seg_first, self.line, self.pragma,
+                        "" if static == text else static)
             )
-        self.out = []
+        self.out, self.sout = [], []
+        self.cmd, self.word, self.after_in = True, "", False
         self.pragma = False
 
     def _restart(self) -> None:
@@ -152,24 +201,26 @@ class _Lexer:
         self.seg_start = self.i
         self.seg_first = self.line
 
-    def _skip_quoted(self, close_at: int) -> None:
-        """Mask src[i:close_at+1] (a quoted string) and keep the line count right."""
+    def _skip_quoted(self, close_at: int, literal: str) -> None:
+        """Mask src[i:close_at+1] (a quoted string), keep its decoded ``literal`` and the line count."""
         self.line += self.src.count("\n", self.i, close_at + 1)
-        self.out.append("' '")
+        self._emit("' '", _QUOTED + _escape(literal))
         self.i = close_at + 1
 
     # -- constructs ----------------------------------------------------------------
     def _single_quote(self) -> None:
         """Mask a single-quoted string; an unterminated one runs to the end of the source."""
         close = self.src.find("'", self.i + 1)
-        self._skip_quoted(self.n - 1 if close < 0 else close)
+        close = self.n - 1 if close < 0 else close
+        self._skip_quoted(close, self.src[self.i + 1:close])
 
     def _ansi_quote(self) -> None:
         """Mask a ``$'..'`` string, honouring backslash escapes."""
         j = self.i + 2
         while j < self.n and self.src[j] != "'":
             j += 2 if self.src[j] == "\\" else 1
-        self._skip_quoted(min(j, self.n - 1))
+        close = min(j, self.n - 1)
+        self._skip_quoted(close, self.src[self.i + 2:close])
 
     def _heredoc_start(self) -> bool:
         """Register a ``<<``/``<<-`` heredoc delimiter; False when no delimiter follows."""
@@ -195,12 +246,17 @@ class _Lexer:
                 word.append(ch)
                 j += 1
         self.pending.append(("".join(word), quoted, strip))
-        self.out.append("<<")
+        self._emit("<<")
         self.i = j
         return True
 
-    def _heredoc_bodies(self) -> None:
-        """Consume pending heredoc bodies that start at the current line."""
+    def _heredoc_bodies(self, *, collect: bool = True) -> None:
+        """Consume pending heredoc bodies that start at the current line.
+
+        When ``collect`` is False (boundary scan inside ``end_of_expansion``), still walk each
+        body through its delimiter but skip ``_body_segments``. The final ``lexer.run()`` pass
+        collects segments so nested-heredoc violations remain reported without exponential work.
+        """
         for delimiter, quoted, strip in self.pending:
             first, lines = self.line, []
             while self.i < self.n:
@@ -214,14 +270,14 @@ class _Lexer:
                 if check == delimiter:
                     break
                 lines.append(body)
-            if not quoted and lines:
+            if collect and not quoted and lines:
                 self.segments.extend(_body_segments("\n".join(lines), first))
         self.pending = []
 
     def _newline(self) -> None:
         """Handle a newline: continue inside ``"``/``${``, else end the line and read heredocs."""
         if self._top() in ("dq", "param"):
-            self.out.append(" ")
+            self._emit(" ", _OPAQUE)
             self.line += 1
             self.i += 1
             return
@@ -229,7 +285,7 @@ class _Lexer:
         self.line += 1
         self.i += 1
         if self.pending:
-            self._heredoc_bodies()
+            self._heredoc_bodies(collect=not self.stop_when_empty)
         self._restart()
 
     def _open_expansion(self) -> bool:
@@ -237,22 +293,22 @@ class _Lexer:
         src, i = self.src, self.i
         if src.startswith("$((", i):
             self.stack.append("arith")
-            self.out.append("$((")
+            self._emit("$((")
             self.i += 3
         elif src.startswith("$(", i):
             self.stack.append("sub")
-            self.out.append("$(")
+            self._emit("$(")
             self.i += 2
         elif src.startswith("${", i):
             self.stack.append("param")
-            self.out.append("${")
+            self._emit("${")
             self.i += 2
         elif src[i] == "`":
             if self._top() == "bt":
                 self.stack.pop()
             else:
                 self.stack.append("bt")
-            self.out.append("`")
+            self._emit("`")
             self.i += 1
         else:
             return False
@@ -262,16 +318,16 @@ class _Lexer:
         """Advance one character inside double quotes, keeping only expansions."""
         if ch == '"':
             self.stack.pop()
-            self.out.append('"')
+            self._emit('"', "")
             self.i += 1
         elif ch == "\\":
             self.line += self.src[self.i + 1:self.i + 2] == "\n"
-            self.out.append(" ")
+            self._emit(" ", _OPAQUE)
             self.i += 2
         elif ch in "$`" and self._open_expansion():
             return
         else:
-            self.out.append(" ")
+            self._emit(" ", ch if ch in _WORD_SAFE else _OPAQUE)
             self.i += 1
 
     def _step_code(self, ch: str) -> None:
@@ -280,7 +336,8 @@ class _Lexer:
         if ch == "\\":
             joined = src[self.i + 1:self.i + 2] == "\n"
             self.line += joined
-            self.out.append("" if joined else " ")  # backslash-newline joins words: emit nothing
+            if not joined:  # backslash-newline joins words: emit nothing
+                self._emit(" ", _OPAQUE)
             self.i += 2
         elif ch == "'":
             self._single_quote()
@@ -288,7 +345,7 @@ class _Lexer:
             self._ansi_quote()
         elif ch == '"':
             self.stack.append("dq")
-            self.out.append('"')
+            self._emit('"', _QUOTED)
             self.i += 1
         elif ch in "$`" and self._open_expansion():
             return
@@ -298,7 +355,7 @@ class _Lexer:
             self.pragma = self.pragma or PRAGMA in src[self.i:end]
             self.i = end
         elif ch == "<" and src.startswith("<<<", self.i):  # here-string: one operator
-            self.out.append("<<<")
+            self._emit("<<<")
             self.i += 3
         elif ch == "<" and src.startswith("<<", self.i) \
                 and top in ("base", "sub", "paren", "bt", "case") and self._heredoc_start():
@@ -311,27 +368,29 @@ class _Lexer:
             self._close_paren(top)
         elif ch == "}" and top == "param":
             self.stack.pop()
-            self.out.append("}")
+            self._emit("}")
             self.i += 1
         else:
-            self.out.append(ch)
+            self._emit(ch)
             self.i += 1
 
     def _case_word(self, ch: str) -> bool:
         """Open a ``case`` frame at ``case`` and close it at ``esac`` (command position only)."""
-        word, pattern = ("case", _CASE_WORD) if ch == "c" else ("esac", _ESAC_WORD)
+        word = "case" if ch == "c" else "esac"
         end = self.i + len(word)
         if not self.src.startswith(word, self.i) or (end < self.n and self.src[end] not in " \t\n;&|)"):
             return False
         if word == "case" and (end >= self.n or self.src[end] not in " \t\n"):
             return False
-        if not pattern.search("".join(self.out) + word):
+        if self.word or not (self.cmd or (word == "esac" and self.after_in)):
             return False
         if word == "case":
             self.stack.append("case")
+            self.case_wait.append(True)
         elif self._top() == "case":
             self.stack.pop()
-        self.out.append(word)
+            self.case_wait.pop()
+        self._emit(word)
         self.i = end
         return True
 
@@ -339,25 +398,25 @@ class _Lexer:
         """Open a ``((`` arithmetic or ``(`` subshell/group context."""
         if self.src.startswith("((", self.i):
             self.stack.append("arith")
-            self.out.append("((")
+            self._emit("((")
             self.i += 2
         else:
             self.stack.append("paren")
-            self.out.append("(")
+            self._emit("(")
             self.i += 1
 
     def _close_paren(self, top: str) -> None:
         """Close ``))``, ``)`` or a case-pattern terminator according to the enclosing context."""
         if top == "arith" and self.src.startswith("))", self.i):
             self.stack.pop()
-            self.out.append("))")
+            self._emit("))")
             self.i += 2
             return
         if top in ("sub", "paren"):
             self.stack.pop()
-            self.out.append(")")
+            self._emit(")")
         else:  # case-pattern terminator at the base level: a command may follow
-            self.out.append(";" if top in ("base", "case") else ")")
+            self._emit(";" if top in ("base", "case") else ")")
         self.i += 1
 
     def run(self) -> list[Segment]:
@@ -382,6 +441,7 @@ class _Lexer:
         nesting and case patterns decide where it ends; an unterminated one ends at the source end.
         """
         self.i, self.stack, self.stop_when_empty = body_start, [kind], True
+        self.case_wait = []
         self.run()
         return self.i
 
@@ -441,28 +501,73 @@ def _declare_hits_bash4(text: str) -> bool:
     return False
 
 
-def _shopt_hits_bash4(text: str) -> bool:
+def _shopt_words(rest: str) -> list[str]:
+    """Static words of a ``shopt`` command's arguments, decoded; dynamic words are dropped.
+
+    ``rest`` is the static view after ``shopt``. The command ends at a real boundary
+    (``; & | )`` or newline; quoted punctuation is opaque in this view). Quote marks are
+    removed, so ``'glob'star`` is ``globstar``. An argument containing ``$(..)``, ``${..}``,
+    a backtick substitution or any other expansion is dynamic: it is skipped whole and never
+    evaluated, and the words inside it are not arguments of ``shopt``.
+    """
+    words: list[str] = []
+    cur: list[str] = []
+    dynamic = False
+    i, n = 0, len(rest)
+
+    def end_word() -> None:
+        nonlocal dynamic
+        if cur and not dynamic:
+            words.append("".join(cur).replace(_QUOTED, ""))
+        cur.clear()
+        dynamic = False
+
+    while i < n:
+        ch = rest[i]
+        if ch == "$" and rest[i + 1:i + 2] in ("(", "{"):
+            opener, closer = ("(", ")") if rest[i + 1] == "(" else ("{", "}")
+            depth, i, dynamic = 1, i + 2, True
+            while i < n and depth:
+                depth += (rest[i] == opener) - (rest[i] == closer)
+                i += 1
+        elif ch == "`":
+            close = rest.find("`", i + 1)
+            i, dynamic = (n if close < 0 else close + 1), True
+        elif ch == "$":
+            dynamic, i = True, i + 1  # $x, $1, $@ ...: unknown value
+        elif ch in ";&|)\n":
+            break
+        elif ch.isspace():
+            end_word()
+            i += 1
+        else:
+            cur.append(ch)
+            i += 1
+    end_word()
+    return words
+
+
+def _shopt_hits_bash4(static: str) -> bool:
     """True when a ``shopt`` command enables globstar/lastpipe.
 
-    The command is its own words up to a real boundary (``; & | )`` or newline; quoted text is
-    already masked, so punctuation inside quotes is not a boundary). Flag words (``-s``, ``-qs``)
-    must include ``s``; every other word before the boundary is an option name.
+    Works on the static view (quoted literals decoded, quoted punctuation opaque, so it is
+    never a boundary). Flag words (``-s``, ``-qs``) must include ``s``; every other literal
+    word before the boundary is an option name. Dynamic words never match.
     """
-    for match in _SHOPT.finditer(text):
-        rest = re.split(r"[;&|)\n]", text[match.end():], maxsplit=1)[0]
-        words = rest.split()
+    for match in _SHOPT.finditer(static):
+        words = _shopt_words(static[match.end():])
         enabling = any(w.startswith("-") and "s" in w[1:] for w in words)
         if enabling and any(w in _SHOPT_BASH4 for w in words):
             return True
     return False
 
 
-def segment_problems(text: str) -> list[str]:
-    """Rule messages violated by one masked logical line."""
+def segment_problems(text: str, static: str = "") -> list[str]:
+    """Rule messages violated by one masked logical line (``static`` is its decoded view)."""
     found = [message for pattern, message in RULES if pattern.search(text)]
     if _declare_hits_bash4(text):
         found.append(DECLARE_MESSAGE)
-    if _shopt_hits_bash4(text):
+    if _shopt_hits_bash4(static or text):
         found.append(SHOPT_MESSAGE)
     return found
 
@@ -474,7 +579,7 @@ def scan_script(source: str, added: set[int]) -> list[tuple[int, str]]:
         touched = next((n for n in range(seg.first, seg.last + 1) if n in added), None)
         if touched is None or seg.pragma:
             continue
-        found.extend((touched, message) for message in segment_problems(seg.text))
+        found.extend((touched, message) for message in segment_problems(seg.text, seg.static))
     return found
 
 

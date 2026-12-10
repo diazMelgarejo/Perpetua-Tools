@@ -7,8 +7,11 @@
 #   check_bash32_compat.py       bin/orama-system/skills/git-history-surgery/references/bash-32-git-script-portability.md
 #   scripts/hooks/run_gates.sh   (Perpetua-Tools only) see that dispatcher's gate table
 #
-# Exit status contract (stdout is exactly one line, the new commit id, on 0 and on 3):
+# Exit status contract (stdout is exactly one line, the new commit id, on 0 and on 3; the one
+# exception is a successful --dry-run, which exits 0, prints the message on stdout, and publishes
+# no commit and changes no ref, index or merge file):
 #   0  committed; the merge files of a finalized merge were removed (or were already gone)
+#      (or a successful --dry-run: nothing was published and stdout is the message, not a commit id)
 #   1  refused or failed; nothing was committed and the branch tip is unchanged. Safe to
 #      re-stage and retry.
 #   3  PUBLISHED, merge-state cleanup pending: the commit exists and the branch advanced
@@ -51,8 +54,10 @@ Options:
   --allow-empty   Allow intentional empty commits (rare)
   --dry-run       Verify and print summary; do not update the branch
 
-Exit status: 0 committed; 1 refused, nothing committed; 3 published but merge-state cleanup is
-pending (do not retry the commit; see the script header).
+Exit status: 0 committed (stdout is the new commit id), except that a successful --dry-run also
+exits 0, prints the message instead of a commit id and publishes nothing; 1 refused, nothing
+committed; 3 published but merge-state cleanup is pending (do not retry the commit; see the
+script header).
 
 Environment overrides: GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, COMMIT_CLEAN_ALLOW_EMPTY=1
 EOF
@@ -62,6 +67,19 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   echo "error: not inside a git repository" >&2
   exit 1
 }
+# The index Git itself would read from here, resolved BEFORE changing directory: Git resolves an
+# absolute, relative (against the worktree root, as Git does) or unset GIT_INDEX_FILE, and a
+# linked worktree's own index. --git-path prints it relative to this directory when it is
+# relative. From here on only a private copy of this file is ever read.
+index_path="$(git rev-parse --git-path index 2>/dev/null)" || {
+  echo "error: cannot locate the index; nothing committed" >&2
+  exit 1
+}
+case "$index_path" in
+  /*) ;;
+  *) index_path="$PWD/$index_path" ;;
+esac
+unset GIT_INDEX_FILE
 cd "$repo_root"
 SCRIPT_DIR="$repo_root/scripts/git"
 # shellcheck source=banned_attribution_lib.sh
@@ -141,9 +159,11 @@ esac
 # --- Snapshot ---------------------------------------------------------------------------------
 # One snapshot, taken before any check: {ref name or detached, tip, frozen tree, the exact bytes
 # of MERGE_HEAD, MERGE_MODE and MERGE_MSG}. Every gate then reads only that snapshot (a private
-# index built from the frozen tree, and the recorded tip as the explicit base). Before publishing,
-# the live values are re-read; if any differ the script refuses and changes nothing (no retry, no
-# write to the caller's index, no merge-file removal). Stdout contract: on success stdout is
+# index built from the frozen tree, and the recorded tip as the explicit base). The caller's index
+# is only ever COPIED (once, into a private directory) and the tree is written from that copy:
+# git write-tree on the real index can rewrite it (its cache-tree) even when the commit is then
+# refused. Before publishing, the live values are re-read; if any differ the script refuses and
+# changes nothing (no retry, no write to the caller's index, no merge-file removal). Stdout contract: on success stdout is
 # exactly one line, the new commit id. Every gate and helper therefore writes to stderr, and each
 # exit status is checked.
 merge_names=(MERGE_HEAD MERGE_MODE MERGE_MSG)
@@ -208,8 +228,36 @@ snap_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)" # empty = detached HE
 orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)" # empty = unborn
 read_merge_states || exit 1
 snap_states=("${merge_states[@]}")
-tree="$(git write-tree)" || {
-  echo "error: git write-tree failed (unmerged paths?); branch tip unchanged" >&2
+
+# Private directory first, so the one cleanup trap covers the index copy and the gate index.
+git_dir="$(git rev-parse --absolute-git-dir)"
+private_dir="$(mktemp -d "$git_dir/commit-clean.XXXXXX")" || {
+  echo "error: cannot create a private index under the git directory" >&2
+  exit 1
+}
+trap 'rm -rf -- "$private_dir"' EXIT
+snap_index="$private_dir/snapshot-index"
+# A truly absent index on an unborn branch is an empty index (nothing staged). Anywhere else a
+# missing, non-regular, unreadable or uncopyable index is an error, never "empty".
+if [[ -e "$index_path" || -L "$index_path" ]]; then
+  if [[ ! -f "$index_path" ]] || ! cp -- "$index_path" "$snap_index"; then
+    echo "error: cannot read the index ${index_path} (not a regular file or cannot be copied); nothing committed (branch tip unchanged)" >&2
+    exit 1
+  fi
+elif [[ -n "$orig_tip" ]]; then
+  echo "error: the index file is missing (${index_path}) although the branch has commits; refusing rather than committing a tree with everything deleted (branch tip unchanged)" >&2
+  exit 1
+fi
+unmerged="$(GIT_INDEX_FILE="$snap_index" git ls-files -u)" || {
+  echo "error: cannot read the index ${index_path} (corrupt or unsupported); nothing committed (branch tip unchanged)" >&2
+  exit 1
+}
+if [[ -n "$unmerged" ]]; then
+  echo "error: the index has unmerged entries; resolve and git add them first (branch tip unchanged)" >&2
+  exit 1
+fi
+tree="$(GIT_INDEX_FILE="$snap_index" git write-tree)" || {
+  echo "error: cannot read the index ${index_path}: git write-tree failed; nothing committed (branch tip unchanged)" >&2
   exit 1
 }
 # The ref the commit will advance (empty when HEAD is detached: HEAD itself is updated, never a branch).
@@ -294,12 +342,6 @@ else
   fi
 fi
 
-git_dir="$(git rev-parse --absolute-git-dir)"
-private_dir="$(mktemp -d "$git_dir/commit-clean.XXXXXX")" || {
-  echo "error: cannot create a private index under the git directory" >&2
-  exit 1
-}
-trap 'rm -rf -- "$private_dir"' EXIT
 private_index="$private_dir/index"
 GIT_INDEX_FILE="$private_index" git read-tree "$tree" || {
   echo "error: cannot populate the private index from tree ${tree}" >&2

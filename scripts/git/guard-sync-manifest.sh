@@ -28,6 +28,11 @@ GUARD_SYNC_EXECUTABLES=(
   commit-clean.sh
   verify-staged-for-commit.sh
   commit_clean_test.sh
+  commit_clean_harness_test.sh
+  commit_clean_core_test.sh
+  commit_clean_modes_test.sh
+  commit_clean_gates_test.sh
+  commit_clean_index_test.sh
   commit_clean_concurrency_test.sh
   apply-attribution-guard-all-repos.sh
   sync-attribution-guard-scripts.sh

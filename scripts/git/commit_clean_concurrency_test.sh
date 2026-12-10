@@ -220,18 +220,6 @@ cc_run_plain() {
   run_in_repo "$dir" bash "$cc" "$@" >"$dir.out" 2>"$dir.err" || cc_rc=$?
 }
 
-# Common checks after a published-but-cleanup-pending outcome: status 3, stdout exactly the new
-# commit id, the branch advanced exactly once to it.
-cleanup_pending_basics() {
-  local dir="$1" tip="$2" new
-  new="$(git -C "$dir" rev-parse main)"
-  [[ "$cc_rc" -eq 3 && "$new" != "$tip" ]] \
-    && [[ "$(cat "$dir.out")" == "$new" && "$(grep -c '' "$dir.out")" -eq 1 ]] \
-    && [[ "$(cat "$dir.refs" 2>/dev/null)" == "$tip $new" ]] \
-    && [[ "$(git -C "$dir" rev-parse "${new}^")" == "$tip" ]] \
-    && ! grep -q 'nothing committed\|no commit' "$dir.err"
-}
-
 # (ba) Merge files changed between the snapshot and the cleanup: published, cleanup pending.
 case_ba_cleanup_pending_changed_file() {
 cba="$cr/pend"; conc_fixture "$cba"
@@ -407,6 +395,9 @@ bi_log="$cr/verify-args.log"
 bi_stub='#!/usr/bin/env bash
 printf "%s\n" "$*" >> "$VERIFY_LOG"
 exit 0'
+# Run commit-clean in DIR with VERIFY_LOG set so the stub records the arguments verify-staged
+# receives. The commit's exit status is deliberately ignored: the stub logs its arguments even when
+# the commit is refused (dry run, amend, unborn branch), and only the recorded arguments are asserted.
 bi_run() { # dir args...
   local d="$1"; shift
   run_in_repo "$d" env VERIFY_LOG="$bi_log" bash "$cc" "$@" >/dev/null 2>&1 || true

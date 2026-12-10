@@ -388,6 +388,34 @@ def test_heredoc_substitution_keeps_physical_line_numbers() -> None:
     assert mod.scan_script(src, {2}) == []
 
 
+def test_nested_unquoted_heredocs_finish_and_still_report_depth2() -> None:
+    """Boundary scans skip body segmentation so deep nesting stays linear; depth-2 still fires."""
+    import time
+
+    def nested(depth: int) -> str:
+        """Build an unquoted heredoc whose body nests ``depth`` command substitutions with heredocs."""
+        parts = ["#!/usr/bin/env bash\ncat <<EOF\n"]
+        for i in range(depth):
+            parts.append(f"$(cat <<EOF{i}\n")
+        # Expansion kept by unquoted-heredoc masking (plain mapfile there is data).
+        parts.append("value ${v,,}\n")
+        for i in range(depth - 1, -1, -1):
+            parts.append(f"EOF{i}\n)\n")
+        parts.append("EOF\n")
+        return "".join(parts)
+
+    depth2 = nested(2)
+    # Physical line of ${v,,}: shebang(1) cat(2) open0(3) open1(4) value(5)
+    found = mod.scan_script(depth2, {5})
+    assert found and found[0][0] == 5, found
+
+    t0 = time.perf_counter()
+    segs = mod.lex(nested(18))
+    elapsed = time.perf_counter() - t0
+    assert len(segs) >= 2
+    assert elapsed < 2.0, f"nested heredoc lex took {elapsed:.3f}s (expected linear)"
+
+
 def test_pragma_only_from_a_real_comment() -> None:
     """The marker inside quotes is data; a trailing comment pragma still suppresses."""
     quoted = "printf '%s\\n' 'bash32: ok' \"${v,,}\"\n"
@@ -514,6 +542,46 @@ LEXER_PAIRS = {
         HDR + "shopt -s nullglob extglob globstar\n",
         HDR + "shopt -s nullglob 'a;b' extglob\nprintf '%s\\n' globstar\n",
     ),
+    # round 5: quoted punctuation before the option must not hide it; a real separator
+    # before the look-alike text must still end the command
+    "shopt-quoted-punctuation-before-globstar": (
+        HDR + "shopt -s extglob ';' globstar\n",
+        HDR + "shopt -s extglob ';' ; echo globstar\n",
+    ),
+    "shopt-quoted-punctuation-before-lastpipe-keeps-real-separator": (
+        HDR + "shopt -s ';' lastpipe\n",
+        HDR + "shopt -s ';' nullglob && echo lastpipe\n",
+    ),
+    # round 5: a quoted literal option name is still the option
+    "shopt-single-quoted-literal": (
+        HDR + "shopt -s 'globstar'\n",
+        HDR + "shopt -s 'nullglob'; echo 'globstar'\n",
+    ),
+    "shopt-double-quoted-literal": (
+        HDR + 'shopt -s "lastpipe"\n',
+        HDR + 'shopt -s "nullglob"; echo "lastpipe"\n',
+    ),
+    "shopt-quoted-flag-and-split-quoting": (
+        HDR + "shopt '-s' 'glob'star\n",
+        HDR + "shopt '-u' 'globstar'\n",
+    ),
+    "shopt-ansi-quoted-literal": (
+        HDR + "shopt -s $'globstar'\n",
+        HDR + "shopt -s $'nullglob'\n",
+    ),
+    "shopt-quoted-command-lookalike-is-not-a-command": (
+        HDR + "if shopt -s globstar; then :; fi\n",
+        HDR + "'if' shopt -s globstar\n",
+    ),
+    # round 5: `case x in esac` is an empty case; its frame must close at esac
+    "empty-case-closes-frame-in-heredoc-substitution": (
+        HDR + "cat <<EOF\n$(case x in esac; mapfile -t rows < f)\nEOF\n",
+        HDR + "cat <<EOF\n$(case x in esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    "empty-case-then-real-pattern-case": (
+        HDR + "cat <<EOF\n$(case x in esac)$(case y in a) mapfile -t r < f ;; esac)\nEOF\n",
+        HDR + "cat <<EOF\n$(case x in esac)$(case y in a) echo a ;; esac)\nmapfile -t r < f\nEOF\n",
+    ),
     "shopt-query-does-not-enable": (
         HDR + "shopt -s globstar\n",
         HDR + "shopt -q globstar\nshopt -u lastpipe\n",
@@ -554,6 +622,143 @@ def test_lexer_pair_range_entry_point(repo: Path, name: str) -> None:
     good_head = _commit(repo, "good")
     result = _run(repo, "--range", base, good_head)
     assert result.returncode == 0, f"{name}: data was flagged: {result.stderr}"
+
+
+# Dynamic arguments are never evaluated: unknown, not a hit (no flagged option name).
+DYNAMIC_SHOPT_ARGS = [
+    'shopt -s "$x"',
+    "shopt -s $x",
+    'shopt -s "$(echo globstar)"',
+    "shopt -s $(echo globstar)",
+    "shopt -s `echo globstar`",
+    'shopt -s "${x:-globstar}"',
+    "shopt -s ${x:-globstar}",
+    'shopt "$flag" globstar',
+    "shopt -s 'glob;star'",
+    "shopt -s \"globstar;\"",
+]
+
+
+def _scanner_flags(body: str) -> bool:
+    """True when the pure scanner flags *body* with every line treated as added."""
+    return bool(mod.scan_script(body, set(range(1, body.count("\n") + 2))))
+
+
+@pytest.mark.parametrize("arg", DYNAMIC_SHOPT_ARGS)
+def test_dynamic_shopt_arguments_are_unknown_not_hits(arg: str) -> None:
+    """A dynamic or non-literal argument is never evaluated and never reported."""
+    assert not _scanner_flags(HDR + arg + "\n"), arg
+    assert _scanner_flags(HDR + arg + "\nshopt -s globstar\n"), "control: a real hit still fires"
+
+
+@pytest.mark.parametrize("arg", DYNAMIC_SHOPT_ARGS)
+def test_dynamic_shopt_arguments_in_staged_and_range_modes(repo: Path, arg: str) -> None:
+    """The same unknown arguments pass --staged and --range."""
+    base = _git_out(repo, "rev-parse", "HEAD")
+    _stage(repo, "t.sh", HDR + arg + "\n")
+    assert _run(repo, "--staged").returncode == 0, arg
+    head = _commit(repo, "dyn")
+    assert _run(repo, "--range", base, head).returncode == 0, arg
+
+
+def test_empty_case_does_not_misreport_heredoc_body_on_next_line() -> None:
+    """After ``$(case x in esac)`` the heredoc body text stays data at its own line."""
+    src = "cat <<EOF\n$(case x in esac)\nmapfile -t rows < f\nEOF\n"
+    assert mod.scan_script(src, {1, 2, 3, 4}) == []
+
+
+def test_pattern_terminating_paren_still_does_not_close_substitution() -> None:
+    """A ``)`` that ends a real pattern is still not the end of the enclosing ``$(..)``."""
+    src = "cat <<EOF\n$(case $x in a) mapfile -t r < f ;; esac)\nEOF\n"
+    found = mod.scan_script(src, {2})
+    assert found and found[0][0] == 2
+
+
+# --- round 5: bounded scaling (operation counts, never wall-clock) -----------------------
+
+
+class _CountingPattern:
+    """Stand-in for a compiled regex that adds every scanned string length to a counter."""
+
+    def __init__(self, pattern, counter: list[int]) -> None:
+        self._pattern, self._counter = pattern, counter
+
+    def _count(self, text: str) -> None:
+        self._counter[0] += len(text)
+
+    def search(self, text, *args):
+        self._count(text)
+        return self._pattern.search(text, *args)
+
+    def match(self, text, *args):
+        self._count(text)
+        return self._pattern.match(text, *args)
+
+    def fullmatch(self, text, *args):
+        self._count(text)
+        return self._pattern.fullmatch(text, *args)
+
+    def finditer(self, text, *args):
+        self._count(text)
+        return self._pattern.finditer(text, *args)
+
+
+def _scanned_characters(monkeypatch: pytest.MonkeyPatch, source: str) -> int:
+    """Total characters the checker feeds to its module-level regexes while scanning *source*."""
+    import re
+
+    counter = [0]
+    with monkeypatch.context() as patch:  # undone on exit, so a second call wraps the real regexes
+        for name, value in list(vars(mod).items()):
+            if isinstance(value, re.Pattern):
+                patch.setattr(mod, name, _CountingPattern(value, counter))
+        patch.setattr(mod, "RULES", tuple((_CountingPattern(p, counter), m) for p, m in mod.RULES))
+        mod.scan_script(source, set(range(1, source.count("\n") + 2)))
+    return counter[0]
+
+
+@pytest.mark.parametrize("word", ["case", "esac", "in", "x"])
+def test_command_position_is_tracked_incrementally(monkeypatch: pytest.MonkeyPatch, word: str) -> None:
+    """Literal ``case``/``esac`` arguments: regex-scanned characters grow linearly, not quadratically.
+
+    Quadruple the argument count; linear growth is about 4x, a per-word rescan of the whole
+    accumulated prefix is about 16x. The bound sits between them.
+    """
+    small = _scanned_characters(monkeypatch, "printf '%s' " + (word + " ") * 1000 + "\n")
+    large = _scanned_characters(monkeypatch, "printf '%s' " + (word + " ") * 4000 + "\n")
+    assert small > 0
+    assert large / small < 6, (small, large)
+
+
+def test_nested_unquoted_heredocs_scale_polynomially(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lexer steps for nested heredoc substitutions at depth 12 vs 24 grow polynomially, not 2**d.
+
+    Quadratic growth doubles the depth into about 4x the steps; the exponential regression
+    would be thousands of times that. Counts lexer steps, not seconds.
+    """
+    steps = [0]
+    real = mod._Lexer._step_code
+
+    def counting(self, ch):
+        steps[0] += 1
+        return real(self, ch)
+
+    monkeypatch.setattr(mod._Lexer, "_step_code", counting)
+
+    def nested(depth: int) -> str:
+        parts = ["cat <<EOF\n"]
+        parts += [f"$(cat <<EOF{i}\n" for i in range(depth)]
+        parts.append("value ${v,,}\n")
+        parts += [f"EOF{i}\n)\n" for i in range(depth - 1, -1, -1)]
+        parts.append("EOF\n")
+        return "".join(parts)
+
+    mod.lex(nested(12))
+    shallow, steps[0] = steps[0], 0
+    mod.lex(nested(24))
+    deep = steps[0]
+    assert shallow > 0
+    assert deep / shallow < 8, (shallow, deep)
 
 
 def test_heredoc_findings_keep_physical_line_numbers_after_case() -> None:

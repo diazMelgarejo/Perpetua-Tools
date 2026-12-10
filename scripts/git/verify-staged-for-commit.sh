@@ -90,12 +90,21 @@ if [[ -n "$base" ]]; then
     echo "error: --base ${base} is not a commit or tree in this repository" >&2
     exit 1
   fi
-  diff_base=("$head_tree")
+  # "--" ends the revisions: a file named exactly like the base id must never read as a path.
+  diff_base=("$head_tree" --)
 elif git rev-parse HEAD >/dev/null 2>&1; then
   head_tree="$(git rev-parse HEAD^{tree})"
 fi
 
-if git diff --cached --quiet ${diff_base[@]+"${diff_base[@]}"} 2>/dev/null; then
+# Exit 0 = no difference, 1 = a difference; anything else is a Git error (for example 128 for an
+# unreadable index) and must never be read as "nothing staged" or as "something staged".
+quiet_rc=0
+git diff --cached --quiet ${diff_base[@]+"${diff_base[@]}"} || quiet_rc=$?
+if [[ "$quiet_rc" -gt 1 ]]; then
+  echo "error: git diff --cached failed (exit ${quiet_rc}); cannot tell what is staged" >&2
+  exit 1
+fi
+if [[ "$quiet_rc" -eq 0 ]]; then
   if [[ "$amend" -eq 1 ]]; then
     echo "verify-staged-for-commit: amend with no staged file changes (message-only)" >&2
     exit 0

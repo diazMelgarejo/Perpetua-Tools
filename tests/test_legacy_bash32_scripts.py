@@ -161,13 +161,20 @@ def test_guard_stderr_noise_on_success_is_not_parsed(tmp_path: Path) -> None:
 # --- round 4: a single PR body fetch must fail closed ------------------------------------
 
 
+GH_CALL_LOG = "gh-calls.log"
+
+
 def _run_single(tmp_path: Path, view_body: str, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run the guard on one PR with a stub gh whose ``pr view`` runs *view_body* (shell)."""
+    """Run the guard on one PR with a stub gh whose ``pr view`` runs *view_body* (shell).
+
+    The stub appends every invocation to ``tmp_path / GH_CALL_LOG``; the file exists only if gh ran.
+    """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
     gh.write_text(
         "#!/bin/sh\n"
+        f"printf '%s\\n' \"$*\" >> '{tmp_path / GH_CALL_LOG}'\n"
         'case "$1 $2" in\n'
         "  'pr list') : ;;\n"
         f"  'pr view') {view_body} ;;\n"
@@ -210,6 +217,16 @@ def test_guard_single_pr_non_numeric_number_exits_4(tmp_path: Path) -> None:
     done = _run_single(tmp_path, "exit 1", "not-a-number")
     assert done.returncode == 4, (done.stdout, done.stderr)
     assert "not numeric" in done.stderr
+    assert not (tmp_path / GH_CALL_LOG).exists(), "gh was invoked for an invalid PR number"
+
+
+def test_guard_single_pr_valid_number_does_invoke_gh(tmp_path: Path) -> None:
+    """Control for the call log: a valid number reaches the stub and leaves a log entry."""
+    done = _run_single(tmp_path, "printf '## Summary\\nok\\n'", "7")
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    log = tmp_path / GH_CALL_LOG
+    assert log.is_file()
+    assert "pr view" in log.read_text(encoding="utf-8")
 
 
 def test_guard_listed_pr_fetch_failure_outranks_missing_summary(tmp_path: Path) -> None:

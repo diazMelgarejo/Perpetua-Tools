@@ -48,12 +48,18 @@ failure_count() {
 # The case directory is $cr inside the case.
 run_case() {
   local name="$1" func="$2" case_rc=0
+  # Keep the case subshell outside an OR-list: as the left operand of `||`, Bash would
+  # ignore `set -e` inside the case and an unchecked setup failure could still pass.
+  set +e
   (
+    set -euo pipefail
     cr="$tmp/case-$name"
     mkdir -p "$cr"
     trap 'rm -rf -- "$cr"' EXIT
     "$func"
-  ) || case_rc=$?
+  )
+  case_rc=$?
+  set -e
   if [[ "$case_rc" -ne 0 ]]; then
     fail "case ${name} aborted (exit ${case_rc})"
   fi
@@ -75,17 +81,100 @@ run_in_repo() {
   local work="$1"
   shift
   (
-    cd "$work"
+    # `|| exit 1` keeps a missing fixture directory from running the command in the caller's
+    # checkout when the caller's errexit is suppressed (OR-list, `if`, `&&`).
+    cd "$work" || exit 1
     "$@"
   )
 }
 
-# Hermetic default linter: fixtures that stage Markdown must never fall through to
-# npx (with an empty HOME it has no cache and downloads from the network). This offline
-# stub passes silently; cases that test lint behaviour put their own stub earlier on PATH.
-mkdir -p "$tmp/default-bin"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/default-bin/markdownlint-cli2"
-chmod 0755 "$tmp/default-bin/markdownlint-cli2"
+# The one contract-faithful stand-in for markdownlint-cli2, shared by every suite. The gate
+# (check_markdown_lint.sh) runs the linter with cwd = a staged snapshot, as
+# `--no-globs --config <file> '**/*.md' [escaped static globs]`, and demands exactly one
+# "Linting: N file(s)" line plus the recorder's NUL-terminated list of processed absolute paths.
+# The stub enumerates *.md under its cwd the way the real walker does (it cannot see a name with a
+# newline or CR; those arrive only as escaped static globs, whose backslashes it removes), prints
+# exactly one count line, and appends each processed absolute path, NUL-terminated, to
+# $ORAMA_MDLINT_RECORD when set. Always: any processed file containing BADLINT, or whose path
+# equals $CC_LINT_BAD_FILE, is a violation (message on stderr, exit 1); the root config must be in
+# the snapshot (docs/* also needs docs/.markdownlint.json). Observation knobs (environment):
+#   CC_LINT_ARGS=file   the gate's argv after --no-globs/--config, NUL-terminated
+#   CC_LINT_SEEN=file   processed paths relative to the snapshot, NUL-terminated
+#   CC_LINT_COUNT=N     number printed in the count line (default: files processed)
+#   CC_MID_ACTION=script run once from $CC_ROOT mid-gate (concurrency cases)
+# Modes (argument, overridable per run with $CC_LINT_MODE):
+#   clean          exit 0
+#   noisy          also prints a chatty line on STDOUT (it must end up on stderr)
+#   violation      prints a violation message and exits 1 (after the count line)
+#   lie-missing    prints no count line        lie-malformed  prints "Linting: many files"
+#   lie-dup        prints the count line twice
+# install_md_lint_stub DIR [MODE] writes DIR/markdownlint-cli2 (default mode: clean).
+install_md_lint_stub() {
+  local dir="$1" mode="${2:-clean}"
+  mkdir -p "$dir"
+  {
+    printf '#!/usr/bin/env bash\nCC_LINT_DEFAULT_MODE=%s\n' "$mode"
+    cat <<'STUB'
+mode="${CC_LINT_MODE:-$CC_LINT_DEFAULT_MODE}"
+if [[ -n "${CC_MID_ACTION:-}" && ! -e "$CC_MID_ACTION.done" ]]; then
+  : >"$CC_MID_ACTION.done"
+  ( unset GIT_INDEX_FILE; cd "$CC_ROOT" && bash "$CC_MID_ACTION" ) >&2 || : >"$CC_MID_ACTION.failed"
+fi
+[[ "${1:-}" == "--no-globs" ]] || { echo "stub-lint: gate must pass --no-globs first" >&2; exit 2; }
+[[ "${2:-}" == "--config" && -f "${3:-}" ]] || { echo "stub-lint: gate must pass --config FILE" >&2; exit 2; }
+shift 3
+[[ "${1:-}" == '**/*.md' ]] || { echo "stub-lint: first glob must be **/*.md" >&2; exit 2; }
+[[ -e .markdownlint-cli2.jsonc ]] || { echo "stub-lint: root config missing" >&2; exit 3; }
+[[ -z "${CC_LINT_ARGS:-}" ]] || for a in "$@"; do printf '%s\0' "$a" >>"$CC_LINT_ARGS"; done
+here="$(pwd -P)"
+found=()
+while IFS= read -r -d '' f; do
+  f="${f#./}"
+  case "$f" in *$'\n'* | *$'\r'*) continue ;; esac
+  found+=("$f")
+done < <(find . -type f -name '*.md' -print0)
+first=1
+for a in "$@"; do
+  [[ "$first" -eq 1 ]] && { first=0; continue; }
+  f="${a//\\/}"
+  f="${f#./}"
+  [[ -f "$f" ]] || { echo "stub-lint: static glob $a matches no file" >&2; exit 2; }
+  found+=("$f")
+done
+status=0
+n=0
+for f in ${found[@]+"${found[@]}"}; do
+  n=$((n + 1))
+  [[ -z "${ORAMA_MDLINT_RECORD:-}" ]] || printf '%s\0' "$here/$f" >>"$ORAMA_MDLINT_RECORD"
+  [[ -z "${CC_LINT_SEEN:-}" ]] || printf '%s\0' "$f" >>"$CC_LINT_SEEN"
+  case "$f" in docs/*) [[ -e docs/.markdownlint.json ]] || { echo "stub-lint: nested config missing" >&2; exit 3; } ;; esac
+  if grep -q BADLINT "$f" || [[ "$f" == "${CC_LINT_BAD_FILE:-}" ]]; then
+    echo "stub-lint: $f has BADLINT" >&2
+    status=1
+  fi
+done
+[[ "$mode" != noisy ]] || echo "stub-lint: noisy stdout line"
+count="${CC_LINT_COUNT:-$n}"
+case "$mode" in
+  lie-missing) ;;
+  lie-malformed) echo "Linting: many files" ;;
+  lie-dup) printf 'Linting: %s file(s)\nLinting: %s file(s)\n' "$count" "$count" ;;
+  *) echo "Linting: ${count} file(s)" ;;
+esac
+if [[ "$mode" == violation ]]; then
+  echo "stub-lint: violation (MD013)" >&2
+  status=1
+fi
+exit "$status"
+STUB
+  } >"$dir/markdownlint-cli2"
+  chmod 0755 "$dir/markdownlint-cli2"
+}
+
+# Hermetic default linter: fixtures that stage Markdown must never fall through to npx (with an
+# empty HOME it has no cache and downloads from the network). Cases that test lint behaviour put
+# another installation of the stub earlier on PATH.
+install_md_lint_stub "$tmp/default-bin"
 export PATH="$tmp/default-bin:$PATH"
 
 
@@ -156,21 +245,12 @@ leftover_private() {
   find "$gd" -maxdepth 1 -name 'commit-clean.*' 2>/dev/null
 }
 
-# Round-3 helpers: a markdownlint stub that runs one concurrent action mid-gate, and the
-# fixtures that use it. The stub dir is shared (read-only) by every case.
+# Round-3 helpers: the shared stub (its CC_MID_ACTION knob runs one concurrent action mid-gate)
+# and the fixtures that use it. The stub dir is shared (read-only) by every case.
 cr_stub="$tmp/round3-stub"
 mkdir -p "$cr_stub"
 cc_bin="$cr_stub"
-cat >"$cc_bin/markdownlint-cli2" <<'STUB'
-#!/usr/bin/env bash
-# Offline linter stub that can run one concurrent action mid-gate (see CC_MID_ACTION).
-if [[ -n "${CC_MID_ACTION:-}" && ! -e "$CC_MID_ACTION.done" ]]; then
-  : >"$CC_MID_ACTION.done"
-  ( unset GIT_INDEX_FILE; cd "$CC_ROOT" && bash "$CC_MID_ACTION" ) >&2 || : >"$CC_MID_ACTION.failed"
-fi
-exit 0
-STUB
-chmod 0755 "$cc_bin/markdownlint-cli2"
+install_md_lint_stub "$cc_bin"
 
 # Fixture on branch main plus a "feature" branch that adds feature.md and feature.txt.
 conc_fixture() {
@@ -198,4 +278,30 @@ conc_refused() {
   local dir="$1" action="$2"
   [[ "$conc_rc" -ne 0 && ! -s "$dir.out" && -e "$action.done" && ! -e "$action.failed" \
     && -z "$(leftover_private "$dir")" ]]
+}
+
+# Compare two NUL-separated record files as unordered sets: each sort goes to its own file, both
+# exit statuses are checked independently (a failing sort must fail the check, never compare as
+# two empty strings), then the sorted files are compared byte for byte.
+same_nul_records() {
+  local sorted_a sorted_b
+  sorted_a="$(mktemp "$tmp/sorted.XXXXXX")" || return 1
+  sorted_b="$(mktemp "$tmp/sorted.XXXXXX")" || return 1
+  sort -z "$1" >"$sorted_a" || return 1
+  sort -z "$2" >"$sorted_b" || return 1
+  cmp -s "$sorted_a" "$sorted_b"
+}
+
+# Common checks after a published-but-cleanup-pending outcome of the commit-clean run in DIR
+# (status in cc_rc): status 3, stdout byte for byte the new commit id plus one newline, the branch
+# advanced exactly once from TIP to it. cleanup_pending_basics DIR TIP.
+cleanup_pending_basics() {
+  local dir="$1" tip="$2" new
+  new="$(git -C "$dir" rev-parse main)"
+  printf '%s\n' "$new" >"$dir.expected"
+  [[ "$cc_rc" -eq 3 && "$new" != "$tip" ]] \
+    && cmp -s "$dir.out" "$dir.expected" \
+    && [[ "$(cat "$dir.refs" 2>/dev/null)" == "$tip $new" ]] \
+    && [[ "$(git -C "$dir" rev-parse "${new}^")" == "$tip" ]] \
+    && ! grep -q 'nothing committed\|no commit' "$dir.err"
 }
