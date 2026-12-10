@@ -54,6 +54,7 @@
 - [PROVISIONAL] When learn.py or auto_dream rewrites REVIEW_QUEUE.md and the only change is the order of equal-priority entries, restore the file instead of committing churn; commit it only when its set of candidates or their priorities actually changed.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_a3a01b0a98d6 -->
 - [PROVISIONAL] Classify every full-suite failure before calling it new or pre-existing: rerun exactly those tests on the base commit and on the integration tip, and rerun a timing-sensitive test alone several times; report a failure as pre-existing only with that evidence.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_0278927beb06 -->
 - [PROVISIONAL] With GitHub reachable only through gh api REST, find unanswered review roots through pulls/{n}/ccr/review_threads and per-comment reads, page list endpoints explicitly with per_page=100&page=N because --paginate can stop silently, and avoid paginating every review comment on a large PR.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_ef34b54fcd98 -->
+- [PROVISIONAL] Run auto_dream.py in a disposable clone and inspect its diff before anything reaches a branch: its decay and archive pass rewrites AGENT_LEARNINGS.jsonl, which the episodic append-only gate rejects, so never commit that rewrite as a side effect of a push; commit only staged candidates that state a real lesson, and reject clustered tool-log noise such as 'Wrote <path> (N lines)'.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_baca06989473 -->
 
 ### 2026-11
 
