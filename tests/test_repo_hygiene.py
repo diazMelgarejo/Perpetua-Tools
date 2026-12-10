@@ -1080,3 +1080,33 @@ def test_tracked_scan_leaves_agent_path_fragments_to_the_agent_surface(tmp_path,
     leak = tmp_path / ".agent" / "notes.md"
     leak.write_text("left in /tmp/zz-leak\n", encoding="utf-8")
     assert repo_hygiene.scan_agent_private_surface(tmp_path, [".agent/notes.md"])
+
+
+def test_agent_surface_reports_private_literal_line_without_value(tmp_path, monkeypatch):
+    """The direct agent-surface scan reports the one-based line, never the matched value."""
+    hygiene = load_repo_hygiene()
+    _gate_registry(tmp_path, monkeypatch, "forbidden_attribution=zzsample\n")
+    note = tmp_path / ".agent" / "note.md"
+    note.parent.mkdir()
+    note.write_text("ok\nhas zzsample here\n", encoding="utf-8")
+
+    errors = hygiene.scan_agent_private_surface(tmp_path, [".agent/note.md"])
+
+    assert errors == ["private verboten literal in .agent file: .agent/note.md:2"]
+
+
+def test_agent_surface_reports_every_matching_line_sorted_without_value(tmp_path, monkeypatch):
+    """Two matching lines give two sorted entries; a case-varied sentinel never appears."""
+    hygiene = load_repo_hygiene()
+    _gate_registry(tmp_path, monkeypatch, "forbidden_attribution=zzsample\n")
+    note = tmp_path / ".agent" / "note.md"
+    note.parent.mkdir()
+    note.write_text("ZzSample first\nclean\nzzSAMPLE zzsample twice\n", encoding="utf-8")
+
+    errors = hygiene.scan_agent_private_surface(tmp_path, [".agent/note.md"])
+
+    assert errors == [
+        "private verboten literal in .agent file: .agent/note.md:1",
+        "private verboten literal in .agent file: .agent/note.md:3",
+    ]
+    assert "zzsample" not in " ".join(errors).casefold()

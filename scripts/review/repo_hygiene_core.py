@@ -636,9 +636,16 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
             )
         )
         is_topology_exempt_file = rel in TOPOLOGY_TOKEN_EXCEPTIONS
-        text_lc = text.casefold()
-        if any(token and token in text_lc for token in private_tokens):
-            errors.append(f"private verboten literal in .agent file: {rel}")
+        private_lines = [
+            line_no
+            for line_no, line in enumerate(text.splitlines(), 1)
+            if any(token and token in line.casefold() for token in private_tokens)
+        ]
+        if private_lines:
+            errors.extend(
+                f"private verboten literal in .agent file: {rel}:{line_no}"
+                for line_no in private_lines
+            )
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
             personal = PERSONAL_PATH_PATTERN.search(line)

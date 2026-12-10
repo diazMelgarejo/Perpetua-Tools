@@ -199,8 +199,8 @@ not pass just because the registry is empty.
 - On the operator machine, exit non-zero with "private literal registry
   missing" when the registry is missing, unreadable, or lacks the required
   keys. Set the explicit marker in any one of three ways: run
-  `bash scripts/git/install-local-hooks.sh --operator-machine` (supported once
-  the canonical installer is synced from orama-system), run the equivalent
+  `bash scripts/git/install-local-hooks.sh --operator-machine` (the canonical
+  installer, synced from orama-system), run the equivalent
   `git config --global openclaw.privateLiteralsRequired true`, or export
   `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1`. The installer flag only writes the
   Git config key.

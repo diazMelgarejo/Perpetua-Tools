@@ -163,6 +163,17 @@ class EpisodicAppendOnlyTests(unittest.TestCase):
         self.assert_rejected("prefix")
 
 
+    def test_index_mode_is_mutually_exclusive_with_other_targets(self) -> None:
+        """--index cannot be combined with --worktree or --head (argparse exit 2)."""
+        for other in (["--worktree"], ["--head", self.base]):
+            with self.subTest(other=other):
+                result = subprocess.run(
+                    [sys.executable, str(CHECKER), "--repo", str(self.repo),
+                     f"--base={self.base}", "--index", *other],
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+
     def check_index(self) -> subprocess.CompletedProcess[str]:
         """Helper: run the checker against the staged index blob."""
         return subprocess.run(

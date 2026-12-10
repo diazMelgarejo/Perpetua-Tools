@@ -136,8 +136,8 @@ staged rewrite of a historical byte. `--worktree` still reads the disk file.
 
 The marker is `OPENCLAW_PRIVATE_LITERALS_REQUIRED=1` or the global Git config
 key `openclaw.privateLiteralsRequired=true`, which
-`bash scripts/git/install-local-hooks.sh --operator-machine` writes once the
-canonical installer is synced. Test both entry points. The registry parser
+`bash scripts/git/install-local-hooks.sh --operator-machine` writes (the
+canonical installer is synced from orama-system). Test both entry points. The registry parser
 must preserve embedded `#` in a value.
 
 - With the marker: a missing registry, an unreadable registry (today
