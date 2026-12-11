@@ -75,6 +75,7 @@ PERSONAL_PATH_EXCEPTIONS = {
     "scripts/review/repo_hygiene.py",
     # Hygiene test asserts the rule against fixture content.
     "tests/test_repo_hygiene.py",
+    "tests/test_repo_hygiene_personal_paths.py",
     # path_hygiene unit tests use /Users/alice, /home/bob as test fixtures —
     # the file exists specifically to verify the scrubber catches these patterns.
     "tests/test_path_hygiene.py",
@@ -106,6 +107,7 @@ BIDI_CONTROL_CHARS = {
 BIDI_CONTROL_EXCEPTIONS = {
     "scripts/review/repo_hygiene.py",
     "tests/test_repo_hygiene.py",
+    "tests/test_repo_hygiene_characters.py",
 }
 # Mojibake (LINT-007): UTF-8 text mis-decoded as cp1252/latin-1 then re-saved.
 # Build by codepoint so this file contains no literal mojibake to self-trip on.
@@ -200,7 +202,6 @@ SECRET_PATTERN_EXCEPTIONS = {
     "packages/local-agents/tests/path-boundary.test.cjs",
     "scripts/review/repo_hygiene.py",
     "tests/test_control_plane_security.py",
-    "tests/test_repo_hygiene.py",
 }
 class PhoneNumberPattern:
     """A channel-prefixed or +E.164 number of 10 to 15 digits, solid or grouped in any way.
@@ -382,8 +383,8 @@ _PROHIBITED_ULA_NET = ipaddress.ip_network("fc00::/7")
 _PROHIBITED_ADDRESS_SCAN_EXCEPTIONS = frozenset({
     "scripts/review/repo_hygiene.py",
     "scripts/review/repo_hygiene_core.py",
-    "tests/test_repo_hygiene.py",
     "tests/test_repo_hygiene_private_ranges.py",
+    "tests/test_repo_hygiene_secrets_and_addresses.py",
 })
 # Candidate extraction only. Classification uses ipaddress.ip_address so a
 # partial IPv6 grammar cannot drop compressed forms, and a trailing colon
