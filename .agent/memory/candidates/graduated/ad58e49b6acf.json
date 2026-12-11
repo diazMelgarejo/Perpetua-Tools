@@ -1,0 +1,61 @@
+{
+  "id": "ad58e49b6acf",
+  "key": "manual_ad58e4",
+  "name": "manual_ad58e4",
+  "claim": "To supersede a lesson through the memory tooling, stage the replacement with learn.py --stage-only and accept it with graduate.py --supersedes <old-id>; a provisional replacement neither retires the old lesson nor is recalled, and provisional rows cannot be retracted afterwards.",
+  "conditions": [
+    "accept",
+    "afterwards",
+    "cannot",
+    "graduate",
+    "learn",
+    "lesson",
+    "memory",
+    "neither",
+    "nor",
+    "old",
+    "old-id",
+    "provisional",
+    "recalled",
+    "replacement",
+    "retires",
+    "retracted",
+    "rows",
+    "stage",
+    "stage-only",
+    "supersede",
+    "supersedes",
+    "through",
+    "tooling"
+  ],
+  "evidence_ids": [
+    "2026-12-11T03:05:30.400935+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T03:05:30.400935+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T03:05:30.400935+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T03:05:30.587054+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 6: three superseding lessons were first staged provisional; render_lessons skips non-accepted rows, so the old lessons stayed effective and the provisional rows could not be retracted.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T03:05:30.400935+00:00"
+      ],
+      "lessons_sha": "7a6fbf15016b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T03:05:30.587038+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 6: three superseding lessons were first staged provisional; render_lessons skips non-accepted rows, so the old lessons stayed effective and the provisional rows could not be retracted.",
+  "supersedes": null
+}

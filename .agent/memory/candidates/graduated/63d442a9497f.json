@@ -1,0 +1,73 @@
+{
+  "id": "63d442a9497f",
+  "key": "manual_63d442",
+  "name": "manual_63d442",
+  "claim": "Treat a linter's staged configuration as one trust boundary: interpret every config format with one parser that rejects unsupported forms explicitly, refuse module-loading keys whenever present whatever their value, and when the project config can suppress the linter's progress output, prove the run with the gate's own recorder instead of the count line.",
+  "conditions": [
+    "boundary",
+    "config",
+    "configuration",
+    "count",
+    "every",
+    "explicitly",
+    "format",
+    "forms",
+    "gate",
+    "instead",
+    "interpret",
+    "keys",
+    "line",
+    "linter",
+    "module-loading",
+    "one",
+    "output",
+    "own",
+    "parser",
+    "present",
+    "progress",
+    "project",
+    "prove",
+    "recorder",
+    "refuse",
+    "rejects",
+    "run",
+    "staged",
+    "suppress",
+    "treat",
+    "trust",
+    "unsupported",
+    "value",
+    "whatever",
+    "whenever"
+  ],
+  "evidence_ids": [
+    "2026-12-11T03:05:30.931609+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T03:05:30.931609+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T03:05:30.931609+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T03:05:31.119840+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 6 markdown gate: an empty customRules in a staged config silently replaced the gate's recorder; root noProgress overrides --config in markdownlint-cli2's option merge on 0.17.2 and 0.24.2.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T03:05:30.931609+00:00"
+      ],
+      "lessons_sha": "4746c14776cd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T03:05:31.119823+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 6 markdown gate: an empty customRules in a staged config silently replaced the gate's recorder; root noProgress overrides --config in markdownlint-cli2's option merge on 0.17.2 and 0.24.2.",
+  "supersedes": null
+}
