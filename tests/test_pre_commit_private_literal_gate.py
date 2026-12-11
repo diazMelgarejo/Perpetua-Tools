@@ -11,7 +11,6 @@ import os
 import shutil
 import stat
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -56,22 +55,27 @@ def _git_init(path: Path, object_format: str) -> subprocess.CompletedProcess[str
     )
 
 
-def _format_supported(object_format: str) -> bool:
-    """True when this Git can initialize ``object_format`` (probed in a throwaway directory)."""
-    with tempfile.TemporaryDirectory() as probe:
-        return _git_init(Path(probe), object_format).returncode == 0
+# What Git prints when it cannot create a repository in a given object format: an old Git without
+# the option, or one built without that hash. Only these messages excuse a skip.
+_UNSUPPORTED_FORMAT = ("unknown option", "unknown hash algorithm", "object-format", "object format")
+
+
+def _format_unsupported(stderr: str) -> bool:
+    """True when ``git init`` stderr says the object format itself is unsupported."""
+    text = stderr.lower()
+    return any(marker in text for marker in _UNSUPPORTED_FORMAT)
 
 
 def _init_repo(work: Path, object_format: str) -> None:
     """Initialize the fixture repository; a failure is a test failure, never a skip.
 
-    The one exception: a non-default format (SHA-256) that Git itself cannot initialize, which
-    a probe in a throwaway directory confirms. Every other initialization error fails the test.
+    The one exception: a non-default format (SHA-256) whose ``git init`` stderr says Git does not
+    support that format. Disk, permission and configuration errors fail the test.
     """
     init = _git_init(work, object_format)
     if init.returncode == 0:
         return
-    if object_format != "sha1" and not _format_supported(object_format):
+    if object_format != "sha1" and _format_unsupported(init.stderr):
         pytest.skip(f"this git does not support the {object_format} object format")
     pytest.fail(f"git init ({object_format}) failed: {init.stderr.strip()}")
 
@@ -366,24 +370,41 @@ def test_failed_sha1_init_is_a_failure_not_a_skip(tmp_path: Path, monkeypatch: p
         _init_repo(tmp_path, "sha1")
 
 
-def test_sha256_is_skipped_only_when_git_does_not_support_it(
+@pytest.mark.parametrize("stderr", [
+    "error: unknown option `object-format=sha256'",
+    "fatal: unknown hash algorithm 'sha256'",
+    "fatal: invalid value for '--object-format': 'sha256'",
+])
+def test_sha256_is_skipped_when_git_reports_the_format_unsupported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stderr: str
+) -> None:
+    """SHA-256 skips only when ``git init`` itself says the object format is unsupported."""
+    unsupported = subprocess.CompletedProcess([], 129, stdout="", stderr=stderr)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: unsupported)
+    with pytest.raises(pytest.skip.Exception):
+        _init_repo(tmp_path, "sha256")
+
+
+@pytest.mark.parametrize("stderr", [
+    "fatal: cannot mkdir /no/such/dir: Permission denied",
+    "fatal: could not create work tree dir 'repo': No space left on device",
+    "fatal: bad config line 1 in file /tmp/empty-gitconfig",
+])
+def test_sha256_io_and_config_errors_fail_instead_of_skipping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stderr: str
+) -> None:
+    """A disk, permission or configuration error during SHA-256 init fails the test."""
+    broken = subprocess.CompletedProcess([], 128, stdout="", stderr=stderr)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: broken)
+    with pytest.raises(pytest.fail.Exception, match="git init \\(sha256\\) failed"):
+        _init_repo(tmp_path, "sha256")
+
+
+def test_unsupported_format_message_never_excuses_sha1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """SHA-256 skips when the probe shows no support, and fails on any other init error."""
-    broken = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: simulated failure")
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: broken)
-    with pytest.raises(pytest.skip.Exception):  # the probe fails too: unsupported
-        _init_repo(tmp_path, "sha256")
-
-    ok = subprocess.CompletedProcess([], 0, stdout="", stderr="")
-    calls: list[list[str]] = []
-
-    def probe_ok_but_real_init_fails(cmd, *args, **kwargs):
-        """Fail the init in ``tmp_path`` but let the throwaway-directory probe succeed."""
-        calls.append(cmd)
-        return broken if str(tmp_path) in cmd else ok
-
-    monkeypatch.setattr(subprocess, "run", probe_ok_but_real_init_fails)
-    with pytest.raises(pytest.fail.Exception, match="simulated failure"):
-        _init_repo(tmp_path, "sha256")
-    assert len(calls) == 2
+    """The default SHA-1 fixture fails even when Git's message looks like an unsupported format."""
+    odd = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: unknown hash algorithm 'sha1'")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: odd)
+    with pytest.raises(pytest.fail.Exception):
+        _init_repo(tmp_path, "sha1")

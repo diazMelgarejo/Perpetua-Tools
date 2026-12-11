@@ -143,3 +143,17 @@ def test_standalone_private_literal_values_with_a_bad_workspace_setting(
     """With a real unexpandable OPENCLAW_ROOT the helper returns nothing instead of raising."""
     monkeypatch.setenv("OPENCLAW_ROOT", BAD_WORKSPACE)
     assert hygiene.private_literal_values(_seeded_repo(tmp_path), "owner_name") == []
+
+
+@pytest.fixture
+def exported_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An operator shell that exports a literal registry before the git_env fixture runs."""
+    registry = tmp_path / "exported-registry.local"
+    registry.write_text("owner_name=exported\n", encoding="utf-8")
+    monkeypatch.setenv("OPENCLAW_VERBOTEN_LITERALS", str(registry))
+
+
+def test_git_env_drops_an_exported_registry(exported_registry: None, git_env: dict[str, str]) -> None:
+    """git_env removes an exported registry, so workspace tests reach workspace discovery."""
+    assert "OPENCLAW_VERBOTEN_LITERALS" not in git_env
+    assert "OPENCLAW_VERBOTEN_LITERALS" not in os.environ

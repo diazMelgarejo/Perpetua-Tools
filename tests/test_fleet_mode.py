@@ -242,6 +242,7 @@ def test_write_fleet_topology_permission_error(tmp_path, monkeypatch):
     )
 
     def refuse(self, data):
+        """Stand in for ``Path.write_bytes``: inject a write refusal (EACCES)."""
         raise PermissionError(13, "Permission denied", str(self))
 
     monkeypatch.setattr(Path, "write_bytes", refuse)

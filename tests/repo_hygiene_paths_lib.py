@@ -44,7 +44,8 @@ def git_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     for name in list(os.environ):
         if name.startswith("GIT_"):
             monkeypatch.delenv(name)
-    for name in ("OPENCLAW_ROOT", "GITHUB_ACTIONS", "OPENCLAW_PRIVATE_LITERALS_REQUIRED"):
+    for name in ("OPENCLAW_ROOT", "OPENCLAW_VERBOTEN_LITERALS", "GITHUB_ACTIONS",
+                 "OPENCLAW_PRIVATE_LITERALS_REQUIRED"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
