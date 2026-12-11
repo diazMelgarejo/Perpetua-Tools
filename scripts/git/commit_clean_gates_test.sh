@@ -9,11 +9,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=commit_clean_test_lib.sh
 source "$SCRIPT_DIR/commit_clean_test_lib.sh"
 
-# Exercise the same nonempty Cline-authored range as the paired PT repository.
-cline_tmp="$(mktemp -d)"
+# Exercise the same nonempty Cline-authored range as the paired PT repository. Every fixture lives
+# under $tmp so the library's EXIT trap removes it even when a setup step fails. The approved
+# owner identity is read from the (scan-exempt) identity policy, never repeated in this file.
+policy_field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["human_identities"][0][sys.argv[2]])' "$SCRIPT_DIR/identity-policy.json" "$1"; }
+owner_name="$(policy_field name)"
+owner_email="$(policy_field email)"
+cline_tmp="$tmp/cline"
+mkdir -p "$cline_tmp"
 git -C "$cline_tmp" init -q
-git -C "$cline_tmp" config user.name "cyre"
-git -C "$cline_tmp" config user.email "Lawrence@cyre.me"
+git -C "$cline_tmp" config user.name "$owner_name"
+git -C "$cline_tmp" config user.email "$owner_email"
 mkdir -p "$cline_tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_commit_message.sh audit_engine.py identity-policy.json; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$cline_tmp/scripts/git/$helper"
@@ -24,18 +30,18 @@ git -C "$cline_tmp" commit -q -m "init"
 printf 'cline\n' >"$cline_tmp/cline.txt"
 git -C "$cline_tmp" add cline.txt
 GIT_AUTHOR_NAME="cline-session-20260907" GIT_AUTHOR_EMAIL="agent@oramasys.local" \
-  GIT_COMMITTER_NAME="cyre" GIT_COMMITTER_EMAIL="Lawrence@cyre.me" \
+  GIT_COMMITTER_NAME="$owner_name" GIT_COMMITTER_EMAIL="$owner_email" \
   git -C "$cline_tmp" commit -q -m "feat: cline session contribution"
 if python3 "$SCRIPT_DIR/audit_engine.py" audit --repo "$cline_tmp" --range HEAD~1..HEAD >/dev/null 2>&1; then
   pass "audit_relaxed accepts valid Cline-authored commit in range"
 else
   fail "audit_relaxed must accept valid Cline-authored commit"
 fi
-rm -rf "$cline_tmp"
 
 # Private-literal gate: decisive acceptance test (fake values only, required mode).
-gate_tmp="$(mktemp -d)"
-gate_registry="$(mktemp)"
+gate_tmp="$tmp/gate"
+gate_registry="$tmp/gate-registry"
+mkdir -p "$gate_tmp"
 printf 'forbidden_attribution=zzmachinestem\nverboten_word=zzsample\n' >"$gate_registry"
 git -C "$gate_tmp" init -q
 git -C "$gate_tmp" config user.name "Test User"
@@ -88,7 +94,8 @@ else
 fi
 
 # Bash 3.2 gate: a staged shell line using a bash-4 construct is refused, tip unchanged.
-b32_tmp="$(mktemp -d)"
+b32_tmp="$tmp/b32"
+mkdir -p "$b32_tmp"
 git -C "$b32_tmp" init -q
 git -C "$b32_tmp" config user.name "Test User"
 git -C "$b32_tmp" config user.email "codex@openai.com"
@@ -109,7 +116,6 @@ elif [[ "$(git -C "$b32_tmp" rev-parse HEAD)" == "$b32_tip" ]] && grep -q 'tool.
 else
   fail "bash-4 refusal must keep the tip and report tool.sh:2"
 fi
-rm -rf "$b32_tmp"
 
 # A clean staged change commits normally (orama path: no run_gates.sh).
 gate_sha="$(run_in_repo "$gate_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$gate_registry" \
@@ -119,11 +125,11 @@ if [[ -n "$gate_sha" && "$(git -C "$gate_tmp" rev-parse HEAD)" == "$gate_sha" ]]
 else
   fail "clean staged change must commit when the registry is configured"
 fi
-rm -rf "$gate_tmp" "$gate_registry"
 
 # PT-style block (stub scripts/hooks/run_gates.sh) with no origin/main: commit-clean must
 # fall back to HEAD with a stderr warning and pass --base <HEAD sha> to the episodic gate.
-base_tmp="$(mktemp -d)"
+base_tmp="$tmp/base"
+mkdir -p "$base_tmp"
 git -C "$base_tmp" init -q
 git -C "$base_tmp" config user.name "Test User"
 git -C "$base_tmp" config user.email "codex@openai.com"
@@ -162,10 +168,10 @@ if grep -qx "episodic-append-only --base ${base_head} --index" "$base_tmp/gate-a
 else
   fail "episodic gate must receive --base ${base_head}"
 fi
-rm -rf "$base_tmp"
 
 # No HEAD at all (no commits yet): only the episodic gate is skipped, with a warning.
-nohead_tmp="$(mktemp -d)"
+nohead_tmp="$tmp/nohead"
+mkdir -p "$nohead_tmp"
 git -C "$nohead_tmp" init -q
 git -C "$nohead_tmp" config user.name "Test User"
 git -C "$nohead_tmp" config user.email "codex@openai.com"
@@ -186,12 +192,17 @@ if run_in_repo "$nohead_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "root commit"
 else
   fail "commit-clean must proceed with no HEAD"
 fi
-if grep -q 'skipping episodic append-only gate' "$nohead_err" && ! grep -q 'episodic-append-only' "$nohead_tmp/gate-args.log"; then
-  pass "no-HEAD case warns and skips only the episodic gate"
+# The gate log must be exactly the four non-episodic gates, once each and in dispatch order (this
+# fixture has no LAN topology script); a missing log fails the comparison.
+{
+  printf 'repo-hygiene %s\n' "$(git -C "$nohead_tmp" rev-parse --show-toplevel)"
+  printf '%s\n' memory-records script-mode private-literal
+} >"$nohead_tmp/gate-args.expected"
+if grep -q 'skipping episodic append-only gate' "$nohead_err" && cmp -s "$nohead_tmp/gate-args.log" "$nohead_tmp/gate-args.expected"; then
+  pass "no-HEAD case warns and skips only the episodic gate (log is exactly repo-hygiene, memory-records, script-mode, private-literal)"
 else
-  fail "no-HEAD case must warn and skip the episodic gate"
+  fail "no-HEAD case must warn and run exactly the four non-episodic gates (log: $(tr '\n' '|' <"$nohead_tmp/gate-args.log" 2>/dev/null))"
 fi
-rm -rf "$nohead_tmp"
 
 
 # --- Round-3 cases: gate enumeration, ordering and the Bash 3.2 gate base ------------------

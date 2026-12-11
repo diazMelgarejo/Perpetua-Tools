@@ -186,31 +186,10 @@ fi
 run_case aa_ref_lock_failure case_aa_ref_lock_failure
 
 # --- WP-2 cases: snapshot-bound base, merge-state reads, cleanup-pending outcome ---------------
-# Install a reference-transaction hook in DIR that runs ACTION (a sh script, once, from DIR as the
-# worktree root against the real index) when refs/heads/main is committed, and appends
-# "<old> <new>" to DIR.refs for every update that changes the value (so the log counts how many
-# times the branch really advanced). This is the barrier between publishing the
-# commit and the merge-state cleanup: no cooperation from commit-clean.sh is needed.
-install_ref_hook() {
-  local dir="$1" action="$2" gd
-  gd="$(git -C "$dir" rev-parse --absolute-git-dir)"
-  mkdir -p "$gd/hooks"
-  cat >"$gd/hooks/reference-transaction" <<HOOK
-#!/bin/sh
-[ "\$1" = committed ] || exit 0
-while read old new ref; do
-  if [ "\$ref" = refs/heads/main ] && [ "\$old" != "\$new" ]; then
-    echo "\$old \$new" >> "$dir.refs"
-    if [ ! -e "$action.done" ]; then
-      : > "$action.done"
-      ( unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX; cd "$dir" && sh "$action" ) >&2 || : > "$action.failed"
-    fi
-  fi
-done
-exit 0
-HOOK
-  chmod 0755 "$gd/hooks/reference-transaction"
-}
+# The reference-transaction barrier hook (install_ref_hook DIR ACTION) comes from
+# commit_clean_test_lib.sh: it runs ACTION once from DIR when refs/heads/main is committed and
+# appends "<old> <new>" to DIR.refs for every update that changes the value, between publishing
+# the commit and the merge-state cleanup. No cooperation from commit-clean.sh is needed.
 
 # Run commit-clean in DIR with no mid-run action; stdout/stderr go to DIR.out / DIR.err, status in cc_rc.
 cc_run_plain() {
@@ -225,7 +204,12 @@ case_ba_cleanup_pending_changed_file() {
 cba="$cr/pend"; conc_fixture "$cba"
 require_merge "$cba" main feature
 cba_gd="$(git -C "$cba" rev-parse --absolute-git-dir)"
-printf 'git rev-parse -q --git-path MERGE_MSG >/dev/null\nprintf "edited later\\n" >> "%s/MERGE_MSG"\nprintf "late\\n" > late.txt\ngit add late.txt\n' "$cba_gd" >"$cba.act"
+cat >"$cba.act" <<'ACT'
+gd="$(git rev-parse --absolute-git-dir)"
+printf "edited later\n" >> "$gd/MERGE_MSG"
+printf "late\n" > late.txt
+git add late.txt
+ACT
 install_ref_hook "$cba" "$cba.act"
 cba_tip="$(git -C "$cba" rev-parse HEAD)"; cba_tree="$(git -C "$cba" write-tree)"
 cba_head_bytes="$(cat "$cba_gd/MERGE_HEAD")"
@@ -298,15 +282,18 @@ case_bd_cleanup_pending_removal_fails() {
 cbd="$cr/rmfail"; conc_fixture "$cbd"
 require_merge "$cbd" main feature
 mkdir -p "$cr/rmshim"
-real_rm="$(command -v rm)"
-printf '#!/bin/sh\ncase "$*" in *MERGE_MSG*) exit 1 ;; esac\nexec "%s" "$@"\n' "$real_rm" >"$cr/rmshim/rm"
+cat >"$cr/rmshim/rm" <<'SHIM'
+#!/bin/sh
+case "$*" in *MERGE_MSG*) exit 1 ;; esac
+exec "$SHIM_REAL_RM" "$@"
+SHIM
 chmod 0755 "$cr/rmshim/rm"
 printf ':\n' >"$cbd.act"
 install_ref_hook "$cbd" "$cbd.act"
 cbd_gd="$(git -C "$cbd" rev-parse --absolute-git-dir)"
 cbd_tip="$(git -C "$cbd" rev-parse HEAD)"
 cc_rc=0
-run_in_repo "$cbd" env PATH="$cr/rmshim:$PATH" bash "$cc" -m "merge, rm fails" >"$cbd.out" 2>"$cbd.err" || cc_rc=$?
+run_in_repo "$cbd" env PATH="$cr/rmshim:$PATH" SHIM_REAL_RM="$(command -v rm)" bash "$cc" -m "merge, rm fails" >"$cbd.out" 2>"$cbd.err" || cc_rc=$?
 cbd_new="$(git -C "$cbd" rev-parse main)"
 if cleanup_pending_basics "$cbd" "$cbd_tip" \
   && grep -qxF "commit-clean: published ${cbd_new}; merge-state cleanup pending: MERGE_MSG (do not retry the commit)" "$cbd.err" \

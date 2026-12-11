@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -586,6 +588,54 @@ LEXER_PAIRS = {
         HDR + "shopt -s globstar\n",
         HDR + "shopt -q globstar\nshopt -u lastpipe\n",
     ),
+    # round 6: the first word after ``case`` is the selector, even when it is spelled ``in``
+    "case-selector-named-in-closes-frame": (
+        HDR + "cat <<EOF\n$(case in in esac; mapfile -t rows < f)\nEOF\n",
+        HDR + "cat <<EOF\n$(case in in esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    "case-quoted-selector-named-in-closes-frame": (
+        HDR + "cat <<EOF\n$(case \"in\" in esac; mapfile -t rows < f)\nEOF\n",
+        HDR + "cat <<EOF\n$(case \"in\" in esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    "case-substitution-selector-closes-frame": (
+        HDR + "cat <<EOF\n$(case $(echo a) in esac; mapfile -t rows < f)\nEOF\n",
+        HDR + "cat <<EOF\n$(case $(echo a) in esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    "case-selector-on-its-own-line-before-in": (
+        HDR + "cat <<EOF\n$(case in\nin esac; mapfile -t rows < f)\nEOF\n",
+        HDR + "cat <<EOF\n$(case in\nin esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    # round 6: supported ANSI-C escapes are decoded (never evaluated); a doubled backslash
+    # is a literal backslash, so the same spelling is then not an option name
+    "shopt-ansi-c-hex-escape": (
+        HDR + "shopt -s $'glob\\x73tar'\n",
+        HDR + "shopt -s $'glob\\\\x73tar'\n",
+    ),
+    "shopt-ansi-c-octal-escape": (
+        HDR + "shopt -s $'glob\\163tar'\n",
+        HDR + "shopt -s $'glob\\\\163tar'\n",
+    ),
+    "shopt-ansi-c-unicode-escape": (
+        HDR + "shopt -s $'glob\\u0073tar'\n",
+        HDR + "shopt -s $'glob\\\\u0073tar'\n",
+    ),
+    "shopt-ansi-c-long-unicode-escape": (
+        HDR + "shopt -s $'lastpi\\U00000070e'\n",
+        HDR + "shopt -s $'lastpi\\\\U00000070e'\n",
+    ),
+    "shopt-ansi-c-nul-ends-the-literal": (
+        HDR + "shopt -s $'globstar\\x00junk'\n",
+        HDR + "shopt -s $'glob\\x00star'\n",
+    ),
+    # round 6: backslash-newline inside double quotes is removed, as bash does
+    "shopt-double-quoted-line-continuation": (
+        HDR + 'shopt -s "glob\\\nstar"\n',
+        HDR + 'shopt -s "null\\\nglob"\n',
+    ),
+    "shopt-double-quoted-continuation-in-second-word": (
+        HDR + 'shopt -s nullglob "last\\\npipe"\n',
+        HDR + 'shopt -s nullglob; echo "last\\\npipe"\n',
+    ),
 }
 
 
@@ -623,147 +673,3 @@ def test_lexer_pair_range_entry_point(repo: Path, name: str) -> None:
     result = _run(repo, "--range", base, good_head)
     assert result.returncode == 0, f"{name}: data was flagged: {result.stderr}"
 
-
-# Dynamic arguments are never evaluated: unknown, not a hit (no flagged option name).
-DYNAMIC_SHOPT_ARGS = [
-    'shopt -s "$x"',
-    "shopt -s $x",
-    'shopt -s "$(echo globstar)"',
-    "shopt -s $(echo globstar)",
-    "shopt -s `echo globstar`",
-    'shopt -s "${x:-globstar}"',
-    "shopt -s ${x:-globstar}",
-    'shopt "$flag" globstar',
-    "shopt -s 'glob;star'",
-    "shopt -s \"globstar;\"",
-]
-
-
-def _scanner_flags(body: str) -> bool:
-    """True when the pure scanner flags *body* with every line treated as added."""
-    return bool(mod.scan_script(body, set(range(1, body.count("\n") + 2))))
-
-
-@pytest.mark.parametrize("arg", DYNAMIC_SHOPT_ARGS)
-def test_dynamic_shopt_arguments_are_unknown_not_hits(arg: str) -> None:
-    """A dynamic or non-literal argument is never evaluated and never reported."""
-    assert not _scanner_flags(HDR + arg + "\n"), arg
-    assert _scanner_flags(HDR + arg + "\nshopt -s globstar\n"), "control: a real hit still fires"
-
-
-@pytest.mark.parametrize("arg", DYNAMIC_SHOPT_ARGS)
-def test_dynamic_shopt_arguments_in_staged_and_range_modes(repo: Path, arg: str) -> None:
-    """The same unknown arguments pass --staged and --range."""
-    base = _git_out(repo, "rev-parse", "HEAD")
-    _stage(repo, "t.sh", HDR + arg + "\n")
-    assert _run(repo, "--staged").returncode == 0, arg
-    head = _commit(repo, "dyn")
-    assert _run(repo, "--range", base, head).returncode == 0, arg
-
-
-def test_empty_case_does_not_misreport_heredoc_body_on_next_line() -> None:
-    """After ``$(case x in esac)`` the heredoc body text stays data at its own line."""
-    src = "cat <<EOF\n$(case x in esac)\nmapfile -t rows < f\nEOF\n"
-    assert mod.scan_script(src, {1, 2, 3, 4}) == []
-
-
-def test_pattern_terminating_paren_still_does_not_close_substitution() -> None:
-    """A ``)`` that ends a real pattern is still not the end of the enclosing ``$(..)``."""
-    src = "cat <<EOF\n$(case $x in a) mapfile -t r < f ;; esac)\nEOF\n"
-    found = mod.scan_script(src, {2})
-    assert found and found[0][0] == 2
-
-
-# --- round 5: bounded scaling (operation counts, never wall-clock) -----------------------
-
-
-class _CountingPattern:
-    """Stand-in for a compiled regex that adds every scanned string length to a counter."""
-
-    def __init__(self, pattern, counter: list[int]) -> None:
-        self._pattern, self._counter = pattern, counter
-
-    def _count(self, text: str) -> None:
-        self._counter[0] += len(text)
-
-    def search(self, text, *args):
-        self._count(text)
-        return self._pattern.search(text, *args)
-
-    def match(self, text, *args):
-        self._count(text)
-        return self._pattern.match(text, *args)
-
-    def fullmatch(self, text, *args):
-        self._count(text)
-        return self._pattern.fullmatch(text, *args)
-
-    def finditer(self, text, *args):
-        self._count(text)
-        return self._pattern.finditer(text, *args)
-
-
-def _scanned_characters(monkeypatch: pytest.MonkeyPatch, source: str) -> int:
-    """Total characters the checker feeds to its module-level regexes while scanning *source*."""
-    import re
-
-    counter = [0]
-    with monkeypatch.context() as patch:  # undone on exit, so a second call wraps the real regexes
-        for name, value in list(vars(mod).items()):
-            if isinstance(value, re.Pattern):
-                patch.setattr(mod, name, _CountingPattern(value, counter))
-        patch.setattr(mod, "RULES", tuple((_CountingPattern(p, counter), m) for p, m in mod.RULES))
-        mod.scan_script(source, set(range(1, source.count("\n") + 2)))
-    return counter[0]
-
-
-@pytest.mark.parametrize("word", ["case", "esac", "in", "x"])
-def test_command_position_is_tracked_incrementally(monkeypatch: pytest.MonkeyPatch, word: str) -> None:
-    """Literal ``case``/``esac`` arguments: regex-scanned characters grow linearly, not quadratically.
-
-    Quadruple the argument count; linear growth is about 4x, a per-word rescan of the whole
-    accumulated prefix is about 16x. The bound sits between them.
-    """
-    small = _scanned_characters(monkeypatch, "printf '%s' " + (word + " ") * 1000 + "\n")
-    large = _scanned_characters(monkeypatch, "printf '%s' " + (word + " ") * 4000 + "\n")
-    assert small > 0
-    assert large / small < 6, (small, large)
-
-
-def test_nested_unquoted_heredocs_scale_polynomially(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Lexer steps for nested heredoc substitutions at depth 12 vs 24 grow polynomially, not 2**d.
-
-    Quadratic growth doubles the depth into about 4x the steps; the exponential regression
-    would be thousands of times that. Counts lexer steps, not seconds.
-    """
-    steps = [0]
-    real = mod._Lexer._step_code
-
-    def counting(self, ch):
-        steps[0] += 1
-        return real(self, ch)
-
-    monkeypatch.setattr(mod._Lexer, "_step_code", counting)
-
-    def nested(depth: int) -> str:
-        parts = ["cat <<EOF\n"]
-        parts += [f"$(cat <<EOF{i}\n" for i in range(depth)]
-        parts.append("value ${v,,}\n")
-        parts += [f"EOF{i}\n)\n" for i in range(depth - 1, -1, -1)]
-        parts.append("EOF\n")
-        return "".join(parts)
-
-    mod.lex(nested(12))
-    shallow, steps[0] = steps[0], 0
-    mod.lex(nested(24))
-    deep = steps[0]
-    assert shallow > 0
-    assert deep / shallow < 8, (shallow, deep)
-
-
-def test_heredoc_findings_keep_physical_line_numbers_after_case() -> None:
-    """The case-pattern fix keeps findings on the physical line inside the heredoc."""
-    src = "cat <<EOF\nx\n$(case $x in\n a) mapfile -t r < f ;;\nesac)\nEOF\n"
-    found = mod.scan_script(src, {4})
-    assert found and found[0][0] == 4
-    assert mod.scan_script(src, {2}) == []

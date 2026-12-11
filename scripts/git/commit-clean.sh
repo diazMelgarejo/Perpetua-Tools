@@ -28,7 +28,8 @@
 # only if it is still byte-identical to the snapshot.
 #
 # Test-only seam: COMMIT_CLEAN_TEST_READ_FAIL=<file name> makes reading that existing merge
-# file fail (file permissions do not stop root, so tests cannot rely on chmod). Never set it
+# file fail (file permissions do not stop root, so tests cannot rely on chmod); with
+# COMMIT_CLEAN_TEST_READ_FAIL_WHEN=<file> it fails only while that file exists. Never set either
 # outside tests.
 set -euo pipefail
 
@@ -71,10 +72,25 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 # absolute, relative (against the worktree root, as Git does) or unset GIT_INDEX_FILE, and a
 # linked worktree's own index. --git-path prints it relative to this directory when it is
 # relative. From here on only a private copy of this file is ever read.
-index_path="$(git rev-parse --git-path index 2>/dev/null)" || {
+#
+# Preserve exact path bytes: a bare $(...) strips every trailing newline, so a GIT_INDEX_FILE
+# whose last character is a newline would collapse onto a shorter sibling path. Capture with a
+# sentinel, then drop only the sentinel and Git's single output delimiter newline.
+index_path="$(
+  git rev-parse --git-path index || exit $?
+  printf x
+)" || {
   echo "error: cannot locate the index; nothing committed" >&2
   exit 1
 }
+index_path="${index_path%x}"
+case "$index_path" in
+  *$'\n') index_path="${index_path%$'\n'}" ;;
+  *)
+    echo "error: cannot locate the index (git --git-path index produced no trailing delimiter); nothing committed" >&2
+    exit 1
+    ;;
+esac
 case "$index_path" in
   /*) ;;
   *) index_path="$PWD/$index_path" ;;
@@ -166,6 +182,9 @@ esac
 # changes nothing (no retry, no write to the caller's index, no merge-file removal). Stdout contract: on success stdout is
 # exactly one line, the new commit id. Every gate and helper therefore writes to stderr, and each
 # exit status is checked.
+#
+# Merge-file bytes never pass through a Bash variable (NUL bytes would be dropped): every read
+# goes to a private regular file and every comparison is `cmp` on two files.
 merge_names=(MERGE_HEAD MERGE_MODE MERGE_MSG)
 merge_paths=()
 for merge_name in "${merge_names[@]}"; do
@@ -176,66 +195,85 @@ for merge_name in "${merge_names[@]}"; do
   merge_paths+=("$merge_path")
 done
 
-# Print one merge file's state and return its status: "absent", or "file:" + the exact bytes +
-# the sentinel "x" (so trailing newlines survive command substitution). Status 0 read; 2 the path
-# exists but is not a regular file (a directory, a symlink, ...); 3 the file or its directory
-# cannot be read. Output printed before a non-zero status is partial and must be discarded, which
-# is why callers check the status of the substitution itself.
-read_state_file() {
-  local p="$1" parent
-  if [[ -n "${COMMIT_CLEAN_TEST_READ_FAIL:-}" && "${p##*/}" == "$COMMIT_CLEAN_TEST_READ_FAIL" && ( -e "$p" || -L "$p" ) ]]; then
+# Record one merge file: read_merge_file PATH OUT writes OUT.kind ("absent" or "file") and, for a
+# file, OUT.bytes (its exact bytes). Status 0 read; 2 the path exists but is not a regular file (a
+# directory, a symlink, ...); 3 the file or its directory cannot be read (or the copy failed).
+read_merge_file() {
+  local p="$1" out="$2" parent
+  if [[ -n "${COMMIT_CLEAN_TEST_READ_FAIL:-}" && "${p##*/}" == "$COMMIT_CLEAN_TEST_READ_FAIL" && ( -e "$p" || -L "$p" ) ]] \
+    && { [[ -z "${COMMIT_CLEAN_TEST_READ_FAIL_WHEN:-}" ]] || [[ -e "$COMMIT_CLEAN_TEST_READ_FAIL_WHEN" ]]; }; then
     return 3
   fi
-  if [[ -L "$p" ]]; then
-    return 2
-  fi
+  [[ -L "$p" ]] && return 2
   if [[ -e "$p" ]]; then
     [[ -f "$p" ]] || return 2
-    printf 'file:'
-    cat -- "$p" || return 3
-    printf x
+    cat -- "$p" >"$out.bytes" || return 3
+    printf file >"$out.kind" || return 3
     return 0
   fi
   # Not there: that is "absent" only when the directory itself can be searched.
   parent="."
   [[ "$p" == */* ]] && parent="${p%/*}"
   [[ -d "$parent" && -x "$parent" ]] || return 3
-  printf absent
+  printf absent >"$out.kind" || return 3
 }
 
-# Read all three merge files into the array merge_states (same order as merge_names). Returns 1
-# with a message, changing nothing, when a file has the wrong type or cannot be read.
-read_merge_states() {
-  local i read_rc out
-  merge_states=()
-  i=0
+# THE merge-metadata reader (capture, revalidation and cleanup all use it): record all three merge
+# files in a new private directory, set merge_dir to it and merge_rc[i] to each file's
+# read_merge_file status. Returns 0 only when every file was read; prints nothing.
+read_merge_metadata() {
+  local i=0
+  merge_rc=(3 3 3)
+  merge_dir="$(mktemp -d "$private_dir/merge.XXXXXX")" || return 1
   while [[ "$i" -lt "${#merge_names[@]}" ]]; do
-    read_rc=0
-    out="$(read_state_file "${merge_paths[$i]}")" || read_rc=$?
-    if [[ "$read_rc" -eq 2 ]]; then
+    merge_rc[$i]=0
+    read_merge_file "${merge_paths[$i]}" "$merge_dir/${merge_names[$i]}" || merge_rc[$i]=$?
+    i=$((i + 1))
+  done
+  [[ "${merge_rc[0]}${merge_rc[1]}${merge_rc[2]}" == 000 ]]
+}
+
+# Read the merge metadata for a decision made BEFORE publication: on a wrong type or an unreadable
+# file print why and exit 1, changing nothing.
+read_merge_or_refuse() {
+  local i=0
+  read_merge_metadata && return 0
+  while [[ "$i" -lt "${#merge_names[@]}" ]]; do
+    if [[ "${merge_rc[$i]}" -eq 2 ]]; then
       echo "commit-clean: refusing to commit; ${merge_names[$i]} (${merge_paths[$i]}) is not a regular file; nothing committed (branch tip unchanged)." >&2
-      return 1
-    elif [[ "$read_rc" -ne 0 ]]; then
+      exit 1
+    elif [[ "${merge_rc[$i]}" -ne 0 ]]; then
       echo "commit-clean: refusing to commit; cannot read ${merge_names[$i]} (${merge_paths[$i]}); nothing committed (branch tip unchanged)." >&2
-      return 1
+      exit 1
     fi
-    merge_states+=("$out")
     i=$((i + 1))
   done
 }
 
-snap_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)" # empty = detached HEAD
-orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)" # empty = unborn
-read_merge_states || exit 1
-snap_states=("${merge_states[@]}")
+# Compare file NAME of two recorded directories byte for byte: merge_cmp A B NAME. Status 0 the
+# same (type and bytes), 1 different, 2 the comparison itself failed (never read as "different").
+merge_cmp() {
+  local cmp_rc=0
+  cmp -s -- "$1/$3.kind" "$2/$3.kind" || cmp_rc=$?
+  if [[ "$cmp_rc" -eq 0 && -f "$1/$3.bytes" ]]; then
+    cmp -s -- "$1/$3.bytes" "$2/$3.bytes" || cmp_rc=$?
+  fi
+  [[ "$cmp_rc" -le 1 ]] || return 2
+  return "$cmp_rc"
+}
 
-# Private directory first, so the one cleanup trap covers the index copy and the gate index.
+# Private directory first, so the one cleanup trap covers the merge records, the index copy and
+# the gate index.
 git_dir="$(git rev-parse --absolute-git-dir)"
 private_dir="$(mktemp -d "$git_dir/commit-clean.XXXXXX")" || {
   echo "error: cannot create a private index under the git directory" >&2
   exit 1
 }
 trap 'rm -rf -- "$private_dir"' EXIT
+snap_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)" # empty = detached HEAD
+orig_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)" # empty = unborn
+read_merge_or_refuse
+snap_merge_dir="$merge_dir"
 snap_index="$private_dir/snapshot-index"
 # A truly absent index on an unborn branch is an empty index (nothing staged). Anywhere else a
 # missing, non-regular, unreadable or uncopyable index is an error, never "empty".
@@ -264,12 +302,13 @@ tree="$(GIT_INDEX_FILE="$snap_index" git write-tree)" || {
 commit_ref="$snap_ref"
 
 # Refuse, changing nothing, when HEAD, its tip or the merge state differs from the snapshot:
-# revalidate_snapshot WHEN.
+# revalidate_snapshot WHEN. A merge file whose bytes differ is a change; one that cannot be read
+# or compared is its own refusal, never a "match".
 revalidate_snapshot() {
-  local when="$1" now_ref now_tip i changed=""
+  local when="$1" now_ref now_tip i=0 cmp_rc changed="" failed=""
   now_ref="$(git symbolic-ref -q HEAD 2>/dev/null || true)"
   now_tip="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
-  read_merge_states || exit 1
+  read_merge_or_refuse
   if [[ "$now_ref" != "$snap_ref" ]]; then
     echo "commit-clean: refusing to commit; HEAD switched from ${snap_ref:-a detached HEAD} to ${now_ref:-a detached HEAD} ${when}; nothing committed (branch tip unchanged). Re-stage and retry." >&2
     exit 1
@@ -278,11 +317,16 @@ revalidate_snapshot() {
     echo "commit-clean: refusing to commit; the branch tip moved ${when} (was ${orig_tip:-unborn}, now ${now_tip:-unborn}); concurrent tip kept, nothing committed. Re-stage and retry." >&2
     exit 1
   fi
-  i=0
   while [[ "$i" -lt "${#merge_names[@]}" ]]; do
-    [[ "${merge_states[$i]}" == "${snap_states[$i]}" ]] || changed="${changed:+$changed }${merge_names[$i]}"
+    cmp_rc=0
+    merge_cmp "$snap_merge_dir" "$merge_dir" "${merge_names[$i]}" || cmp_rc=$?
+    [[ "$cmp_rc" -eq 0 ]] || { [[ "$cmp_rc" -eq 1 ]] && changed="${changed:+$changed }${merge_names[$i]}" || failed="${failed:+$failed }${merge_names[$i]}"; }
     i=$((i + 1))
   done
+  if [[ -n "$failed" ]]; then
+    echo "commit-clean: refusing to commit; cannot compare the merge state (${failed}) ${when}; nothing committed, merge files left as found (branch tip unchanged)." >&2
+    exit 1
+  fi
   if [[ -n "$changed" ]]; then
     echo "commit-clean: refusing to commit; merge state (${changed}) changed ${when}; nothing committed, merge files left as found (branch tip unchanged). Re-stage and retry." >&2
     exit 1
@@ -290,14 +334,30 @@ revalidate_snapshot() {
 }
 revalidate_snapshot "while the snapshot was taken"
 
-# The snapshot's MERGE_HEAD bytes ("" when absent), without the "file:" tag and the sentinel.
-snap_merge_head="${snap_states[0]}"
-if [[ "$snap_merge_head" == file:* ]]; then
-  snap_merge_head="${snap_merge_head#file:}"
-  snap_merge_head="${snap_merge_head%x}"
-else
-  snap_merge_head=""
-fi
+# Append every parent id listed in the snapshot's MERGE_HEAD copy ($1) to parents; refuse, changing
+# nothing, when the file holds a NUL byte or an entry that is not a hex object id of a commit. This
+# is the only place the bytes are interpreted; the byte comparison above never is.
+parse_merge_head() {
+  local file="$1" total kept merge_parent
+  total="$(wc -c <"$file")" && kept="$(tr -d '\000' <"$file" | wc -c)" || {
+    echo "commit-clean: refusing to commit; cannot inspect MERGE_HEAD; nothing committed (branch tip unchanged)." >&2
+    exit 1
+  }
+  if [[ "${total//[[:space:]]/}" != "${kept//[[:space:]]/}" ]]; then
+    echo "commit-clean: refusing to commit; MERGE_HEAD contains a NUL byte; nothing committed (branch tip unchanged)." >&2
+    exit 1
+  fi
+  while IFS= read -r merge_parent || [[ -n "$merge_parent" ]]; do
+    merge_parent="${merge_parent%%#*}"
+    merge_parent="${merge_parent//[[:space:]]/}"
+    [[ -n "$merge_parent" ]] || continue
+    if [[ ! "$merge_parent" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || ! git cat-file -e "${merge_parent}^{commit}" 2>/dev/null; then
+      echo "commit-clean: refusing to commit; MERGE_HEAD lists an entry that is not a commit id; nothing committed (branch tip unchanged)." >&2
+      exit 1
+    fi
+    parents+=("$merge_parent")
+  done <"$file"
+}
 
 # Parents come from the snapshot only: the recorded tip (an immutable object) and the recorded
 # MERGE_HEAD bytes, never a live re-read.
@@ -330,15 +390,9 @@ if [[ "$amend" -eq 1 ]]; then
   done <<<"$tip_object"
 else
   [[ -z "$orig_tip" ]] || parents+=("$orig_tip")
-  merge_bytes="$snap_merge_head"
-  if [[ -n "$merge_bytes" ]]; then
+  if [[ -s "$snap_merge_dir/MERGE_HEAD.bytes" ]]; then
     in_merge=1
-    while IFS= read -r merge_parent || [[ -n "$merge_parent" ]]; do
-      merge_parent="${merge_parent%%#*}"
-      merge_parent="${merge_parent//[[:space:]]/}"
-      [[ -n "$merge_parent" ]] || continue
-      parents+=("$merge_parent")
-    done <<<"$merge_bytes"
+    parse_merge_head "$snap_merge_dir/MERGE_HEAD.bytes"
   fi
 fi
 
@@ -500,20 +554,25 @@ fi
 # then status 3, never "no commit" and never a prompt to retry.
 pending=()
 if [[ "$in_merge" -eq 1 ]]; then
+  # The same reader as the snapshot, run once more: per-file status, no messages (the commit is
+  # published, so nothing below may claim "nothing committed").
+  read_merge_metadata || :
   i=0
   while [[ "$i" -lt "${#merge_names[@]}" ]]; do
     cleanup_name="${merge_names[$i]}"
     cleanup_path="${merge_paths[$i]}"
-    cleanup_snap="${snap_states[$i]}"
+    cleanup_read="${merge_rc[$i]}"
     i=$((i + 1))
-    [[ "$cleanup_snap" == absent ]] && continue # not ours: it did not exist at the snapshot
-    cleanup_rc=0
-    cleanup_now="$(read_state_file "$cleanup_path")" || cleanup_rc=$?
-    if [[ "$cleanup_rc" -eq 0 && "$cleanup_now" == absent ]]; then
+    [[ "$(cat "$snap_merge_dir/$cleanup_name.kind")" == absent ]] && continue # not ours: it did not exist at the snapshot
+    if [[ "$cleanup_read" -ne 0 ]]; then
+      pending+=("$cleanup_name")
       continue
     fi
-    if [[ "$cleanup_rc" -ne 0 || "$cleanup_now" != "$cleanup_snap" ]]; then
-      pending+=("$cleanup_name")
+    [[ "$(cat "$merge_dir/$cleanup_name.kind")" == absent ]] && continue # already gone
+    cleanup_rc=0
+    merge_cmp "$snap_merge_dir" "$merge_dir" "$cleanup_name" || cleanup_rc=$?
+    if [[ "$cleanup_rc" -ne 0 ]]; then
+      pending+=("$cleanup_name") # changed, changed type, or the comparison itself failed
       continue
     fi
     if ! rm -f -- "$cleanup_path" || [[ -e "$cleanup_path" || -L "$cleanup_path" ]]; then

@@ -27,8 +27,8 @@ refs_sig() {
 snap_state() { s_idx="$(fsha "$2")"; s_refs="$(refs_sig "$1")"; }
 # Succeed when the index file and every ref are exactly as snap_state recorded them.
 state_same() { [[ "$(fsha "$2")" == "$s_idx" && "$(refs_sig "$1")" == "$s_refs" ]]; }
-# Run commit-clean in WORKDIR (extra env in the array cc_env): status in cc_rc, output in LOG.out/.err.
 cc_env=()
+# Run commit-clean in WORKDIR (extra env in the array cc_env): status in cc_rc, output in LOG.out/.err.
 cc_at() {
   local wd="$1" log="$2"
   shift 2
@@ -53,44 +53,13 @@ roundtrip() {
 install_helpers() {
   local d="$1" h
   mkdir -p "$d/scripts/git"
-  for h in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_markdown_lint.sh; do
+  for h in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_markdown_lint.sh \
+    markdown_lint_snapshot.py markdown_lint_config.py; do
     install -m 0755 "$SCRIPT_DIR/$h" "$d/scripts/git/$h"
   done
 }
-# Fixture on branch main plus a "feature" branch that adds feature.md.
-merge_fixture() {
-  make_fixture "$1"
-  git -C "$1" branch -M main
-  git -C "$1" checkout -q -b feature
-  printf 'feature\n' >"$1/feature.md"
-  git -C "$1" add feature.md
-  git -C "$1" commit -q -m feature
-  git -C "$1" checkout -q main
-}
-# A reference-transaction hook that runs ACTION (sh, once, from DIR) when main is published and
-# logs "<old> <new>" for every real update: a deterministic barrier, no sleeping.
-install_ref_hook() {
-  local dir="$1" action="$2" gd
-  gd="$(git -C "$dir" rev-parse --absolute-git-dir)"
-  mkdir -p "$gd/hooks"
-  cat >"$gd/hooks/reference-transaction" <<HOOK
-#!/bin/sh
-[ "\$1" = committed ] || exit 0
-while read old new ref; do
-  if [ "\$ref" = refs/heads/main ] && [ "\$old" != "\$new" ]; then
-    echo "\$old \$new" >> "$dir.refs"
-    if [ ! -e "$action.done" ]; then
-      : > "$action.done"
-      ( unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX; cd "$dir" && sh "$action" ) >&2 || : > "$action.failed"
-    fi
-  fi
-done
-exit 0
-HOOK
-  chmod 0755 "$gd/hooks/reference-transaction"
-}
-
 # --- finding 1: the caller's index is never rewritten before a refusal --------------------------
+# Contract: staging a change and then staging the original back leaves nothing to commit; the run is refused with the caller index and every ref byte-identical.
 case_a_stage_then_restore() {
 a="$cr/a"; make_fixture "$a"
 roundtrip "$a" README.md
@@ -104,6 +73,7 @@ fi
 }
 run_case a_stage_then_restore case_a_stage_then_restore
 
+# Contract: run from a subdirectory, a no-delta run is refused without touching the index, and a real staged path is committed with its full path.
 case_b_subdirectory() {
 b="$cr/b"; make_fixture "$b"; mkdir -p "$b/sub/deep"
 roundtrip "$b" README.md
@@ -116,7 +86,8 @@ else
 fi
 printf 'staged\n' >"$b/sub/s.txt"; git -C "$b" add sub/s.txt
 cc_at "$b/sub/deep" "$b.m" -m "subdirectory commit"
-if [[ "$cc_rc" -eq 0 ]] && [[ "$(git -C "$b" show HEAD:sub/s.txt)" == "staged" ]]; then
+if [[ "$cc_rc" -eq 0 ]] && [[ "$(git -C "$b" show HEAD:sub/s.txt)" == "staged" ]] \
+  && out_is "$b.m.out" "$(git -C "$b" rev-parse HEAD)"; then
   pass "commit from a subdirectory records the staged path"
 else
   fail "subdirectory commit (rc=${cc_rc}): $(tr '\n' ' ' <"$b.m.err" | cut -c1-300)"
@@ -124,6 +95,7 @@ fi
 }
 run_case b_subdirectory case_b_subdirectory
 
+# Contract: the commit records the staged bytes (never the worktree bytes), and a dirty worktree with nothing staged is refused.
 case_c_staged_differs_from_worktree() {
 c="$cr/c"; make_fixture "$c"
 printf 'staged bytes\n' >"$c/README.md"; git -C "$c" add README.md
@@ -148,6 +120,7 @@ fi
 }
 run_case c_staged_differs_from_worktree case_c_staged_differs_from_worktree
 
+# Contract: a split index (shared index file) is read whole; a no-delta run is refused untouched and a staged change commits the full tree.
 case_d_split_index() {
 d="$cr/d"; make_fixture "$d"
 printf 'x\n' >"$d/x.txt"; git -C "$d" add x.txt; git -C "$d" commit -q -m x
@@ -174,6 +147,7 @@ fi
 }
 run_case d_split_index case_d_split_index
 
+# Contract: in a linked worktree only that worktree's own index is read and kept; the main worktree's index never changes.
 case_e_linked_worktree() {
 e="$cr/e-main"; make_fixture "$e"; git -C "$e" branch -M main
 ew="$cr/e-wt"
@@ -199,6 +173,7 @@ fi
 }
 run_case e_linked_worktree case_e_linked_worktree
 
+# Contract: unmerged index entries are refused with a specific message, leaving the index, refs and MERGE_HEAD untouched.
 case_f_unmerged_entries() {
 f="$cr/f"; make_fixture "$f"; git -C "$f" branch -M main
 git -C "$f" checkout -q -b other
@@ -217,6 +192,7 @@ fi
 }
 run_case f_unmerged_entries case_f_unmerged_entries
 
+# Contract: an absent index is "nothing staged" only on an unborn branch; a missing, corrupt or uncopyable index elsewhere is refused, never read as empty.
 case_g_absent_unborn() {
 g="$cr/g"; mkdir -p "$g"; git init -q "$g"
 git -C "$g" config user.name T; git -C "$g" config user.email codex@openai.com
@@ -261,6 +237,7 @@ fi
 }
 run_case g_absent_unborn case_g_absent_unborn
 
+# Contract: GIT_INDEX_FILE (absolute, relative, or ending in newlines) selects exactly the index Git itself would read; only that index is committed and no index file changes.
 case_h_git_index_file() {
 h="$cr/h"; make_fixture "$h"; mkdir -p "$h/sub"
 # Default index carries a real staged delta; the alternate index carries none. Using the wrong
@@ -309,18 +286,47 @@ if [[ "$cc_rc" -eq 0 ]] && [[ "$(git -C "$h" show HEAD:alt.txt)" == "alt" ]] \
 else
   fail "alt index commit (rc=${cc_rc}): $(tr '\n' ' ' <"$h.ok.err" | cut -c1-300)"
 fi
+# Trailing newlines in the selected index path must not collapse onto a shorter sibling: the
+# selected path ends in TWO newlines, next to valid siblings with one and with no trailing newline
+# that hold DIFFERENT staged trees. Run from a subdirectory; the committed tree is the selected
+# index's tree, no index file changes, and stdout is exactly the new id and a newline.
+nl_short="$h/.git/idxb"
+nl_mid="$h/.git/idxb"$'\n'
+nl_sel="$h/.git/idxb"$'\n\n'
+for pair in "$nl_short:sib-short.txt" "$nl_mid:sib-mid.txt" "$nl_sel:nl.txt"; do
+  GIT_INDEX_FILE="${pair%%:*}" git -C "$h" read-tree HEAD
+  printf '%s\n' "${pair##*:}" >"$h/${pair##*:}"
+  GIT_INDEX_FILE="${pair%%:*}" git -C "$h" add "${pair##*:}"
+done
+nl_tree="$(GIT_INDEX_FILE="$nl_sel" git -C "$h" write-tree)"
+def_before="$(fsha "$h/.git/index")"
+nl_before="$(fsha "$nl_short")|$(fsha "$nl_mid")|$(fsha "$nl_sel")"
+cc_env=(GIT_INDEX_FILE="$nl_sel")
+cc_at "$h/sub" "$h.nl" -m "newline index path"
+cc_env=()
+if [[ "$cc_rc" -eq 0 && "$(git -C "$h" rev-parse 'HEAD^{tree}')" == "$nl_tree" ]] \
+  && out_is "$h.nl.out" "$(git -C "$h" rev-parse HEAD)" \
+  && [[ "$(git -C "$h" show HEAD:nl.txt)" == "nl.txt" ]] \
+  && ! git -C "$h" cat-file -e HEAD:sib-short.txt 2>/dev/null && ! git -C "$h" cat-file -e HEAD:sib-mid.txt 2>/dev/null \
+  && [[ "$(fsha "$h/.git/index")" == "$def_before" ]] \
+  && [[ "$(fsha "$nl_short")|$(fsha "$nl_mid")|$(fsha "$nl_sel")" == "$nl_before" ]]; then
+  pass "GIT_INDEX_FILE path ending in newlines selects that index, not a shorter sibling: its tree is committed, no index changed, stdout exact"
+else
+  fail "newline index path (rc=${cc_rc}): $(tr '\n' ' ' <"$h.nl.err" | cut -c1-300)"
+fi
 }
 run_case h_git_index_file case_h_git_index_file
 
 # --- finding 2: the dry-run exception is documented and real ------------------------------------
+# Contract: a successful --dry-run exits 0, prints exactly the message on stdout, and publishes and changes nothing; the header and usage text say so.
 case_i_dry_run_contract() {
 i="$cr/i"; make_fixture "$i"; git -C "$i" branch -M main
 printf 'dry\n' >"$i/d.txt"; git -C "$i" add d.txt
 snap_state "$i" "$i/.git/index"
 cc_at "$i" "$i.l" --dry-run -m "dry message"
-help_text="$(bash "$SCRIPT_DIR/commit-clean.sh" --help | tr '\n' ' ')"
+help_text="$(run_in_repo "$i" bash "$cc" --help | tr '\n' ' ')"
 header="$(sed -n '1,30p' "$SCRIPT_DIR/commit-clean.sh" | tr '\n#' '  ')"
-if [[ "$cc_rc" -eq 0 && "$(cat "$i.l.out")" == "dry message" ]] && state_same "$i" "$i/.git/index"; then
+if [[ "$cc_rc" -eq 0 ]] && out_is "$i.l.out" "dry message" && state_same "$i" "$i/.git/index"; then
   pass "successful --dry-run: status 0, the message on stdout, nothing published"
 else
   fail "dry-run behaviour (rc=${cc_rc}, out=[$(cat "$i.l.out")])"
@@ -335,6 +341,7 @@ fi
 run_case i_dry_run_contract case_i_dry_run_contract
 
 # --- finding 3: the base tree id is separated from paths ----------------------------------------
+# Contract: the explicit base id is separated from paths, so untracked files named like the base ids never turn it into a path.
 case_j_base_oid_named_file() {
 j="$cr/j"; make_fixture "$j"; git -C "$j" branch -M main
 tip="$(git -C "$j" rev-parse HEAD)"; tree="$(git -C "$j" rev-parse 'HEAD^{tree}')"
@@ -364,6 +371,7 @@ fi
 }
 run_case j_base_oid_named_file case_j_base_oid_named_file
 
+# Contract: a Git error while diffing the index is reported as an error, never as "nothing staged" (with and without --amend).
 case_k_git_error_is_not_empty() {
 k="$cr/k"; make_fixture "$k"
 tip="$(git -C "$k" rev-parse HEAD)"
@@ -382,72 +390,5 @@ done
 if [[ "$(failure_count)" -eq 0 ]]; then pass "a Git error in the quiet diff is reported as an error, not as nothing staged (also with --amend)"; fi
 }
 run_case k_git_error_is_not_empty case_k_git_error_is_not_empty
-
-# --- finding 4: merge-state acceptance cases not covered elsewhere -------------------------------
-case_l_equal_content_replacement() {
-l="$cr/l"; merge_fixture "$l"
-require_merge "$l" main feature
-gd="$(git -C "$l" rev-parse --absolute-git-dir)"
-printf 'cat "%s/MERGE_MSG" > "%s/MERGE_MSG.new"\nmv "%s/MERGE_MSG.new" "%s/MERGE_MSG"\n' "$gd" "$gd" "$gd" "$gd" >"$l.act"
-install_ref_hook "$l" "$l.act"
-tip="$(git -C "$l" rev-parse HEAD)"
-cc_at "$l" "$l.l" -m "equal-content replacement at the barrier"
-new="$(git -C "$l" rev-parse main)"
-if [[ "$cc_rc" -eq 0 && "$(cat "$l.l.out")" == "$new" && "$(cat "$l.refs")" == "$tip $new" ]] \
-  && [[ -e "$l.act.done" && ! -e "$l.act.failed" ]] \
-  && [[ ! -e "$gd/MERGE_HEAD" && ! -e "$gd/MERGE_MODE" && ! -e "$gd/MERGE_MSG" ]] \
-  && ! grep -q 'cleanup pending' "$l.l.err"; then
-  pass "merge file replaced by equal bytes before the comparison: still identical, removed, status 0"
-else
-  fail "equal-content replacement at the barrier (rc=${cc_rc}): $(tr '\n' ' ' <"$l.l.err" | cut -c1-300)"
-fi
-# The same swap between the comparison and the deletion, through a rm shim (the unlink is the
-# only step left after the comparison).
-l2="$cr/l2"; merge_fixture "$l2"
-require_merge "$l2" main feature
-gd2="$(git -C "$l2" rev-parse --absolute-git-dir)"
-mkdir -p "$cr/rmshim"; real_rm="$(command -v rm)"
-cat >"$cr/rmshim/rm" <<SHIM
-#!/bin/sh
-case "\$*" in *MERGE_MSG*) cat "$gd2/MERGE_MSG" > "$gd2/MERGE_MSG.new" && mv "$gd2/MERGE_MSG.new" "$gd2/MERGE_MSG" && : > "$cr/shim.ran" ;; esac
-exec "$real_rm" "\$@"
-SHIM
-chmod 0755 "$cr/rmshim/rm"
-cc_env=(PATH="$cr/rmshim:$PATH")
-cc_at "$l2" "$l2.l" -m "equal-content replacement before unlink"
-cc_env=()
-if [[ "$cc_rc" -eq 0 && -e "$cr/shim.ran" && "$(cat "$l2.l.out")" == "$(git -C "$l2" rev-parse main)" ]] \
-  && [[ ! -e "$gd2/MERGE_HEAD" && ! -e "$gd2/MERGE_MODE" && ! -e "$gd2/MERGE_MSG" ]]; then
-  pass "merge file replaced by equal bytes just before the unlink: removed, status 0"
-else
-  fail "equal-content replacement before unlink (rc=${cc_rc}): $(tr '\n' ' ' <"$l2.l.err" | cut -c1-300)"
-fi
-}
-run_case l_equal_content_replacement case_l_equal_content_replacement
-
-case_m_publication_failure_in_merge() {
-# Publication failure (the ref cannot be updated) versus cleanup failure (bd in the concurrency
-# suite, status 3): a failed publish is status 1, publishes nothing and keeps all three merge files.
-m="$cr/m"
-if git init -q --ref-format=files "$cr/mprobe" 2>/dev/null; then
-  FIXTURE_REF_FORMAT=files merge_fixture "$m"
-else
-  merge_fixture "$m"
-fi
-require_merge "$m" main feature
-gd="$(git -C "$m" rev-parse --absolute-git-dir)"
-: >"$gd/refs/heads/main.lock"
-snap_state "$m" "$m/.git/index"
-sums="$(fsha "$gd/MERGE_HEAD") $(fsha "$gd/MERGE_MODE") $(fsha "$gd/MERGE_MSG")"
-cc_at "$m" "$m.l" -m "ref lock during a merge"
-if refused "$m" "$m/.git/index" "$m.l" 'did not move' \
-  && [[ "$sums" == "$(fsha "$gd/MERGE_HEAD") $(fsha "$gd/MERGE_MODE") $(fsha "$gd/MERGE_MSG")" ]] \
-  && ! grep -q 'published' "$m.l.err"; then
-  pass "publication failure in a merge: status 1, no commit, all three merge files untouched, not status 3"
-else
-  fail "publication failure in a merge (rc=${cc_rc}): $(tr '\n' ' ' <"$m.l.err" | cut -c1-300)"
-fi
-}
-run_case m_publication_failure_in_merge case_m_publication_failure_in_merge
 
 lib_finish commit_clean_index_test

@@ -32,7 +32,9 @@ How it works, in three independent steps (no diff body is ever interpreted):
 case state are tracked incrementally as the lexer emits text (never by rescanning the line).
 Each logical line also keeps a decoded "static" view: quoted literals are kept (quote marks
 removed) so ``shopt -s 'globstar'`` is seen, while every syntax rule still reads the masked
-view; a dynamic argument (``$x``, ``$(..)``, backticks) is unknown, never evaluated.
+view; a dynamic argument (``$x``, ``$(..)``, backticks) is unknown, never evaluated. ``$'..'``
+literals are decoded for that view (single-character, octal, ``\\x``, ``\\u`` and ``\\U`` escapes;
+a NUL ends the literal), never evaluated; in double quotes backslash-newline is removed.
 
 Every git call checks its exit status and fails closed (exit 1, message on stderr).
 
@@ -106,6 +108,10 @@ _OPAQUE = "\x02"  # a quoted character that is not a plain name character
 _WORD_SAFE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
 DECLARE_MESSAGE = "associative arrays (-A) and namerefs (-n) are bash 4"
 _DECLARE = re.compile(CMD + r"(?:declare|local|typeset)(?![\w-])")
+_ANSI_SIMPLE = dict(zip("abeEfnrtv\\'\"?", "\a\b\x1b\x1b\f\n\r\t\v\\'\"?"))
+_ANSI_ESCAPE = re.compile(
+    r"\\(?:([abeEfnrtv\\'\"?])|([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8}))"
+)
 _OPTION_WORD = re.compile(r"[-+][A-Za-z]+")
 _SHEBANG = re.compile(rb"^#![^\n]*\b(?:ba)?sh\b")
 _HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -129,6 +135,23 @@ def _escape(literal: str) -> str:
     return "".join(ch if ch in _WORD_SAFE else _OPAQUE for ch in literal)
 
 
+def _ansi_escape(match: re.Match[str]) -> str:
+    """Replacement text for one ANSI-C escape; a value that is not a code point stays as written."""
+    simple, octal, *hexes = match.groups()
+    if simple:
+        return _ANSI_SIMPLE[simple]
+    code = int(octal, 8) & 0xFF if octal else int(next(h for h in hexes if h), 16)
+    return chr(code) if code <= 0x10FFFF else match.group(0)
+
+
+def _decode_ansi_c(literal: str) -> str:
+    """Decode the escapes of a ``$'..'`` literal as bash does, by table and regex only (no eval).
+
+    An unknown escape, or an escape with no digits, is kept as written; a NUL ends the literal.
+    """
+    return _ANSI_ESCAPE.sub(_ansi_escape, literal).split("\0", 1)[0]
+
+
 class _Lexer:
     """Single pass over a script that yields masked logical lines (see module docstring)."""
 
@@ -144,7 +167,9 @@ class _Lexer:
         self.cmd = True  # a command word may start at the next word boundary
         self.word = ""  # the word being built since the last blank or boundary character
         self.after_in = False  # only blanks since the ``in`` of a case: ``esac`` may follow
-        self.case_wait: list[bool] = []  # per open case frame: ``in`` not yet seen
+        # per open case frame: 3 = ``case`` word not ended, 2 = selector not yet ended,
+        # 1 = ``in`` keyword awaited, 0 = ``in`` seen
+        self.case_wait: list[int] = []
         self.seg_start = 0
         self.seg_first = 1
         self.segments: list[Segment] = []
@@ -165,6 +190,8 @@ class _Lexer:
             if ch.isspace():
                 self._end_word()
             elif ch in _BOUNDARY_CHARS:
+                if ch in ")`" and self._top() == "case" and self.case_wait and self.case_wait[-1] == 2:
+                    self.case_wait[-1] = 1  # a closing ``)`` or backtick ended the selector
                 self.word, self.cmd, self.after_in = "", True, False
             else:
                 self.word += ch
@@ -175,9 +202,13 @@ class _Lexer:
         word, self.word = self.word, ""
         if not word:
             return
-        if word == "in" and self._top() == "case" and self.case_wait and self.case_wait[-1]:
-            self.case_wait[-1] = False
-            self.after_in = True
+        if self._top() == "case" and self.case_wait and self.case_wait[-1]:
+            state = self.case_wait[-1]
+            if state == 1 and word == "in":
+                self.case_wait[-1] = 0
+                self.after_in = True
+            elif state > 1:  # the ``case`` word itself, then the selector (which may be ``in``)
+                self.case_wait[-1] = state - 1
         if word.endswith("{") and not word.endswith("${"):
             self.cmd = True
         elif not (self.cmd and word in _KEYWORDS):
@@ -185,6 +216,7 @@ class _Lexer:
 
     def _flush(self, end: int) -> None:
         """End the current logical line at ``end``; keep it only if its masked text is not blank."""
+        self._end_word()  # a selector or ``in`` right before the newline still counts
         text = "".join(self.out)
         if text.strip():
             static = "".join(self.sout)
@@ -220,7 +252,7 @@ class _Lexer:
         while j < self.n and self.src[j] != "'":
             j += 2 if self.src[j] == "\\" else 1
         close = min(j, self.n - 1)
-        self._skip_quoted(close, self.src[self.i + 2:close])
+        self._skip_quoted(close, _decode_ansi_c(self.src[self.i + 2:close]))
 
     def _heredoc_start(self) -> bool:
         """Register a ``<<``/``<<-`` heredoc delimiter; False when no delimiter follows."""
@@ -321,8 +353,10 @@ class _Lexer:
             self._emit('"', "")
             self.i += 1
         elif ch == "\\":
-            self.line += self.src[self.i + 1:self.i + 2] == "\n"
-            self._emit(" ", _OPAQUE)
+            joined = self.src[self.i + 1:self.i + 2] == "\n"
+            self.line += joined
+            if not joined:  # backslash-newline is removed inside double quotes: emit nothing
+                self._emit(" ", _OPAQUE)
             self.i += 2
         elif ch in "$`" and self._open_expansion():
             return
@@ -385,12 +419,14 @@ class _Lexer:
         if self.word or not (self.cmd or (word == "esac" and self.after_in)):
             return False
         if word == "case":
+            self._emit(word)  # before the frame opens, so ``case`` is not mistaken for the selector
             self.stack.append("case")
-            self.case_wait.append(True)
-        elif self._top() == "case":
-            self.stack.pop()
-            self.case_wait.pop()
-        self._emit(word)
+            self.case_wait.append(3)
+        else:
+            if self._top() == "case":
+                self.stack.pop()
+                self.case_wait.pop()
+            self._emit(word)
         self.i = end
         return True
 
@@ -516,6 +552,7 @@ def _shopt_words(rest: str) -> list[str]:
     i, n = 0, len(rest)
 
     def end_word() -> None:
+        """Finish the current word: keep it when static, drop it when dynamic, then reset."""
         nonlocal dynamic
         if cur and not dynamic:
             words.append("".join(cur).replace(_QUOTED, ""))

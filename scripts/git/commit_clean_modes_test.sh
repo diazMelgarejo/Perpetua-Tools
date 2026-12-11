@@ -86,8 +86,9 @@ fi
 k_dir="$w3b/k"; make_fixture "$k_dir"
 printf 'k\n' >"$k_dir/k.txt"; git -C "$k_dir" add k.txt
 k_before="$(git -C "$k_dir" rev-parse HEAD)"; k_sig="$(index_sig "$k_dir")"
-k_out="$(run_in_repo "$k_dir" bash "$cc" --dry-run -m "dry msg" 2>"$w3b/k.err")" && k_rc=0 || k_rc=$?
-if [[ "$k_rc" -eq 0 && "$k_out" == "dry msg" && "$(git -C "$k_dir" rev-parse HEAD)" == "$k_before" \
+run_in_repo "$k_dir" bash "$cc" --dry-run -m "dry msg" >"$w3b/k.out" 2>"$w3b/k.err" && k_rc=0 || k_rc=$?
+k_out="$(cat "$w3b/k.out")"
+if [[ "$k_rc" -eq 0 ]] && out_is "$w3b/k.out" "dry msg" && [[ "$(git -C "$k_dir" rev-parse HEAD)" == "$k_before" \
   && "$(index_sig "$k_dir")" == "$k_sig" && -z "$(leftover_private "$k_dir")" ]] \
   && grep -q 'dry-run — would create commit on tree' "$w3b/k.err" \
   && grep -q "dry-run — parents $k_before" "$w3b/k.err"; then
@@ -133,6 +134,8 @@ for sig in TERM INT; do
   n_dir="$w3b/n$sig"; make_fixture "$n_dir"
   install_gate_stub "$n_dir" <<STUB
 #!/usr/bin/env bash
+# Record that this stub really sent the signal, before it does (the record is evidence of reach).
+printf 'sent %s\n' $sig >"\$(dirname "\$0")/../../signal-sent.log"
 kill -$sig \$PPID
 # A real Ctrl-C also kills the foreground child; bash only aborts if the child died of the signal.
 kill -$sig \$\$
@@ -143,7 +146,7 @@ STUB
   n_tip="$(git -C "$n_dir" rev-parse HEAD)"; n_sig="$(index_sig "$n_dir")"
   # Reset the signal to its default disposition first: a backgrounded shell ignores SIGINT.
   n_out="$(run_in_repo "$n_dir" perl -e '$SIG{INT}="DEFAULT"; $SIG{TERM}="DEFAULT"; exec @ARGV' bash "$cc" -m "interrupted" 2>/dev/null)" && n_rc=0 || n_rc=$?
-  if [[ "$n_rc" -ne 0 && -z "$n_out" && "$(git -C "$n_dir" rev-parse HEAD)" == "$n_tip" \
+  if [[ "$n_rc" -ne 0 && "$(cat "$n_dir/signal-sent.log" 2>/dev/null)" == "sent $sig" && -z "$n_out" && "$(git -C "$n_dir" rev-parse HEAD)" == "$n_tip" \
     && "$(index_sig "$n_dir")" == "$n_sig" && -z "$(leftover_private "$n_dir")" ]]; then
     pass "SIG${sig} mid-gate: no leftover private index, real index and branch untouched"
   else

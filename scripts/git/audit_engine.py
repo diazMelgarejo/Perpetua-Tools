@@ -52,6 +52,9 @@ def _engine_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+_WORKSPACE_ERROR = "private literal registry location cannot be resolved (invalid workspace setting)"
+
+
 def openclaw_workspace_root(root: Path) -> Path:
     """Return the workspace directory that holds the local-only literal registry.
 
@@ -61,14 +64,25 @@ def openclaw_workspace_root(root: Path) -> Path:
     the registry, failed. ``OPENCLAW_ROOT`` is the exported pointer to the workspace, so
     it is the fallback, used only when the walk finds nothing and only if the registry
     file is really there. An ancestor, when found, still wins.
+
+    A setting that cannot be expanded or probed raises ``IdentityPolicyError`` with a fixed,
+    path-free message and nothing chained (this module stays self-contained: it does not
+    import the private-literal gate).
     """
     for candidate in (root, *root.parents):
         if (candidate / "orama-system").is_dir():
             return candidate
     configured = os.getenv("OPENCLAW_ROOT")
     if configured:
-        workspace = Path(configured).expanduser()
-        if (workspace / ".verboten-literals.local").is_file():
+        failed = False
+        try:
+            workspace = Path(configured).expanduser()
+            found = (workspace / ".verboten-literals.local").is_file()
+        except (RuntimeError, OSError, ValueError):
+            failed = True
+        if failed:  # raised outside the handler so no __context__ carries the setting
+            raise IdentityPolicyError(_WORKSPACE_ERROR)
+        if found:
             return workspace
     return root
 
@@ -81,11 +95,13 @@ def private_literal_values(root: Path, key: str) -> list[str]:
     values: list[str] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+    except (OSError, ValueError):
         return []
     for raw in lines:
-        raw = raw.split("#", 1)[0].strip()
-        if not raw or "=" not in raw:
+        raw = raw.strip()
+        # Only whole-line comments are skipped (as in private_literal_gate): a ``#`` inside a
+        # value is part of the value.
+        if not raw or raw.startswith("#") or "=" not in raw:
             continue
         raw_key, value = raw.split("=", 1)
         if raw_key.strip() != key:
@@ -704,6 +720,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     audit.add_argument("--strict", action="store_true", default=False)
 
     args = parser.parse_args(argv)
+    try:
+        return _dispatch(args)
+    except IdentityPolicyError as exc:  # fail closed, content-free: never a traceback
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "configured-identity":
         result = check_configured_identity(args.repo, cursor_scoped=args.cursor_scoped)
         for line in result.messages:

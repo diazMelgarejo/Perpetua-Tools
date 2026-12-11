@@ -408,11 +408,25 @@ mkdir -p "$cr"
 cd2="$cr/dash"; make_fixture "$cd2"
 mkdir -p "$cd2/-drafts"; printf 'dash note\n' >"$cd2/-drafts/note.md"
 git -C "$cd2" add -- -drafts/note.md
-cd2_sha="$(run_in_repo "$cd2" env PATH="$wp3/bin:$PATH" bash "$cc" -m "dash dir" 2>"$cr/dash.err")" && cd2_rc=0 || cd2_rc=$?
-if [[ "$cd2_rc" -eq 0 && "$(git -C "$cd2" show "$cd2_sha:-drafts/note.md" 2>/dev/null)" == "dash note" ]]; then
-  pass "staged -drafts/note.md is linted as a path and committed"
+cd2_sha="$(run_in_repo "$cd2" env PATH="$wp3/bin:$PATH" CC_LINT_SEEN="$cr/dash.seen" bash "$cc" -m "dash dir" 2>"$cr/dash.err")" && cd2_rc=0 || cd2_rc=$?
+printf '%s\0' '-drafts/note.md' >"$cr/dash.seen.expected"
+if [[ "$cd2_rc" -eq 0 && "$(git -C "$cd2" show "$cd2_sha:-drafts/note.md" 2>/dev/null)" == "dash note" ]] \
+  && same_nul_records "$cr/dash.seen" "$cr/dash.seen.expected"; then
+  pass "staged -drafts/note.md reaches the linter as a path and is committed"
 else
   fail "leading-dash staged path (rc=${cd2_rc}): $(tr '\n' ' ' <"$cr/dash.err" | cut -c1-300)"
+fi
+# The linter must also scan the CONTENT of that path: a violation in it refuses the commit.
+cd3="$cr/dash-bad"; make_fixture "$cd3"
+mkdir -p "$cd3/-drafts"; printf 'BADLINT\n' >"$cd3/-drafts/note.md"
+git -C "$cd3" add -- -drafts/note.md
+cd3_tip="$(git -C "$cd3" rev-parse HEAD)"
+run_in_repo "$cd3" env PATH="$wp3/bin:$PATH" bash "$cc" -m "dash dir bad" >"$cr/dash-bad.out" 2>"$cr/dash-bad.err" && cd3_rc=0 || cd3_rc=$?
+if [[ "$cd3_rc" -ne 0 && ! -s "$cr/dash-bad.out" && "$(git -C "$cd3" rev-parse HEAD)" == "$cd3_tip" ]] \
+  && grep -q -- '-drafts/note.md has BADLINT' "$cr/dash-bad.err"; then
+  pass "a violation inside staged -drafts/note.md is scanned and refused (nothing committed)"
+else
+  fail "leading-dash path content scan (rc=${cd3_rc}): $(tr '\n' ' ' <"$cr/dash-bad.err" | cut -c1-300)"
 fi
 
 lib_finish commit_clean_core_test
