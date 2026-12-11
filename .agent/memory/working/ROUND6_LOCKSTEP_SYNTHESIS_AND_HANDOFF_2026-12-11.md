@@ -50,3 +50,13 @@ the hygiene test split with exemption lists carried over, the canonical sync fro
 
 `lesson_8614f92313f6`, `lesson_41ea0e2146f4`, `lesson_ad58e49b6acf`, `lesson_f9e27f1e9e9e`,
 `lesson_63d442a9497f`, `lesson_cd7b179184d8` (provisional).
+
+## Pre-push base failures and autodream
+
+- The four orama failures that predated this round were environmental. Installing the pinned
+  `markdownlint-cli2@0.17.2` (CI already does: `npm install --no-save --no-package-lock
+  --ignore-scripts markdownlint-cli2@0.17.2`) clears the two Markdown gate tests. The two IPv6
+  loopback cases now skip, with the reason, only on hosts that cannot create AF_INET6 sockets,
+  in both repos.
+- Autodream ran in a disposable clone. Its one staged candidate was a file-write log line, not a
+  lesson. Its episodic decay rewrite is not committed, because the append-only gate forbids it.
