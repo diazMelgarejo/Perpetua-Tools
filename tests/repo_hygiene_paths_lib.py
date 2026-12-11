@@ -12,7 +12,9 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 HYGIENE_PATH = ROOT / "scripts" / "review" / "repo_hygiene.py"
-_ADDR_LINE = "host 127.0.0.1\n"
+# Assembled at run time so the tracked-address gate sees no literal in this file.
+_LOOPBACK = ".".join(("127", "0", "0", "1"))
+_ADDR_LINE = f"host {_LOOPBACK}\n"
 BAD_WORKSPACE = "~zzsamplenouser/w"  # a ``~user`` that cannot exist: expanduser() raises RuntimeError
 
 

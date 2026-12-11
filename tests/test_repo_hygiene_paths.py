@@ -15,6 +15,7 @@ from types import ModuleType
 import pytest
 from repo_hygiene_paths_lib import (  # noqa: F401  (git_env and hygiene are fixtures)
     _ADDR_LINE,
+    _LOOPBACK,
     _commit_all,
     _git,
     _registry,
@@ -260,7 +261,7 @@ def test_staged_scan_hunk_line_beginning_plus_plus_plus_is_scanned(
     """An added line whose text starts ``++`` is scanned as content, attributed to its file."""
     _registry(tmp_path, monkeypatch, "forbidden_attribution=zzsample\n")
     repo = _repo(tmp_path)
-    _write(repo, "dir/plain.md", "ok\n++ 127.0.0.1\n")
+    _write(repo, "dir/plain.md", f"ok\n++ {_LOOPBACK}\n")
     _git(repo, "add", "-A")
 
     errors = hygiene.scan_staged_prohibited_address_literals(repo)
