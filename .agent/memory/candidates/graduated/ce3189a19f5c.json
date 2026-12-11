@@ -1,0 +1,71 @@
+{
+  "id": "ce3189a19f5c",
+  "key": "manual_ce3189",
+  "name": "manual_ce3189",
+  "claim": "In the Claude Code agent shell, grep is a shell-snapshot function that runs ugrep, which treats a $ inside the pattern as an end anchor even mid-pattern; /usr/bin/grep (BSD, used by scripts) reads that $ literally. Use grep -F for literal text or escape \\$, and check which grep runs with type -a grep before trusting a no-match.",
+  "conditions": [
+    "agent",
+    "anchor",
+    "before",
+    "bin",
+    "bsd",
+    "check",
+    "claude",
+    "code",
+    "end",
+    "escape",
+    "even",
+    "function",
+    "grep",
+    "inside",
+    "literal",
+    "literally",
+    "mid-pattern",
+    "no-match",
+    "pattern",
+    "reads",
+    "runs",
+    "scripts",
+    "shell",
+    "shell-snapshot",
+    "text",
+    "treats",
+    "trusting",
+    "type",
+    "ugrep",
+    "use",
+    "used",
+    "usr",
+    "which"
+  ],
+  "evidence_ids": [
+    "2026-12-11T08:52:45.036578+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T08:52:45.036578+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T08:52:45.036578+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T08:52:45.217127+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: grep -q 'unignore \"$SNAP\"' failed in the agent shell while the file held that text; type -a grep showed a snapshot function running ugrep 7.8.4; /usr/bin/grep 2.6.0-FreeBSD matched it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T08:52:45.036578+00:00"
+      ],
+      "lessons_sha": "6c5b07a15d19"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T08:52:45.217116+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: grep -q 'unignore \"$SNAP\"' failed in the agent shell while the file held that text; type -a grep showed a snapshot function running ugrep 7.8.4; /usr/bin/grep 2.6.0-FreeBSD matched it.",
+  "supersedes": null
+}
