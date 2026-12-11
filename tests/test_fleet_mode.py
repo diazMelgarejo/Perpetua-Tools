@@ -226,32 +226,28 @@ def test_read_fleet_topology_missing_fields():
         assert result.cross_reachable is False  # default
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="directory chmod does not block writes on NTFS",
-)
-def test_write_fleet_topology_permission_error():
-    """write_fleet_topology gracefully handles permission errors."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        path = Path(tmpdir) / "fleet_topology.json"
-        state = FleetTopologyState(
-            local_node="node-a",
-            fleet_mode=FleetMode.SOLO,
-            peers=[],
-            cross_reachable=False,
-            timestamp=time.time(),
-        )
+def test_write_fleet_topology_permission_error(tmp_path, monkeypatch):
+    """write_fleet_topology returns False instead of raising when the write is refused.
 
-        # Create a read-only directory
-        path.mkdir(parents=True, exist_ok=True)
-        path.chmod(0o444)
+    The refusal is injected: chmod does not stop root (common in containers and CI)
+    and does not block writes on NTFS, so a chmod-based test is not portable.
+    """
+    path = tmp_path / "fleet_topology.json"
+    state = FleetTopologyState(
+        local_node="node-a",
+        fleet_mode=FleetMode.SOLO,
+        peers=[],
+        cross_reachable=False,
+        timestamp=time.time(),
+    )
 
-        # Attempt write to read-only path should return False, not crash
-        written = write_fleet_topology(state, path / "fleet_topology.json")
-        assert written is False
+    def refuse(self, data):
+        raise PermissionError(13, "Permission denied", str(self))
 
-        # Clean up
-        path.chmod(0o755)
+    monkeypatch.setattr(Path, "write_bytes", refuse)
+
+    assert write_fleet_topology(state, path) is False
+    assert not path.exists()
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
