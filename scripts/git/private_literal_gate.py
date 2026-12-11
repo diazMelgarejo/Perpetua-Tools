@@ -11,10 +11,12 @@ Registry grammar (one ``key=value`` per line):
 
 * A full-line comment starts with ``#`` after optional whitespace.
 * An unquoted value ends at the first ``#`` that is preceded by whitespace, so
-  ``key=token # note`` stores ``token``. A ``#`` with no whitespace before it is
-  part of the value (``zz#tail`` is kept whole).
+  ``key=token # note`` stores ``token``. An unquoted value that still contains a
+  ``#`` (``key=token#note``) is a registry syntax error: older parsers read it as
+  ``token`` plus a comment, so storing it whole would silently stop protecting
+  ``token``. Put a space before the comment, or quote the value.
 * A double-quoted value ``key="..."`` is taken literally, with ``\"`` and ``\\``
-  as the only escapes. It is the only way to store a value that contains `` #``.
+  as the only escapes. It is the only way to store a value that contains ``#``.
   After the closing quote only whitespace, or whitespace then ``# note``, may follow.
 * A quoted value that never closes (``key="abc``) or has other text after the
   closing quote (``key="abc"x``) is a registry syntax error: it is never stored. The
@@ -103,6 +105,7 @@ UNREADABLE_MESSAGE = "private literal registry is unreadable or invalidly encode
 WORKSPACE_MESSAGE = "private literal registry location cannot be resolved (invalid workspace setting)"
 ERR_UNTERMINATED = "unterminated quoted value"
 ERR_TRAILING = "unexpected text after closing quote"
+ERR_EMBEDDED_HASH = "unquoted value contains '#' with no whitespace before it (quote the value)"
 
 STATE_CONFIGURED = "configured"
 STATE_MISSING = "missing"
@@ -260,15 +263,17 @@ def _parse_quoted(raw: str) -> tuple[str, bool]:
 def _parse_value(raw: str) -> tuple[str, bool]:
     """Return (value, stripped_inline_comment) for the text after ``=``.
 
-    Raises ``ValueError`` (problem class only) for a malformed quoted value.
+    Raises ``ValueError`` (problem class only) for a malformed quoted value, or for an
+    unquoted value that still contains ``#`` after its whitespace-delimited comment is removed.
     """
     stripped = raw.strip()
     if stripped.startswith('"'):
         return _parse_quoted(stripped)
     match = _INLINE_COMMENT.search(raw)
-    if match:
-        return raw[: match.start()].strip(), True
-    return stripped, False
+    value = raw[: match.start()].strip() if match else stripped
+    if "#" in value:
+        raise ValueError(ERR_EMBEDDED_HASH)
+    return value, bool(match)
 
 
 def parse_registry_checked(text: str) -> tuple[dict[str, tuple[str, ...]], int, tuple[str, ...]]:

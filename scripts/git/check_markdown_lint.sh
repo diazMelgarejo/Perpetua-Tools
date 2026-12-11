@@ -205,3 +205,15 @@ fi
 # Verify what the linter says it did against what was staged. Fails closed on a missing, malformed,
 # repeated or impossible count line, on a processed path that was not staged, and on a duplicate.
 python3 -I "$script_dir/markdown_lint_snapshot.py" verify "$SNAP" "$WORK" || exit 1
+
+# Account for every skipped path: lint once more with all configuration removed and inline
+# configuration off. A path that run processes was excluded by configuration; one it still skips is
+# an eligible file the linter missed. Exit status and output of this run do not matter.
+if [ -s "$WORK/skipped.z" ]; then
+  python3 -I "$script_dir/markdown_lint_snapshot.py" unconfigure "$SNAP" "$WORK" || exit 1
+  : >"$WORK/linted2.z"
+  (cd "$SNAP" && ORAMA_MDLINT_RECORD="$WORK/linted2.z" ORAMA_MDLINT_LOADED="$WORK/recorder2.loaded" \
+    "${LINT[@]}" --no-globs \
+    --config "$WORK/gate.markdownlint-cli2.jsonc" "${LINT_ARGS[@]}") >"$WORK/lint2.out" 2>&1 || :
+  python3 -I "$script_dir/markdown_lint_snapshot.py" classify "$SNAP" "$WORK" || exit 1
+fi

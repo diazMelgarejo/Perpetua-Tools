@@ -39,8 +39,8 @@ def test_machine_stem_is_a_substring_rule_and_reports_omit_values(tmp_path, monk
 
 
 def test_registry_value_with_hash_is_matched_whole(tmp_path, monkeypatch):
-    """A registry value containing '#' is kept whole and matched only in full."""
-    _gate_registry(tmp_path, monkeypatch, "forbidden_attribution=zz#tail\n")
+    """A quoted registry value containing '#' is kept whole and matched only in full."""
+    _gate_registry(tmp_path, monkeypatch, 'forbidden_attribution="zz#tail"\n')
     repo_hygiene = load_repo_hygiene()
     assert repo_hygiene.private_literal_values(tmp_path, "forbidden_attribution") == ["zz#tail"]
     assert _scan(tmp_path, "a.md", "only zz# here\n") == []

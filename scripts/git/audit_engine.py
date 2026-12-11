@@ -121,14 +121,17 @@ def _parse_registry_value(raw: str) -> str:
     """Return the value for the text after ``=``, per the private-literal registry grammar.
 
     A quoted value is literal. An unquoted value ends at the first ``#`` preceded by
-    whitespace; an embedded ``#`` with no whitespace before it is part of the value.
-    Raises ``ValueError`` for a malformed quoted value.
+    whitespace. Raises ``ValueError`` for a malformed quoted value, and for an unquoted
+    value that still contains ``#`` (the gate reports that line as a syntax error).
     """
     stripped = raw.strip()
     if stripped.startswith('"'):
         return _parse_quoted_value(stripped)
     match = _INLINE_COMMENT.search(raw)
-    return raw[: match.start()].strip() if match else stripped
+    value = raw[: match.start()].strip() if match else stripped
+    if "#" in value:
+        raise ValueError("unquoted value contains '#' with no whitespace before it")
+    return value
 
 
 def private_literal_values(root: Path, key: str) -> list[str]:
@@ -159,7 +162,7 @@ def private_literal_values(root: Path, key: str) -> list[str]:
         try:
             value = _parse_registry_value(raw_value)
         except ValueError:
-            continue  # a malformed quoted value is never stored
+            continue  # a malformed value is never stored (the gate reports it)
         if value:
             values.append(value)
     return values

@@ -12,7 +12,13 @@ directory. Two subcommands:
   ``markdown_lint_config`` (one reader per syntax); anything unusable is refused by name.
 * ``verify``: check what the linter says it did (count line, recorder output) against what was
   staged, failing closed on a missing, malformed, repeated or impossible count line, on a processed
-  path that was not staged, and on a duplicate.
+  path that was not staged, and on a duplicate. Staged paths it did not process go to ``skipped.z``.
+* ``unconfigure``: only when something was skipped, remove every configuration file from SNAP and
+  write a root options file that enables only the gate's recorder, with inline configuration off.
+* ``classify``: a skipped path that the second run (over that configuration-free snapshot) processes
+  was excluded by configuration: an ignore, disabled rules or an inline disable. A path the linter
+  cannot reach even then is an eligible file it missed, and the gate refuses. The linter decides;
+  the gate never parses Markdown or matches globs itself.
 
 Every refusal prints ``check_markdown_lint: <message>`` on stderr and exits 1. Standard library only.
 """
@@ -298,14 +304,57 @@ def verify(snap: str, work: str) -> None:
               "config ignores, or disabled inline):" % (len(skipped), len(staged)), file=sys.stderr)
         for path in skipped:
             print("  " + ascii(path), file=sys.stderr)
+    with open(os.path.join(work, "skipped.z"), "wb") as handle:
+        for path in skipped:
+            handle.write(os.fsencode(path) + b"\0")
+
+
+BARE_OPTIONS = {"config": {"default": False, "orama-staged-recorder": True}, "noInlineConfig": True}
+
+
+def unconfigure(snap: str, work: str) -> None:
+    """Strip SNAP down to the staged Markdown plus a root options file that enables only the recorder.
+
+    Every markdownlint configuration the first run used (CLI2 options, rule files, the package.json
+    key, at any depth) is removed, so nothing can exclude a file: no ignores, no disabled rules, and
+    with ``noInlineConfig`` no inline disable. The extends targets left behind are no longer referenced.
+    """
+    del work  # the signature matches the other subcommands
+    for directory, _dirs, names in os.walk(snap):
+        for name in names:
+            if name in CLI2 or name in MDL or name == "package.json":
+                os.remove(os.path.join(directory, name))
+    with open(os.path.join(snap, ".markdownlint-cli2.jsonc"), "w", encoding="utf-8") as handle:
+        json.dump(BARE_OPTIONS, handle)
+
+
+def classify(snap: str, work: str) -> None:
+    """Refuse when a skipped staged path is not processed even by the configuration-free second run."""
+    snap = os.path.realpath(snap)
+    with open(os.path.join(work, "skipped.z"), "rb") as handle:
+        skipped = [os.fsdecode(item) for item in handle.read().split(b"\0") if item]
+    if not os.path.exists(os.path.join(work, "recorder2.loaded")):
+        refuse("the second linter run (configuration removed) never loaded the gate's recorder, so the "
+               "%d skipped file(s) cannot be accounted for" % len(skipped))
+    with open(os.path.join(work, "linted2.z"), "rb") as handle:
+        second = {item.decode("utf-8", "surrogateescape")[len(snap) + 1:]
+                  for item in handle.read().split(b"\0") if item}
+    missed = [path for path in skipped if path not in second]
+    if missed:
+        refuse("the linter skipped %d eligible staged Markdown file(s) that it does not reach even with all "
+               "configuration removed, e.g. %s" % (len(missed), ascii(missed[0])))
+
+
+SUBCOMMANDS = {"materialize": materialize, "verify": verify, "unconfigure": unconfigure,
+               "classify": classify}
 
 
 def main(argv: list[str]) -> int:
-    """Dispatch ``materialize`` / ``verify`` SNAP WORK; any other call is a usage error (exit 2)."""
-    if len(argv) != 4 or argv[1] not in ("materialize", "verify"):
-        print("usage: markdown_lint_snapshot.py {materialize|verify} SNAP WORK", file=sys.stderr)
+    """Dispatch a subcommand on SNAP WORK; any other call is a usage error (exit 2)."""
+    if len(argv) != 4 or argv[1] not in SUBCOMMANDS:
+        print("usage: markdown_lint_snapshot.py {%s} SNAP WORK" % "|".join(SUBCOMMANDS), file=sys.stderr)
         return 2
-    (materialize if argv[1] == "materialize" else verify)(argv[2], argv[3])
+    SUBCOMMANDS[argv[1]](argv[2], argv[3])
     return 0
 
 

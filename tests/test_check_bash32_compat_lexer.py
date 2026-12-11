@@ -184,8 +184,9 @@ def test_command_position_is_tracked_incrementally(monkeypatch: pytest.MonkeyPat
 def test_nested_unquoted_heredocs_scale_polynomially(monkeypatch: pytest.MonkeyPatch) -> None:
     """Lexer steps for nested heredoc substitutions at depth 12 vs 24 grow polynomially, not 2**d.
 
-    Quadratic growth doubles the depth into about 4x the steps; the exponential regression
-    would be thousands of times that. Counts lexer steps, not seconds.
+    Measured growth is about 1.9x the steps per doubling of depth (linear); the bound of 3x
+    allows no worse than slightly super-linear growth, and the exponential regression would be
+    thousands of times that. Counts lexer steps, not seconds.
     """
     steps = [0]
     real = mod._Lexer._step_code
@@ -211,7 +212,7 @@ def test_nested_unquoted_heredocs_scale_polynomially(monkeypatch: pytest.MonkeyP
     mod.lex(nested(24))
     deep = steps[0]
     assert shallow > 0
-    assert deep / shallow < 8, (shallow, deep)
+    assert deep / shallow < 3, (shallow, deep)
 
 
 def test_heredoc_findings_keep_physical_line_numbers_after_case() -> None:
