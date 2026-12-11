@@ -146,11 +146,13 @@ STUB
   n_tip="$(git -C "$n_dir" rev-parse HEAD)"; n_sig="$(index_sig "$n_dir")"
   # Reset the signal to its default disposition first: a backgrounded shell ignores SIGINT.
   n_out="$(run_in_repo "$n_dir" perl -e '$SIG{INT}="DEFAULT"; $SIG{TERM}="DEFAULT"; exec @ARGV' bash "$cc" -m "interrupted" 2>/dev/null)" && n_rc=0 || n_rc=$?
-  if [[ "$n_rc" -ne 0 && "$(cat "$n_dir/signal-sent.log" 2>/dev/null)" == "sent $sig" && -z "$n_out" && "$(git -C "$n_dir" rev-parse HEAD)" == "$n_tip" \
+  # The helper must die of the signal itself: Bash reports that as 128 + the signal number.
+  n_expected_rc=$((128 + $(kill -l "$sig")))
+  if [[ "$n_rc" -eq "$n_expected_rc" && "$(cat "$n_dir/signal-sent.log" 2>/dev/null)" == "sent $sig" && -z "$n_out" && "$(git -C "$n_dir" rev-parse HEAD)" == "$n_tip" \
     && "$(index_sig "$n_dir")" == "$n_sig" && -z "$(leftover_private "$n_dir")" ]]; then
     pass "SIG${sig} mid-gate: no leftover private index, real index and branch untouched"
   else
-    fail "SIG${sig} mid-gate (rc=${n_rc}, leftover=[$(leftover_private "$n_dir")], out=[${n_out}])"
+    fail "SIG${sig} mid-gate (rc=${n_rc}, expected ${n_expected_rc}, leftover=[$(leftover_private "$n_dir")], out=[${n_out}])"
   fi
 done
 
