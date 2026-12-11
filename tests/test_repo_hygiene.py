@@ -872,14 +872,16 @@ def test_staged_rfc1918_literal_blocks_and_public_docs_address_does_not(tmp_path
         "+bind: 192.168.1.9:8080\n"
     )
 
-    def fake_run_git(root, *args):
-        """Stand-in for run_git returning the canned staged diff; asserts a cached diff is
+    def fake_run_git_bytes(root, *args):
+        """Stand-in for run_git_bytes returning the canned staged diff; asserts a cached diff is
         requested.
         """
         assert args[:2] == ("diff", "--cached")
-        return subprocess.CompletedProcess(args=["git", *args], returncode=0, stdout=diff, stderr="")
+        return subprocess.CompletedProcess(
+            args=["git", *args], returncode=0, stdout=diff.encode(), stderr=b""
+        )
 
-    monkeypatch.setattr(core, "run_git", fake_run_git)
+    monkeypatch.setattr(core, "run_git_bytes", fake_run_git_bytes)
     errors = core.scan_staged_prohibited_address_literals(tmp_path)
     assert len(errors) == 4
     assert "config/example.yml:1" in errors[0]

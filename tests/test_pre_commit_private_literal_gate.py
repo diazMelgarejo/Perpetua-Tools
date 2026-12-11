@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,6 +48,34 @@ def _local_env_vars() -> list[str]:
     return out.split()
 
 
+def _git_init(path: Path, object_format: str) -> subprocess.CompletedProcess[str]:
+    """Run ``git init`` for ``object_format`` in ``path`` and return the completed process."""
+    return subprocess.run(
+        ["git", "-C", str(path), "init", "-q", f"--object-format={object_format}"],
+        capture_output=True, text=True, check=False,
+    )
+
+
+def _format_supported(object_format: str) -> bool:
+    """True when this Git can initialize ``object_format`` (probed in a throwaway directory)."""
+    with tempfile.TemporaryDirectory() as probe:
+        return _git_init(Path(probe), object_format).returncode == 0
+
+
+def _init_repo(work: Path, object_format: str) -> None:
+    """Initialize the fixture repository; a failure is a test failure, never a skip.
+
+    The one exception: a non-default format (SHA-256) that Git itself cannot initialize, which
+    a probe in a throwaway directory confirms. Every other initialization error fails the test.
+    """
+    init = _git_init(work, object_format)
+    if init.returncode == 0:
+        return
+    if object_format != "sha1" and not _format_supported(object_format):
+        pytest.skip(f"this git does not support the {object_format} object format")
+    pytest.fail(f"git init ({object_format}) failed: {init.stderr.strip()}")
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Path:
     """Fixture: an isolated git repo holding copies of the hook scripts and a fake literal registry.
@@ -66,12 +95,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixtur
     work = tmp_path / "repo"
     work.mkdir()
     object_format = getattr(request, "param", "sha1")  # indirect parametrization selects sha256
-    init = subprocess.run(
-        ["git", "-C", str(work), "init", "-q", f"--object-format={object_format}"],
-        capture_output=True, text=True, check=False,
-    )
-    if init.returncode != 0:
-        pytest.skip(f"git cannot init a {object_format} repository: {init.stderr.strip()}")
+    _init_repo(work, object_format)
     _git(work, "config", "user.name", "test")
     _git(work, "config", "user.email", "test@example.invalid")
     _git(work, "config", "core.hooksPath", "/dev/null")
@@ -332,3 +356,34 @@ def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
     width = len(_git(repo, "rev-parse", "HEAD"))  # the real full-ID width of this repo's format
     assert width == {"sha1": 40, "sha256": 64}[_git(repo, "rev-parse", "--show-object-format")]
     assert all(len(blob_id) == width for blob_id in blob_ids), blob_ids
+
+
+def test_failed_sha1_init_is_a_failure_not_a_skip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A broken ``git init`` for the default SHA-1 fixture fails the test instead of skipping it."""
+    broken = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: simulated failure")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: broken)
+    with pytest.raises(pytest.fail.Exception, match="simulated failure"):
+        _init_repo(tmp_path, "sha1")
+
+
+def test_sha256_is_skipped_only_when_git_does_not_support_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SHA-256 skips when the probe shows no support, and fails on any other init error."""
+    broken = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: simulated failure")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: broken)
+    with pytest.raises(pytest.skip.Exception):  # the probe fails too: unsupported
+        _init_repo(tmp_path, "sha256")
+
+    ok = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+    calls: list[list[str]] = []
+
+    def probe_ok_but_real_init_fails(cmd, *args, **kwargs):
+        """Fail the init in ``tmp_path`` but let the throwaway-directory probe succeed."""
+        calls.append(cmd)
+        return broken if str(tmp_path) in cmd else ok
+
+    monkeypatch.setattr(subprocess, "run", probe_ok_but_real_init_fails)
+    with pytest.raises(pytest.fail.Exception, match="simulated failure"):
+        _init_repo(tmp_path, "sha256")
+    assert len(calls) == 2

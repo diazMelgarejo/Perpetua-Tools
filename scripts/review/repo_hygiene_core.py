@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 _GIT_SCRIPTS = Path(__file__).resolve().parent.parent / "git"
 if str(_GIT_SCRIPTS) not in sys.path:
@@ -467,13 +468,104 @@ def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def openclaw_workspace_root(root: Path) -> Path:
-    """Return the workspace directory that holds the local-only literal registry.
+def run_git_bytes(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Run ``git -C root ...`` without raising and return the raw byte output (paths stay lossless)."""
+    git_exe = shutil.which("git") or shutil.which("git.cmd") or "git"
+    return subprocess.run(
+        [git_exe, "-C", str(root), *args],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
 
-    Delegates to scripts/git/private_literal_gate.py, the single implementation
-    (ancestor walk first, then ``OPENCLAW_ROOT`` only when the registry is really there).
+
+_GIT_SIMPLE_ESCAPES = {
+    ord("a"): 0x07,
+    ord("b"): 0x08,
+    ord("t"): 0x09,
+    ord("n"): 0x0A,
+    ord("v"): 0x0B,
+    ord("f"): 0x0C,
+    ord("r"): 0x0D,
+    ord('"'): 0x22,
+    ord("\\"): 0x5C,
+}
+
+
+def decode_git_path(text: str) -> str:
+    """Return the real pathname for a Git path spelling (shared path contract).
+
+    Text that does not start with ``"`` is already a plain name. A quoted spelling is decoded
+    from Git's C-style form (backslash, double quote, the a/b/t/n/v/f/r escapes and three-digit
+    octal bytes) to bytes and then ``os.fsdecode``d, so no byte is lost. Malformed quoting raises
+    ValueError (with a fixed, path-free message).
     """
-    return private_literal_gate.openclaw_workspace_root(root)
+    if not text.startswith('"'):
+        return text
+    raw = os.fsencode(text)
+    out = bytearray()
+    i, n = 1, len(raw)
+    while i < n:
+        byte = raw[i]
+        if byte == 0x22:
+            if i != n - 1:
+                raise ValueError("unescaped quote inside quoted git path")
+            return os.fsdecode(bytes(out))
+        if byte != 0x5C:
+            out.append(byte)
+            i += 1
+            continue
+        i += 1
+        if i >= n:
+            break
+        esc = raw[i]
+        if esc in _GIT_SIMPLE_ESCAPES:
+            out.append(_GIT_SIMPLE_ESCAPES[esc])
+            i += 1
+        elif 0x30 <= esc <= 0x37:
+            digits = raw[i : i + 3]
+            if len(digits) != 3 or any(not 0x30 <= d <= 0x37 for d in digits) or int(digits, 8) > 255:
+                raise ValueError("malformed octal escape in quoted git path")
+            out.append(int(digits, 8))
+            i += 3
+        else:
+            raise ValueError("unknown escape in quoted git path")
+    raise ValueError("unterminated quoted git path")
+
+
+class StatusRecord(NamedTuple):
+    """One ``git status --porcelain=v1 -z`` record: ``xy``, complete ``path``, rename/copy ``orig``."""
+
+    xy: str
+    path: str
+    orig: str | None
+
+
+def parse_status_z(data: bytes) -> list[StatusRecord]:
+    """Parse ``git status --porcelain=v1 -z`` bytes into records (shared path contract).
+
+    Records are ``XY<space>path<NUL>``; an ``R``/``C`` in X or Y is followed by an ``orig<NUL>`` field.
+    No arrow is ever parsed. Paths are ``os.fsdecode``d losslessly. Malformed input raises ValueError.
+    """
+    if data and not data.endswith(b"\0"):
+        raise ValueError("status output is not NUL-terminated")
+    fields = data.split(b"\0")[:-1]
+    records: list[StatusRecord] = []
+    i = 0
+    while i < len(fields):
+        head = os.fsdecode(fields[i])
+        i += 1
+        if len(head) < 4 or head[2] != " ":
+            raise ValueError("malformed status record")
+        xy, path = head[:2], head[3:]
+        orig: str | None = None
+        if xy[0] in "RC" or xy[1] in "RC":
+            if i >= len(fields) or not fields[i]:
+                raise ValueError("rename or copy record is missing its original path")
+            orig = os.fsdecode(fields[i])
+            i += 1
+        records.append(StatusRecord(xy, path, orig))
+    return records
 
 
 def path_redactor(root: Path) -> private_literal_gate.PathRedactor:
@@ -496,9 +588,14 @@ def _shower(root: Path | None, redactor: private_literal_gate.PathRedactor | Non
 def private_literal_values(root: Path, key: str) -> list[str]:
     """Return the registry values stored under ``key`` (shared gate parser).
 
-    Only a leading ``#`` starts a comment; a ``#`` inside a value is part of it.
+    Only a leading ``#`` starts a comment; a ``#`` inside a value is part of it. A workspace
+    setting that cannot be resolved yields ``[]``: that configuration error is reported once,
+    content-free, by the registry decision, and this lookup must never turn it into a traceback.
     """
-    return list(private_literal_gate.private_literal_values(key, root))
+    try:
+        return list(private_literal_gate.private_literal_values(key, root))
+    except (RuntimeError, OSError, ValueError):  # the gate's WorkspaceSettingError is a ValueError
+        return []
 
 
 def local_topology_fragments(root: Path, registry: private_literal_gate.Registry | None = None) -> list[str]:
@@ -1044,15 +1141,21 @@ def _prohibited_classes_in_text(text: str) -> list[str]:
     return found
 
 
-def _apply_diff_file_header(raw: str) -> str | None:
-    """Return the path from a ``+++`` header outside a hunk, or None for /dev/null."""
-    path = raw[4:]
-    if path == "/dev/null":
+def _apply_diff_file_header(raw: str, prefix: str = "b/") -> str | None:
+    """Return the complete path from a ``+++`` header, or None for /dev/null.
+
+    Git quotes the spelling (C-style escapes) and appends a tab after names it must pad. One
+    trailing tab is dropped, the quoting is decoded to bytes, and only then is ``prefix`` removed.
+    A malformed quoted header raises ValueError.
+    """
+    spelled = raw[4:]
+    if spelled.endswith("\t"):
+        spelled = spelled[:-1]
+    if spelled == "/dev/null":
         return None
-    if path.startswith(("b/", "a/")):
-        path = path[2:]
-    if path.startswith('"') and path.endswith('"'):
-        path = path[1:-1]
+    path = decode_git_path(spelled)
+    if path.startswith(prefix):
+        path = path[len(prefix) :]
     return path
 
 
@@ -1061,7 +1164,8 @@ def _iter_staged_added_lines(diff_text: str):
 
     ``+++`` is a file header only before the first hunk. Inside a hunk an
     added line whose text starts with ``++`` is also ``+++...`` in the patch
-    and must be scanned as content.
+    and must be scanned as content. The header path is decoded before use; a malformed
+    quoted header raises ValueError.
     """
     rel: str | None = None
     new_line: int | None = None
@@ -1089,7 +1193,7 @@ def _iter_staged_added_lines(diff_text: str):
                 new_line += 1
             continue
         if raw.startswith("+++ "):
-            rel = _apply_diff_file_header(raw)
+            rel = _apply_diff_file_header(raw, "b/")
 
 
 def _address_scan_diff_spec(
@@ -1134,30 +1238,35 @@ def scan_staged_prohibited_address_literals(
     if isinstance(spec, str):
         return [f"prohibited private-range scan failed: {spec}"]
     diff_args, where = spec
-    proc = run_git(
+    proc = run_git_bytes(
         root,
         "diff",
         *diff_args,
         "-U0",
         "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
         "--diff-filter=ACMRT",
     )
     if proc.returncode != 0:
-        detail = proc.stderr.strip() or "git diff failed"
+        detail = os.fsdecode(proc.stderr).strip() or "git diff failed"
         return [f"prohibited private-range scan failed: {detail}"]
     errors: list[str] = []
     reported: set[tuple[str, int, str]] = set()
-    for rel, line_no, line in _iter_staged_added_lines(proc.stdout):
-        if rel in _PROHIBITED_ADDRESS_SCAN_EXCEPTIONS:
-            continue
-        for kind in _prohibited_classes_in_text(line):
-            key = (rel, line_no, kind)
-            if key in reported:
+    try:
+        for rel, line_no, line in _iter_staged_added_lines(os.fsdecode(proc.stdout)):
+            if rel in _PROHIBITED_ADDRESS_SCAN_EXCEPTIONS:
                 continue
-            reported.add(key)
-            errors.append(
-                f"prohibited private-range literal ({kind}) in {where}: {show(rel)}:{line_no}"
-            )
+            for kind in _prohibited_classes_in_text(line):
+                key = (rel, line_no, kind)
+                if key in reported:
+                    continue
+                reported.add(key)
+                errors.append(
+                    f"prohibited private-range literal ({kind}) in {where}: {show(rel)}:{line_no}"
+                )
+    except ValueError as exc:
+        return [f"prohibited private-range scan failed: unreadable diff header ({exc})"]
     return errors
 
 
@@ -1202,25 +1311,34 @@ def private_literal_registry_errors(
     return [] if ok else [message]
 
 
+def _render_status_record(record: StatusRecord, show) -> str:
+    """Render one status record: the redactor applied to each complete path, then the arrow."""
+    if record.xy == "##":
+        return f"## {show(record.path)}"
+    if record.orig is not None:
+        return f"{record.xy} {show(record.orig)} -> {show(record.path)}"
+    return f"{record.xy} {show(record.path)}"
+
+
 def report_status(
     root: Path, redactor: private_literal_gate.PathRedactor | None = None
 ) -> list[str]:
-    """Return informational lines: ``git status --short --branch`` and shallow-clone state.
+    """Return informational lines: ``git status --porcelain=v1 -z --branch`` and shallow-clone state.
 
-    The branch name and every listed path are rendered through the redactor (the two-column
-    status code stays as is), so a registered value in a name is withheld here too.
+    Reads NUL-delimited records so a filename is never split on arrow text or matched in Git's
+    quoted spelling. The branch name and every complete path (both rename endpoints) go through
+    the redactor before the arrow or status code is added. A git or parse failure raises
+    RuntimeError (fail closed: never a clean-looking line).
     """
     show = _shower(root, redactor)
-    warnings: list[str] = []
-    status = run_git(root, "status", "--short", "--branch")
+    status = run_git_bytes(root, "status", "--porcelain=v1", "-z", "--branch")
     if status.returncode != 0:
-        return [f"git status failed: {show(status.stderr.strip())}"]
-    lines = status.stdout.strip().splitlines()
-    rendered = [
-        f"{line[:3]}{show(line[3:])}" if line[:3] == "## " or line[2:3] == " " else show(line)
-        for line in lines
-    ]
-    warnings.append("\n".join(rendered))
+        raise RuntimeError(f"git status failed: {show(os.fsdecode(status.stderr).strip())}")
+    try:
+        records = parse_status_z(status.stdout)
+    except ValueError as exc:
+        raise RuntimeError(f"git status output unreadable: {exc}") from exc
+    warnings = ["\n".join(_render_status_record(r, show) for r in records)]
     shallow = run_git(root, "rev-parse", "--is-shallow-repository")
     if shallow.returncode == 0:
         warnings.append(f"shallow={shallow.stdout.strip()}")
@@ -1296,7 +1414,12 @@ def main() -> int:
         )
     )
 
-    for line in report_status(root, redactor):
+    try:
+        status_lines = report_status(root, redactor)
+    except RuntimeError as exc:
+        errors.append(str(exc))
+        status_lines = []
+    for line in status_lines:
         print(f"INFO: {line}")
 
     if errors:
