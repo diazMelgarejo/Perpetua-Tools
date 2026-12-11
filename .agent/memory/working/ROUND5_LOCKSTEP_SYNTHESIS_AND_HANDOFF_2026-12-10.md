@@ -34,8 +34,8 @@ Full orama suite on `84a683a0`: 5682 passed; the 4 remaining failures fail ident
 
 ## Perpetua-Tools #535 (consumer)
 
-PT-only commits: one registry snapshot per hygiene run and NUL-safe tracked paths (`eccb444`); every
-hygiene path through the run's redactor (`7018525`); nine provisional lessons from this round.
+PT-only commits: one registry snapshot per hygiene run and NUL-safe tracked paths (`d72af507`); every
+hygiene path through the run's redactor (`bfe1af2b`); nine provisional lessons from this round.
 Canonical guard files are synced from orama `84a683a0` with explicit-target parity before the push.
 
 ## Merge-state contract (operator decision, implemented)
@@ -44,6 +44,11 @@ Before publication, the presence, type and bytes of MERGE_HEAD, MERGE_MODE and M
 with the snapshot, and a change refuses the commit. After publication each file is removed only if it
 is still identical; otherwise the commit SHA is printed and the helper exits 3 with "published <sha>;
 merge-state cleanup pending: <files> (do not retry the commit)". No helper lock is used.
+
+Precondition (the operator's, not enforced by the helper): exclusive ownership of the worktree and its
+merge state while `scripts/git/commit-clean.sh` runs (see its header comment). The final validation
+happens before commit-tree and ref publication, and cleanup reads each merge file separately before
+removing it, so a concurrent merge or abort in that window is narrowed, not excluded.
 
 ## Residuals and limits
 
