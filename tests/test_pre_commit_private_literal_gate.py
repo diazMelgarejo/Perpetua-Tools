@@ -232,9 +232,15 @@ def foreign_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Foreign:
 
 
 @pytest.fixture
-def repo_under_foreign_git_dir(foreign_repo: Foreign, repo: Path) -> Path:
-    """``repo`` set up strictly after ``foreign_repo`` (explicit dependency on it)."""
-    return repo
+def repo_under_foreign_git_dir(foreign_repo: Foreign, request: pytest.FixtureRequest) -> Path:
+    """``repo`` set up strictly after ``foreign_repo``.
+
+    Listing both as parameters would make them sibling fixtures, whose order pytest does not
+    guarantee. Requesting ``repo`` in the body runs it only once ``foreign_repo`` (and its
+    inherited GIT_DIR and baseline) already exists.
+    """
+    del foreign_repo  # requested only so that it is set up first
+    return request.getfixturevalue("repo")
 
 
 def test_inherited_git_dir_does_not_leak_into_the_fixture_or_hook(
