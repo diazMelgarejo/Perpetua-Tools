@@ -110,15 +110,25 @@ def fetch(path: str, snap: str, index: Index, unmerged: set[str]) -> str:
     return data.decode("utf-8", "replace")
 
 
-def walk(path: str, kind: str, chain: tuple[str, ...], snap: str, index: Index, unmerged: set[str]):
-    """Materialize a configuration file and its `extends` chain; returns the file's options (or None)."""
+def walk(path: str, kind: str, chain: tuple[str, ...], snap: str, index: Index, unmerged: set[str],
+         staged: frozenset[str] = frozenset()):
+    """Materialize a configuration file and its `extends` chain; returns the file's options (or None).
+
+    A Markdown `extends` target that is not itself staged is refused: the snapshot is enumerated with
+    '**/*.md', so the unstaged file would be linted as if it were part of the commit. Keeping it out
+    would need negated globs for an arbitrary path, a second glob engine this gate deliberately lacks.
+    """
     if path in chain:
         die("extends cycle: %s" % " -> ".join(chain + (path,)))
     if len(chain) > 32:
         die("extends chain deeper than 32 files at %r" % path)
+    if kind == "dep" and path.endswith(".md") and path not in staged:
+        die("config dependency %r is a Markdown file that is not staged; the snapshot would lint it as a "
+            "document of this commit. Point extends at a .json/.jsonc/.yaml file, or stage the Markdown "
+            "file" % path)
     options, refs = read_config(fetch(path, snap, index, unmerged), path, kind)
     for ref in refs:
-        walk(resolve_extends(path, ref), "dep", chain + (path,), snap, index, unmerged)
+        walk(resolve_extends(path, ref), "dep", chain + (path,), snap, index, unmerged, staged)
     return options
 
 
@@ -184,15 +194,28 @@ def write_recorder(work: str) -> None:
         json.dump({"customRules": [recorder]}, handle)
 
 
+def write_package_options(snap: str, options: dict | None) -> None:
+    """Hand the root package.json options to the linter as a root ``.markdownlint-cli2.jsonc``.
+
+    markdownlint-cli2 reads the package.json key only up to some releases (0.24.2 no longer does), so
+    the gate would otherwise lint under different rules depending on the runner on PATH. The synthetic
+    file carries the same options object that the gate validated; it exists only in the snapshot and
+    only when the index has no root CLI2 options file of its own.
+    """
+    with open(os.path.join(snap, ".markdownlint-cli2.jsonc"), "w", encoding="utf-8") as handle:
+        json.dump(options or {}, handle)
+
+
 def materialize(snap: str, work: str) -> None:
     """Materialize the configuration (and the recorder) from the index; see the module docstring."""
     index, unmerged = load_index()
     staged, dirs = staged_dirs(work)
+    staged_set = frozenset(staged)
     root_options = None
     for directory in sorted(dirs):
         options_path = active(directory, CLI2, index, unmerged)
         if options_path:
-            found_options = walk(options_path, "cli2", (), snap, index, unmerged)
+            found_options = walk(options_path, "cli2", (), snap, index, unmerged, staged_set)
             if directory == "":
                 root_options = found_options
         elif directory == "" and "package.json" in index:
@@ -202,10 +225,11 @@ def materialize(snap: str, work: str) -> None:
             except ValueError:
                 die("cannot parse the root package.json")
             if isinstance(package, dict) and "markdownlint-cli2" in package:
-                root_options = walk("package.json", "pkg", (), snap, index, unmerged)
+                root_options = walk("package.json", "pkg", (), snap, index, unmerged, staged_set)
+                write_package_options(snap, root_options)
         config = active(directory, MDL, index, unmerged)
         if config:
-            walk(config, "mdl", (), snap, index, unmerged)
+            walk(config, "mdl", (), snap, index, unmerged, staged_set)
 
     # Progress. The linter prints "Linting: N file(s)" unless the ROOT options say noProgress (nested
     # options never do). The root options override --config (measured: mergeOptions(argv, root)), so the
@@ -236,6 +260,10 @@ def verify(snap: str, work: str) -> None:
 
     silent = os.path.exists(os.path.join(work, "no_progress"))
     loaded = os.path.exists(os.path.join(work, "recorder.loaded"))
+    if not loaded:
+        # The recorder loads once per real run, even when every file is ignored. A count line alone can be
+        # printed by anything, so without the marker nothing shows that the linter ran the gate's rules.
+        refuse("the gate's recorder never ran, so nothing shows that the linter checked anything")
     counts = [line for line in lines if line.startswith("Linting:")]
     count = None
     if counts or not silent:
@@ -247,11 +275,6 @@ def verify(snap: str, work: str) -> None:
         if not found:
             refuse("linter count line is malformed: %r" % counts[0])
         count = int(found.group(1))
-    elif not loaded:
-        # Silence was requested (the staged root options set noProgress), so a missing count line proves
-        # neither success nor failure. The recorder, loaded by every real run, is the evidence instead.
-        refuse("the linter printed no progress line (noProgress is set) and the gate's recorder never ran, "
-               "so nothing shows that it checked anything")
 
     relative = []
     for path in processed:

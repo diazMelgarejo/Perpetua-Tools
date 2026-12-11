@@ -118,7 +118,7 @@ run_in_repo() {
 # removes), fails when its enumeration fails, treats every path as data (a leading dash is not an
 # option), and does NOT model config ignores (every enumerated file is processed). It prints
 # exactly one count line, and appends each processed absolute path, NUL-terminated, to
-# $ORAMA_MDLINT_RECORD when set. Always: any processed file containing BADLINT, or whose path
+# $ORAMA_MDLINT_RECORD when set, and writes the recorder load marker to $ORAMA_MDLINT_LOADED when set. Always: any processed file containing BADLINT, or whose path
 # equals $CC_LINT_BAD_FILE, is a violation (message on stderr, exit 1); the root config must be in
 # the snapshot (docs/* also needs docs/.markdownlint.json). Observation knobs (environment):
 #   CC_LINT_ARGS=file   the gate's argv after --no-globs/--config, NUL-terminated
@@ -148,6 +148,8 @@ fi
 shift 3
 [[ "${1:-}" == '**/*.md' ]] || { echo "stub-lint: first glob must be **/*.md" >&2; exit 2; }
 [[ -e .markdownlint-cli2.jsonc ]] || { echo "stub-lint: root config missing" >&2; exit 3; }
+# Like the real recorder rule, note that the lint stage was reached (the verifier requires the marker).
+[[ -z "${ORAMA_MDLINT_LOADED:-}" ]] || printf '1' >"$ORAMA_MDLINT_LOADED"
 [[ -z "${CC_LINT_ARGS:-}" ]] || for a in "$@"; do printf '%s\0' "$a" >>"$CC_LINT_ARGS"; done
 here="$(pwd -P)"
 found=()

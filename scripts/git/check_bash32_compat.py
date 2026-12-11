@@ -182,10 +182,18 @@ class _Lexer:
         """Return the innermost open construct (``base`` outside any quoting or expansion)."""
         return self.stack[-1] if self.stack else "base"
 
-    def _emit(self, text: str, static: str | None = None) -> None:
-        """Append masked ``text`` (and its static view) and advance the command-position state."""
+    def _emit(self, text: str, static: str | None = None, escaped: bool = False) -> None:
+        """Append masked ``text`` (and its static view) and advance the command-position state.
+
+        ``escaped`` marks a masked backslash escape: the blank in ``text`` is only the rule
+        view, so for word tracking it is a word constituent, never a word boundary.
+        """
         self.out.append(text)
         self.sout.append(text if static is None else static)
+        if escaped:
+            self.word += "\\"
+            self.after_in = False
+            return
         for ch in text:
             if ch.isspace():
                 self._end_word()
@@ -371,7 +379,7 @@ class _Lexer:
             joined = src[self.i + 1:self.i + 2] == "\n"
             self.line += joined
             if not joined:  # backslash-newline joins words: emit nothing
-                self._emit(" ", _OPAQUE)
+                self._emit(" ", _OPAQUE, escaped=True)
             self.i += 2
         elif ch == "'":
             self._single_quote()

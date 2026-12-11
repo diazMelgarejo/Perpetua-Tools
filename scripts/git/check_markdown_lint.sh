@@ -34,14 +34,20 @@
 #    file is ignored) and whose processed set is verified exactly as above. A count that appears
 #    anyway is still validated.
 #
+# The index is copied ONCE at the start and every Git read (the staged blobs here, the configuration in
+# markdown_lint_snapshot.py) uses that copy, so a concurrent `git add` cannot pair a document with a
+# different version's configuration.
 # Configuration dependencies are read from the same index, never from the worktree: for the root and
 # every ancestor directory of a staged file, the active .markdownlint-cli2.{jsonc,yaml} and
 # .markdownlint.{jsonc,json,yaml,yml} (plus a root package.json that carries a "markdownlint-cli2"
-# key) and the whole chain of repository-local `extends` files they name. A missing, deleted,
+# key, which is handed to the linter as a root .markdownlint-cli2.jsonc so every release honors it) and
+# the whole chain of repository-local `extends` files they name. A missing, deleted,
 # unmerged or symlinked dependency, an `extends` that leaves the repository (absolute, ~, ../ above
 # the root), a package-name `extends`, a cycle, and an executable config (.cjs/.mjs, which the linter
-# would execute) are all refused with a message; nothing is guessed. Not supported by design: the
-# linter's "gitignore" option (the snapshot has no .gitignore).
+# would execute) are all refused with a message; nothing is guessed. So are a Markdown `extends`
+# target that is not staged (the snapshot enumeration would lint it) and the options the snapshot
+# cannot honor: an enabled "fix" (it would rewrite throwaway copies) and an enabled "gitignore" (the
+# snapshot has no ignore files).
 #
 # ONE CONFIGURATION READER. Every staged configuration (JSONC, YAML, the package.json key, each
 # `extends` dependency) is interpreted before the CLI runs by one reader per syntax, never by a
@@ -64,9 +70,39 @@ cd "$ROOT" || exit 1
 # Work area: NUL listings captured from git (so a failing git command is seen, which a process
 # substitution would hide) and the snapshot dir the linter runs in.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/check_markdown_lint.XXXXXX")" || exit 1
+# A relative TMPDIR (it names a directory under the repository root, where this script now is) would
+# leave WORK relative, and the linter runs after a cd into SNAP: resolve it once, before anything is
+# derived from it, and point the cleanup trap at that same absolute directory.
+if ! WORK_ABS="$(cd -- "$WORK" 2>/dev/null && pwd)" || [ -z "$WORK_ABS" ]; then
+  rm -rf -- "$WORK"
+  echo "check_markdown_lint: cannot resolve the scratch directory ${WORK}; not linting" >&2
+  exit 1
+fi
+WORK="$WORK_ABS"
 trap 'rm -rf -- "$WORK"' EXIT
 SNAP="$WORK/snap"
 mkdir -p "$SNAP" || exit 1
+
+# One frozen index. The pre-commit hook does not freeze the index, so a concurrent `git add` between
+# the blob listing below and the configuration read in markdown_lint_snapshot.py could pair a document
+# with another version's configuration. Copy the index once (as commit-clean does) and point every
+# later Git command, here and in the Python helper, at that private copy. This makes the gate's
+# inputs coherent; it does not lock native Git out of later writes.
+index_path="$(git rev-parse --git-path index)" || {
+  echo "check_markdown_lint: cannot locate the index; not linting" >&2
+  exit 1
+}
+case "$index_path" in
+  /*) ;;
+  *) index_path="$PWD/$index_path" ;;
+esac
+if [ -e "$index_path" ] || [ -L "$index_path" ]; then
+  if [ ! -f "$index_path" ] || ! cp -- "$index_path" "$WORK/snapshot-index"; then
+    echo "check_markdown_lint: cannot read the index ${index_path}; not linting" >&2
+    exit 1
+  fi
+fi
+export GIT_INDEX_FILE="$WORK/snapshot-index"
 
 # Collect changed .md blobs: "<blob id> <path>" pairs, regular files only. An empty successful
 # diff is a pass; a failing diff (for example an unreadable diff.orderFile) fails the gate.

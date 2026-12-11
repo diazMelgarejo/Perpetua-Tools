@@ -108,6 +108,19 @@ def test_pattern_terminating_paren_still_does_not_close_substitution() -> None:
     assert found and found[0][0] == 2
 
 
+def test_escaped_blank_stays_inside_case_selector_word() -> None:
+    """``case a\\ in in esac``: the escaped blank belongs to the selector, so ``esac`` closes the case."""
+    src = "cat <<EOF\n$(case a\\ in in esac)\nmapfile -t rows < f\nEOF\n"
+    assert mod.scan_script(src, {1, 2, 3, 4}) == []
+
+
+def test_real_top_level_mapfile_is_still_flagged_after_escaped_selector() -> None:
+    """Positive control: a real ``mapfile`` command after an escaped-selector case is reported."""
+    src = "x=$(case a\\ in in esac)\nmapfile -t rows < f\n"
+    found = mod.scan_script(src, {1, 2})
+    assert found and found[0][0] == 2
+
+
 # --- round 5: bounded scaling (operation counts, never wall-clock) -----------------------
 
 

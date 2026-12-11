@@ -263,11 +263,14 @@ fi
 # against Git itself, not assumed): the file Git reads from sub/ is "$h/rel-index".
 cp "$alt" "$h/rel-index"
 git_sees="$(cd "$h/sub" && GIT_INDEX_FILE=rel-index git rev-parse --path-format=absolute --git-path index)"
+# Git reports the physical path; on macOS the temp root (/var/folders/...) is a symlink to
+# /private/var/..., so compare against the fixture's physical directory, not the spelled one.
+h_phys="$(cd "$h" && pwd -P)"
 snap_state "$h" "$h/rel-index"
 cc_env=(GIT_INDEX_FILE=rel-index)
 cc_at "$h/sub" "$h.rel" -m "relative alt index"
 cc_env=()
-if [[ "$git_sees" == "$h/rel-index" ]] && refused "$h" "$h/rel-index" "$h.rel" 'nothing staged' \
+if [[ "$git_sees" == "$h_phys/rel-index" ]] && refused "$h" "$h/rel-index" "$h.rel" 'nothing staged' \
   && [[ "$(fsha "$h/.git/index")" == "$def_before" ]]; then
   pass "relative GIT_INDEX_FILE selects the index a direct Git command from the same directory selects"
 else

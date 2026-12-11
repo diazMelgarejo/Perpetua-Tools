@@ -117,10 +117,12 @@ def parse_yaml(text: str, path: str) -> Any:
     """Parse the supported YAML subset into Python values; every other form is refused by name."""
 
     def bad(why: str, number: int | None = None) -> NoReturn:
+        """Refuse the file: name the unsupported YAML form and, when known, its line number."""
         where = "" if number is None else " (line %d)" % number
         die("unsupported YAML in %r%s: %s; use JSONC or a plainer YAML form" % (path, where, why))
 
     def resolve(plain: str) -> Any:
+        """Type a plain (unquoted) scalar the YAML 1.2 core way: null, bool, int, float or string."""
         if plain in YAML_NULLS:
             return None
         if plain in ("true", "True", "TRUE"):
@@ -181,11 +183,13 @@ def parse_yaml(text: str, path: str) -> Any:
         bad("a quoted scalar continued on the next line", number)
 
     def skip(s: str, i: int) -> int:
+        """Index of the first character at or after ``i`` that is not a space or a tab."""
         while i < len(s) and s[i] in " \t":
             i += 1
         return i
 
     def only_comment(rest: str, number: int) -> None:
+        """Accept only whitespace or a ' #' comment after a value; anything else is refused."""
         stripped = rest.strip()
         if stripped and not (stripped.startswith("#") and rest[:1] in " \t"):
             bad("unexpected text after a value", number)
@@ -296,7 +300,9 @@ def parse_yaml(text: str, path: str) -> Any:
             bad("an empty or commented mapping key", number)
         if key == "<<":
             bad("a merge key", number)
-        return key, content[found.end():]
+        # From just after the colon, so a comment right after it ('key: # note') keeps its leading
+        # space and is recognized as a comment rather than read as the scalar '# note'.
+        return key, content[found.start() + 1:]
 
     if text.startswith("﻿"):
         text = text[1:]
@@ -327,6 +333,7 @@ def parse_yaml(text: str, path: str) -> Any:
     pos = [0]
 
     def node(indent: int) -> Any:
+        """Parse the block collection (sequence or mapping) that starts at the current line."""
         number, here, content = lines[pos[0]]
         if content == "-" or content.startswith("- "):
             return sequence(here)
@@ -339,6 +346,7 @@ def parse_yaml(text: str, path: str) -> Any:
         return None
 
     def sequence(indent: int) -> list[Any]:
+        """Parse a block sequence whose '- ' entries sit at ``indent``."""
         items = []
         while pos[0] < len(lines):
             number, here, content = lines[pos[0]]
@@ -355,6 +363,7 @@ def parse_yaml(text: str, path: str) -> Any:
         return items
 
     def mapping(indent: int) -> dict[str, Any]:
+        """Parse a block mapping whose keys sit at ``indent``; repeated keys are refused."""
         result = {}
         while pos[0] < len(lines):
             number, here, content = lines[pos[0]]
@@ -440,6 +449,14 @@ def options_of(obj: Any, path: str, kind: str) -> dict[str, Any]:
         if key in options:
             die("staged config %s sets %s (module loading escapes the snapshot); remove it "
                 "(the gate-owned recorder is the only allowed custom rule)" % (what, key))
+    if js_truthy(options.get("fix")):
+        die("staged config %s enables fix; the gate lints a throwaway snapshot, so fixes would never reach "
+            "your files. Set fix to false, apply the fixes in your working tree and stage them, then retry"
+            % what)
+    if js_truthy(options.get("gitignore")):
+        die("staged config %s enables gitignore, but the snapshot holds no .gitignore or other ignore "
+            "files, so it cannot be honored; set gitignore to false and list the paths in the ignores "
+            "option instead" % what)
     config = options.get("config")
     if config is not None and not isinstance(config, dict):
         die("config in %s must be an object (a mapping of rules)" % what)

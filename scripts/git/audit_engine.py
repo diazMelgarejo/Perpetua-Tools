@@ -36,6 +36,7 @@ class AttributionCheckError(Exception):
 
 @dataclass(frozen=True)
 class ClassificationResult:
+    """Verdict of classifying one identity: whether it is approved, why, and which rule matched."""
     approved: bool
     reason: str
     matched_kind: str = ""
@@ -43,12 +44,14 @@ class ClassificationResult:
 
 @dataclass(frozen=True)
 class IdentityCheckResult:
+    """Outcome of checking the configured git identity: approval, exit code and messages to print."""
     approved: bool
     exit_code: int
     messages: tuple[str, ...]
 
 
 def _engine_dir() -> Path:
+    """Return the directory that holds this engine and its sibling policy and helper files."""
     return Path(__file__).resolve().parent
 
 
@@ -87,7 +90,55 @@ def openclaw_workspace_root(root: Path) -> Path:
     return root
 
 
+_INLINE_COMMENT = re.compile(r"\s#")
+
+
+def _parse_quoted_value(raw: str) -> str:
+    """Parse a leading double-quoted registry value (``\\"`` and ``\\\\`` are the only escapes).
+
+    Mirrors ``private_literal_gate._parse_quoted``. Raises ``ValueError`` when the quote never
+    closes or text other than whitespace or a whitespace-delimited ``# note`` follows it.
+    """
+    chars: list[str] = []
+    index = 1
+    while index < len(raw):
+        char = raw[index]
+        if char == "\\" and index + 1 < len(raw) and raw[index + 1] in '"\\':
+            chars.append(raw[index + 1])
+            index += 2
+            continue
+        if char == '"':
+            rest = raw[index + 1:]
+            if not rest.strip() or (rest[0].isspace() and rest.lstrip().startswith("#")):
+                return "".join(chars)
+            raise ValueError("unexpected text after closing quote")
+        chars.append(char)
+        index += 1
+    raise ValueError("unterminated quoted value")
+
+
+def _parse_registry_value(raw: str) -> str:
+    """Return the value for the text after ``=``, per the private-literal registry grammar.
+
+    A quoted value is literal. An unquoted value ends at the first ``#`` preceded by
+    whitespace; an embedded ``#`` with no whitespace before it is part of the value.
+    Raises ``ValueError`` for a malformed quoted value.
+    """
+    stripped = raw.strip()
+    if stripped.startswith('"'):
+        return _parse_quoted_value(stripped)
+    match = _INLINE_COMMENT.search(raw)
+    return raw[: match.start()].strip() if match else stripped
+
+
 def private_literal_values(root: Path, key: str) -> list[str]:
+    """Return the non-empty registry values stored for ``key`` (empty when no registry exists).
+
+    The registry is ``OPENCLAW_VERBOTEN_LITERALS`` or ``.verboten-literals.local`` at the
+    workspace root. Whole-line ``#`` comments are skipped; values follow the gate grammar
+    (see ``_parse_registry_value``); a malformed quoted value is never stored. An unreadable
+    registry yields no values; an unresolvable workspace raises ``IdentityPolicyError``.
+    """
     configured_path = os.getenv("OPENCLAW_VERBOTEN_LITERALS")
     path = Path(configured_path) if configured_path else openclaw_workspace_root(root) / ".verboten-literals.local"
     if not path.is_file():
@@ -99,20 +150,23 @@ def private_literal_values(root: Path, key: str) -> list[str]:
         return []
     for raw in lines:
         raw = raw.strip()
-        # Only whole-line comments are skipped (as in private_literal_gate): a ``#`` inside a
-        # value is part of the value.
+        # Whole-line comments are skipped (as in private_literal_gate); see _parse_registry_value.
         if not raw or raw.startswith("#") or "=" not in raw:
             continue
-        raw_key, value = raw.split("=", 1)
+        raw_key, raw_value = raw.split("=", 1)
         if raw_key.strip() != key:
             continue
-        value = "".join(value.split())
+        try:
+            value = _parse_registry_value(raw_value)
+        except ValueError:
+            continue  # a malformed quoted value is never stored
         if value:
             values.append(value)
     return values
 
 
 def _validate_policy_data(data: dict) -> None:
+    """Validate the shape of decoded policy JSON; raise ``IdentityPolicyError`` on any violation."""
     # Container-type guards first, before any iteration -- valid JSON can
     # still have the wrong SHAPE (e.g. human_identities as an int,
     # repo_bot_identities as a list instead of a mapping). Without these
@@ -130,6 +184,7 @@ def _validate_policy_data(data: dict) -> None:
     seen_emails: set[str] = set()
 
     def _track(email: str, label: str) -> None:
+        """Record ``email`` (case-folded) and reject empty, non-string or duplicate values for ``label``."""
         if not isinstance(email, str) or not email:
             raise IdentityPolicyError(f"{label} must be a non-empty string")
         key = email.casefold()
@@ -195,6 +250,7 @@ def _validate_policy_data(data: dict) -> None:
 
 
 def load_policy(policy_path: Optional[Path] = None) -> dict:
+    """Load and validate the identity policy JSON (default: the one beside this engine)."""
     path = policy_path or (_engine_dir() / _POLICY_FILENAME)
     if not path.is_file():
         raise IdentityPolicyError(f"identity policy file missing: {path}")
@@ -218,6 +274,7 @@ def load_policy(policy_path: Optional[Path] = None) -> dict:
 
 
 def _env_approved_emails() -> set[str]:
+    """Return extra approved emails from ``ORAMA_APPROVED_EMAILS``, ignoring wildcards; empty in CI unless overridden."""
     if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("ORAMA_ALLOW_IDENTITY_ENV_OVERRIDE") != "1":
         return set()
     raw = os.getenv("ORAMA_APPROVED_EMAILS", "")
@@ -240,6 +297,7 @@ def _private_identity_ok(
     *,
     email_only: bool,
 ) -> bool:
+    """Return True when the identity matches the private ``owner_gmail`` registry values (name too unless ``email_only``)."""
     private_emails = {v.casefold() for v in private_literal_values_fn(root, "owner_gmail")}
     if email.casefold() not in private_emails:
         return False
@@ -268,6 +326,7 @@ def _normalize_github_noreply_email(email: str) -> str:
 
 
 def _repo_bot_approved(email: str, repo_bots: list[str]) -> bool:
+    """Return True when ``email`` (GitHub noreply-normalised) is one of the repo bot identities."""
     normalized = _normalize_github_noreply_email(email)
     return normalized in {_normalize_github_noreply_email(b) for b in repo_bots}
 
@@ -364,6 +423,7 @@ def is_approved_identity(
 
 
 def is_cursor_agent_context(name: str, email: str) -> bool:
+    """Return True when the environment or the identity indicates a Cursor agent."""
     for var in ("CURSOR_AGENT", "CURSOR_TRACE_ID", "CURSOR_SESSION_ID"):
         if os.getenv(var):
             return True
@@ -381,6 +441,7 @@ def check_configured_identity(
     policy_path: Optional[Path] = None,
     private_literal_values_fn: Optional[Callable[[Path, str], list[str]]] = None,
 ) -> IdentityCheckResult:
+    """Check the repo's configured ``user.name``/``user.email`` against the policy and return the result."""
     proc = subprocess.run(
         ["git", "-C", str(repo_root), "config", "user.name"],
         capture_output=True,
@@ -436,6 +497,7 @@ def check_configured_identity(
 
 
 def _run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``git -C repo_root *args`` capturing text output, without raising on failure."""
     return subprocess.run(
         ["git", "-C", str(repo_root), *args],
         capture_output=True,
@@ -446,6 +508,7 @@ def _run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 @dataclass(frozen=True)
 class _CommitMetadata:
+    """Author, committer, body and subject line read from one commit."""
     body: str
     author_email: str
     author_name: str
@@ -523,6 +586,7 @@ def _bash_banned_attribution_hit(
     cn_lc: str,
     body_lc: str,
 ) -> bool:
+    """Return True when the shell banned-attribution library flags any lower-cased commit field."""
     lib = _engine_dir() / "banned_attribution_lib.sh"
     # lib and repo_root passed as positional args ($6/$7), same as the
     # other 5 values -- never interpolated into the script text itself.
@@ -561,6 +625,7 @@ def _bash_banned_attribution_hit(
 
 
 def _coauthor_policy_ok(repo_root: Path, body: str) -> bool:
+    """Run the commit-message hook over ``body``; raise ``AttributionCheckError`` if the hook is unusable."""
     hook = repo_root / "scripts/git/check_commit_message.sh"
     if not hook.is_file() or not os.access(hook, os.X_OK):
         raise AttributionCheckError(
@@ -587,6 +652,7 @@ def _coauthor_policy_ok(repo_root: Path, body: str) -> bool:
 
 
 def _preferred_bot_label(repo_root: Path, policy: dict) -> str:
+    """Return the first configured bot identity for the repo, or ``any`` when none is configured."""
     bots = policy.get("repo_bot_identities", {}).get(repo_root.name, [])
     if not bots:
         return "any"
@@ -600,6 +666,7 @@ def _audit_ref(
     policy_path: Optional[Path],
     private_literal_values_fn: Optional[Callable[[Path, str], list[str]]],
 ) -> str:
+    """Audit one ref and return its tab-separated result row (``MISSING`` when it does not resolve)."""
     sha_proc = _run_git(repo_root, "rev-parse", "-q", "--verify", ref)
     if sha_proc.returncode != 0:
         return f"{ref}\tMISSING\t-\t-\t-\t-\n"
@@ -642,6 +709,7 @@ def run_attribution_audit(
     policy_path: Optional[Path] = None,
     private_literal_values_fn: Optional[Callable[[Path, str], list[str]]] = None,
 ) -> int:
+    """Audit commit attribution for HEAD history or ``audit_range``; return the process exit code."""
     repo_root = repo_root.resolve()
     range_spec = audit_range or os.getenv("GIT_AUDIT_RANGE", "")
     include_context = (
@@ -706,6 +774,7 @@ def run_attribution_audit(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    """Parse ``argv``, run the chosen subcommand and return its exit code (1 on a policy error)."""
     parser = argparse.ArgumentParser(description="Unified git identity policy engine")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -728,6 +797,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
+    """Run the subcommand named in ``args`` (``configured-identity`` or ``audit``); 2 if unknown."""
     if args.command == "configured-identity":
         result = check_configured_identity(args.repo, cursor_scoped=args.cursor_scoped)
         for line in result.messages:
