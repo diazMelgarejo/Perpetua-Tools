@@ -1,0 +1,65 @@
+{
+  "id": "2383653e981c",
+  "key": "manual_238365",
+  "name": "manual_238365",
+  "claim": "Before pushing, run an AST docstring sweep (module, class, function and method, tests included) over every Python file the pull request adds or modifies. Review bots count every touched file, not only the changed functions.",
+  "conditions": [
+    "adds",
+    "ast",
+    "before",
+    "bots",
+    "changed",
+    "class",
+    "count",
+    "docstring",
+    "every",
+    "file",
+    "function",
+    "functions",
+    "included",
+    "method",
+    "modifies",
+    "module",
+    "only",
+    "over",
+    "pull",
+    "pushing",
+    "python",
+    "request",
+    "review",
+    "run",
+    "sweep",
+    "tests",
+    "touched"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:22.254581+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:22.254581+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:22.254581+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:22.435404+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: 35 functions in touched files lacked docstrings after the planned modules were done.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:22.254581+00:00"
+      ],
+      "lessons_sha": "92c8abfbf17d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:22.435393+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: 35 functions in touched files lacked docstrings after the planned modules were done.",
+  "supersedes": null
+}

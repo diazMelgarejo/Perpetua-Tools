@@ -1,0 +1,61 @@
+{
+  "id": "eae721141a5d",
+  "key": "manual_eae721",
+  "name": "manual_eae721",
+  "claim": "A test isolation fixture must clear every environment override that short-circuits the code under test (for example an explicit registry path that bypasses workspace discovery). Prove it with a test that sets the override before the fixture runs and asserts it is gone.",
+  "conditions": [
+    "asserts",
+    "before",
+    "bypasses",
+    "clear",
+    "code",
+    "discovery",
+    "environment",
+    "every",
+    "example",
+    "explicit",
+    "fixture",
+    "gone",
+    "isolation",
+    "override",
+    "path",
+    "prove",
+    "registry",
+    "runs",
+    "sets",
+    "short-circuits",
+    "test",
+    "under",
+    "workspace"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:22.906426+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:22.906426+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:22.906426+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:23.084326+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Perpetua-Tools 535 review: git_env kept an exported OPENCLAW_VERBOTEN_LITERALS, so workspace tests never reached discovery.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:22.906426+00:00"
+      ],
+      "lessons_sha": "acf8e0b2545d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:23.084315+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Perpetua-Tools 535 review: git_env kept an exported OPENCLAW_VERBOTEN_LITERALS, so workspace tests never reached discovery.",
+  "supersedes": null
+}

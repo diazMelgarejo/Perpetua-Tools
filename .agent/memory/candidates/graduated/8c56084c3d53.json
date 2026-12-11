@@ -1,0 +1,62 @@
+{
+  "id": "8c56084c3d53",
+  "key": "manual_8c5608",
+  "name": "manual_8c5608",
+  "claim": "A capability skip (for example a Git object format) must key on the tool's own unsupported-feature message, never on a generic failure or on a second probe failing too; disk, permission and configuration errors must fail the test.",
+  "conditions": [
+    "capability",
+    "configuration",
+    "disk",
+    "errors",
+    "example",
+    "fail",
+    "failing",
+    "failure",
+    "format",
+    "generic",
+    "git",
+    "key",
+    "message",
+    "never",
+    "object",
+    "own",
+    "permission",
+    "probe",
+    "second",
+    "skip",
+    "test",
+    "too",
+    "tool",
+    "unsupported-feature"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:23.218387+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:23.218387+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:23.218387+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:23.393692+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Perpetua-Tools 535 review: the SHA-256 fixture skipped whenever a probe also failed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:23.218387+00:00"
+      ],
+      "lessons_sha": "5c9a137663c9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:23.393674+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Perpetua-Tools 535 review: the SHA-256 fixture skipped whenever a probe also failed.",
+  "supersedes": null
+}

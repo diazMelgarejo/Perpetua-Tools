@@ -1,0 +1,60 @@
+{
+  "id": "73a7d713ebae",
+  "key": "manual_73a7d7",
+  "name": "manual_73a7d7",
+  "claim": "Never run a pre-push full suite with pytest -x or --maxfail when known failures exist: it stops at the first one, so the verdict covers only part of the suite. Run it whole and read every FAILED line.",
+  "conditions": [
+    "covers",
+    "every",
+    "exist",
+    "failed",
+    "failures",
+    "first",
+    "full",
+    "known",
+    "line",
+    "maxfail",
+    "never",
+    "one",
+    "only",
+    "part",
+    "pre-push",
+    "pytest",
+    "read",
+    "run",
+    "stops",
+    "suite",
+    "verdict",
+    "whole"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:20.009578+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:20.009578+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:20.009578+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:20.188520+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: a -x run was stopped and restarted without it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:20.009578+00:00"
+      ],
+      "lessons_sha": "8c85f0ec1a6e"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:20.188482+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: a -x run was stopped and restarted without it.",
+  "supersedes": null
+}

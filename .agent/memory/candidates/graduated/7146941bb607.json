@@ -1,0 +1,67 @@
+{
+  "id": "7146941bb607",
+  "key": "manual_714694",
+  "name": "manual_714694",
+  "claim": "When a gate delegates matching to a tool (ignore globs, include rules), prove the tool's skips with a second run that switches the exclusions off, rather than re-implementing the tool's matching. A path the second run processes was excluded by configuration; one it still skips needs an explicit inline reason or is refused.",
+  "conditions": [
+    "configuration",
+    "delegates",
+    "excluded",
+    "exclusions",
+    "explicit",
+    "gate",
+    "globs",
+    "ignore",
+    "include",
+    "inline",
+    "matching",
+    "needs",
+    "off",
+    "one",
+    "path",
+    "processes",
+    "prove",
+    "rather",
+    "re-implementing",
+    "reason",
+    "refused",
+    "rules",
+    "run",
+    "second",
+    "skips",
+    "still",
+    "switches",
+    "than",
+    "tool"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:21.920518+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:21.920518+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:21.920518+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:22.103764+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: the Markdown gate could list skipped files but not prove none was missed; a hand-rolled ignore matcher had been the earlier bug.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:21.920518+00:00"
+      ],
+      "lessons_sha": "b7000a270a05"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:22.103748+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: the Markdown gate could list skipped files but not prove none was missed; a hand-rolled ignore matcher had been the earlier bug.",
+  "supersedes": null
+}

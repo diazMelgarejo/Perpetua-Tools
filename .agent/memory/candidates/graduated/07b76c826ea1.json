@@ -1,0 +1,62 @@
+{
+  "id": "07b76c826ea1",
+  "key": "manual_07b76c",
+  "name": "manual_07b76c",
+  "claim": "gh api --paginate --jq EXPR applies EXPR to each page separately, so 'length' prints one number per page ('0' then '1'), which breaks an integer comparison and produced a false TIMEOUT in a monitor. Aggregate with --slurp or page explicitly with per_page=100&page=N.",
+  "conditions": [
+    "aggregate",
+    "api",
+    "applies",
+    "breaks",
+    "comparison",
+    "each",
+    "explicitly",
+    "expr",
+    "false",
+    "integer",
+    "length",
+    "monitor",
+    "number",
+    "one",
+    "page",
+    "paginate",
+    "per",
+    "per_page",
+    "prints",
+    "produced",
+    "separately",
+    "slurp",
+    "timeout",
+    "which"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:21.271119+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:21.271119+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:21.271119+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:21.447078+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 7: a review-wait monitor reported TIMEOUT while the review existed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:21.271119+00:00"
+      ],
+      "lessons_sha": "69e8e69b130a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:21.447065+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 7: a review-wait monitor reported TIMEOUT while the review existed.",
+  "supersedes": null
+}

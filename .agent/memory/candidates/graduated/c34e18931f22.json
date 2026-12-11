@@ -1,0 +1,61 @@
+{
+  "id": "c34e18931f22",
+  "key": "manual_c34e18",
+  "name": "manual_c34e18",
+  "claim": "An operator's explicit standing order is a direct instruction, not an agent's autonomous choice. When a review bot pushes back on text the operator dictated, decline with the source (the commit and the operator's words) and never present the bot's alternative to the operator as an option.",
+  "conditions": [
+    "agent",
+    "alternative",
+    "autonomous",
+    "back",
+    "bot",
+    "choice",
+    "commit",
+    "decline",
+    "dictated",
+    "direct",
+    "explicit",
+    "instruction",
+    "never",
+    "operator",
+    "option",
+    "order",
+    "present",
+    "pushes",
+    "review",
+    "source",
+    "standing",
+    "text",
+    "words"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:24.163776+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:24.163776+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:24.163776+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:24.340633+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 7: CodeRabbit objected to the operator-ordered input-synthesis default and later withdrew the finding after an evidence-backed decline.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:24.163776+00:00"
+      ],
+      "lessons_sha": "41e5cf527ef8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:24.340607+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 7: CodeRabbit objected to the operator-ordered input-synthesis default and later withdrew the finding after an evidence-backed decline.",
+  "supersedes": null
+}
