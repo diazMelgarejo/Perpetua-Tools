@@ -542,11 +542,14 @@ class PathRedactor:
             or any(pattern.search(text) for pattern in reg.phones)
         )
 
+    def _unsafe_display(self, text: str, escaped: str) -> bool:
+        """Check the original text, its slash-normalized form and its diagnostic spelling."""
+        return self._matches(text) or self._matches(text.replace("\\", "/")) or self._matches(escaped)
+
     def show(self, path: str) -> str:
         """Return the safe display form of ``path``: a stable label if it matches, else escaped."""
-        normalized = path.replace("\\", "/")
         escaped = escape_path(path)
-        if self._matches(path) or self._matches(normalized) or self._matches(escaped):
+        if self._unsafe_display(path, escaped):
             return self._labels.setdefault(path, f"<withheld-path-{len(self._labels) + 1}>")
         return escaped
 
@@ -570,7 +573,10 @@ class PathRedactor:
         for pattern in reg.phones:
             text = pattern.sub("<withheld-literal>", text)
         text = _PRIVATE_IP_SCRUB_RE.sub("<private-ip>", text)
-        return escape_path(text)
+        escaped = escape_path(text)
+        # Regex substitution can miss a multi-character Unicode casefold. Only
+        # return the remaining context if it passes the same check as a path.
+        return "<withheld-literal>" if self._unsafe_display(text, escaped) else escaped
 
 
 _PRIVATE_IP_SCRUB_RE = re.compile(

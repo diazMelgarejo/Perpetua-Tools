@@ -1,0 +1,53 @@
+{
+  "id": "39770404de90",
+  "key": "manual_397704",
+  "name": "manual_397704",
+  "claim": "A regression fixture must prove its injected fault reached the intended operation; assert the exact operand or invocation and include a negative control.",
+  "conditions": [
+    "assert",
+    "control",
+    "exact",
+    "fault",
+    "fixture",
+    "include",
+    "injected",
+    "intended",
+    "invocation",
+    "negative",
+    "operand",
+    "operation",
+    "prove",
+    "reached",
+    "regression"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:32:47.578281+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:32:47.578281+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:32:47.578281+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:32:48.039185+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 7 harness retesting exposed shims that could pass without the intended removal or second sort.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:32:47.578281+00:00"
+      ],
+      "lessons_sha": "0496fb4c1965"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:32:48.039162+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 7 harness retesting exposed shims that could pass without the intended removal or second sort.",
+  "supersedes": null
+}

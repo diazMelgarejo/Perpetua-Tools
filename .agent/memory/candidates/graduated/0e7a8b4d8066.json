@@ -1,0 +1,57 @@
+{
+  "id": "0e7a8b4d8066",
+  "key": "manual_0e7a8b",
+  "name": "manual_0e7a8b",
+  "claim": "Match an optional capability failure using the complete primary diagnostic for the requested capability in a fixed locale; unrelated paths, usage text and other algorithms must remain failures.",
+  "conditions": [
+    "algorithms",
+    "capability",
+    "complete",
+    "diagnostic",
+    "failure",
+    "failures",
+    "fixed",
+    "locale",
+    "match",
+    "optional",
+    "other",
+    "paths",
+    "primary",
+    "remain",
+    "requested",
+    "text",
+    "unrelated",
+    "usage",
+    "using"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:32:48.739880+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:32:48.739880+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:32:48.739880+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:32:49.087310+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PT object-format retesting found that a bad config path containing the option name was incorrectly skipped.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:32:48.739880+00:00"
+      ],
+      "lessons_sha": "95905a971c72"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:32:49.087293+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PT object-format retesting found that a bad config path containing the option name was incorrectly skipped.",
+  "supersedes": null
+}

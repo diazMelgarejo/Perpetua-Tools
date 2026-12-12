@@ -51,19 +51,20 @@ def _git_init(path: Path, object_format: str) -> subprocess.CompletedProcess[str
     """Run ``git init`` for ``object_format`` in ``path`` and return the completed process."""
     return subprocess.run(
         ["git", "-C", str(path), "init", "-q", f"--object-format={object_format}"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, env={**os.environ, "LC_ALL": "C"},
     )
 
 
-# What Git prints when it cannot create a repository in a given object format: an old Git without
-# the option, or one built without that hash. Only these messages excuse a skip.
-_UNSUPPORTED_FORMAT = ("unknown option", "unknown hash algorithm", "object-format", "object format")
-
-
-def _format_unsupported(stderr: str) -> bool:
-    """True when ``git init`` stderr says the object format itself is unsupported."""
-    text = stderr.lower()
-    return any(marker in text for marker in _UNSUPPORTED_FORMAT)
+def _format_unsupported(stderr: str, object_format: str) -> bool:
+    """Recognize Git's primary C-locale diagnostic for the requested hash or init option."""
+    first_line = stderr.partition("\n")[0]
+    option = f"object-format={object_format}"
+    return first_line in {
+        f"error: unknown option `{option}'",
+        f"error: unknown option '{option}'",
+        f"fatal: unknown hash algorithm '{object_format}'",
+        f"fatal: invalid value for '--object-format': '{object_format}'",
+    }
 
 
 def _init_repo(work: Path, object_format: str) -> None:
@@ -75,7 +76,7 @@ def _init_repo(work: Path, object_format: str) -> None:
     init = _git_init(work, object_format)
     if init.returncode == 0:
         return
-    if object_format != "sha1" and _format_unsupported(init.stderr):
+    if object_format != "sha1" and _format_unsupported(init.stderr, object_format):
         pytest.skip(f"this git does not support the {object_format} object format")
     pytest.fail(f"git init ({object_format}) failed: {init.stderr.strip()}")
 
@@ -395,6 +396,8 @@ def test_sha256_is_skipped_when_git_reports_the_format_unsupported(
     "fatal: cannot mkdir /no/such/dir: Permission denied",
     "fatal: could not create work tree dir 'repo': No space left on device",
     "fatal: bad config line 1 in file /tmp/empty-gitconfig",
+    "error: unknown option `unrelated'\nusage: git init [--object-format=<format>]",
+    "fatal: unknown hash algorithm 'sha999'",
 ])
 def test_sha256_io_and_config_errors_fail_instead_of_skipping(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stderr: str
@@ -414,3 +417,19 @@ def test_unsupported_format_message_never_excuses_sha1(
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: odd)
     with pytest.raises(pytest.fail.Exception):
         _init_repo(tmp_path, "sha1")
+
+
+def test_sha256_init_reports_bad_config_in_object_format_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real configuration failure retains its diagnostic even when its path names the option."""
+    for name in _local_env_vars():
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    directory = tmp_path / "object-format"
+    directory.mkdir()
+    config = directory / "broken.config"
+    config.write_text("[unterminated\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    with pytest.raises(pytest.fail.Exception, match="bad config line"):
+        _init_repo(directory, "sha256")

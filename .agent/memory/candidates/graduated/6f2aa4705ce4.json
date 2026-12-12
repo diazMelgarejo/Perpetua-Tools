@@ -1,0 +1,60 @@
+{
+  "id": "6f2aa4705ce4",
+  "key": "manual_6f2aa4",
+  "name": "manual_6f2aa4",
+  "claim": "When rsync is unavailable in a disposable environment, a Debian trixie rsync 3.5.0+ds1-0+deb13u2 package can be downloaded and extracted to a scratch directory; verify its executable and runtime dependencies before using it, and record the version used.",
+  "conditions": [
+    "before",
+    "deb13u2",
+    "debian",
+    "dependencies",
+    "directory",
+    "disposable",
+    "downloaded",
+    "ds1-0",
+    "environment",
+    "executable",
+    "extracted",
+    "package",
+    "record",
+    "rsync",
+    "runtime",
+    "scratch",
+    "trixie",
+    "unavailable",
+    "used",
+    "using",
+    "verify",
+    "version"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:31:29.460187+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:31:29.460187+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:31:29.460187+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:31:29.893759+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 9 convergence: apt package extraction supplied the required tool without changing the host installation.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:31:29.460187+00:00"
+      ],
+      "lessons_sha": "f3753e53406a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:31:29.893743+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 9 convergence: apt package extraction supplied the required tool without changing the host installation.",
+  "supersedes": null
+}

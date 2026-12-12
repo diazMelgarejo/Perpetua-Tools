@@ -83,19 +83,20 @@ mkdir -p "$tmp/second-sort"
 cat >"$tmp/second-sort/sort" <<'SHIM'
 #!/bin/sh
 # Succeed once (state file next to this shim), then fail every later call.
-state="$(dirname "$0")/calls"
-if [ -e "$state" ]; then exit 1; fi
-: >"$state"
+dir="$(dirname "$0")"
+if [ -e "$dir/first-ok" ]; then
+  : >"$dir/second-failed"
+  exit 1
+fi
 real="$(PATH="${SHIM_REAL_PATH}" command -v sort)"
-exec "$real" "$@"
+"$real" "$@" && : >"$dir/first-ok"
 SHIM
 chmod 0755 "$tmp/second-sort/sort"
-rm -f "$tmp/second-sort/calls"
 : >"$tmp/empty.a"
 : >"$tmp/empty.b"
 if SHIM_REAL_PATH="$PATH" PATH="$tmp/second-sort:$PATH" same_nul_records "$tmp/empty.a" "$tmp/empty.b"; then
   fail "same_nul_records must fail when only the second sort fails (two empty inputs reported equal)"
-elif [[ -e "$tmp/second-sort/calls" ]]; then
+elif [[ -e "$tmp/second-sort/first-ok" && -e "$tmp/second-sort/second-failed" ]]; then
   pass "same_nul_records: a failure of only the second sort fails the check"
 else
   fail "same_nul_records second-sort shim was never reached"

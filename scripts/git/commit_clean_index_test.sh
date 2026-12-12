@@ -237,6 +237,14 @@ fi
 }
 run_case g_absent_unborn case_g_absent_unborn
 
+# Stage one named file using a separate index initialized from the fixture's current commit.
+stage_in_separate_index() {
+  local repo="$1" index="$2" name="$3"
+  GIT_INDEX_FILE="$index" git -C "$repo" read-tree HEAD
+  printf '%s\n' "$name" >"$repo/$name"
+  GIT_INDEX_FILE="$index" git -C "$repo" add -- "$name"
+}
+
 # Contract: GIT_INDEX_FILE (absolute, relative, or ending in newlines) selects exactly the index Git itself would read; only that index is committed and no index file changes.
 case_h_git_index_file() {
 h="$cr/h"; make_fixture "$h"; mkdir -p "$h/sub"
@@ -296,11 +304,9 @@ fi
 nl_short="$h/.git/idxb"
 nl_mid="$h/.git/idxb"$'\n'
 nl_sel="$h/.git/idxb"$'\n\n'
-for pair in "$nl_short:sib-short.txt" "$nl_mid:sib-mid.txt" "$nl_sel:nl.txt"; do
-  GIT_INDEX_FILE="${pair%%:*}" git -C "$h" read-tree HEAD
-  printf '%s\n' "${pair##*:}" >"$h/${pair##*:}"
-  GIT_INDEX_FILE="${pair%%:*}" git -C "$h" add "${pair##*:}"
-done
+stage_in_separate_index "$h" "$nl_short" sib-short.txt
+stage_in_separate_index "$h" "$nl_mid" sib-mid.txt
+stage_in_separate_index "$h" "$nl_sel" nl.txt
 nl_tree="$(GIT_INDEX_FILE="$nl_sel" git -C "$h" write-tree)"
 def_before="$(fsha "$h/.git/index")"
 nl_before="$(fsha "$nl_short")|$(fsha "$nl_mid")|$(fsha "$nl_sel")"

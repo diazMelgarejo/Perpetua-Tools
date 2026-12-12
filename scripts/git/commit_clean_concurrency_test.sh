@@ -284,7 +284,9 @@ require_merge "$cbd" main feature
 mkdir -p "$cr/rmshim"
 cat >"$cr/rmshim/rm" <<'SHIM'
 #!/bin/sh
-case "$*" in *MERGE_MSG*) exit 1 ;; esac
+for path do
+  [ "$path" != "$SHIM_TARGET" ] || exit 1
+done
 exec "$SHIM_REAL_RM" "$@"
 SHIM
 chmod 0755 "$cr/rmshim/rm"
@@ -293,7 +295,7 @@ install_ref_hook "$cbd" "$cbd.act"
 cbd_gd="$(git -C "$cbd" rev-parse --absolute-git-dir)"
 cbd_tip="$(git -C "$cbd" rev-parse HEAD)"
 cc_rc=0
-run_in_repo "$cbd" env PATH="$cr/rmshim:$PATH" SHIM_REAL_RM="$(command -v rm)" bash "$cc" -m "merge, rm fails" >"$cbd.out" 2>"$cbd.err" || cc_rc=$?
+run_in_repo "$cbd" env PATH="$cr/rmshim:$PATH" SHIM_TARGET="$(git -C "$cbd" rev-parse --git-path MERGE_MSG)" SHIM_REAL_RM="$(command -v rm)" bash "$cc" -m "merge, rm fails" >"$cbd.out" 2>"$cbd.err" || cc_rc=$?
 cbd_new="$(git -C "$cbd" rev-parse main)"
 if cleanup_pending_basics "$cbd" "$cbd_tip" \
   && grep -qxF "commit-clean: published ${cbd_new}; merge-state cleanup pending: MERGE_MSG (do not retry the commit)" "$cbd.err" \
@@ -363,7 +365,6 @@ run_case bf_merge_state_read_failure case_bf_merge_state_read_failure
 case_bh_merge_head_trailing_newline() {
 cbh="$cr/trailing"; conc_fixture "$cbh"
 require_merge "$cbh" main feature
-printf '\n\n' >>"$cbh/.git/MERGE_HEAD"
 printf 'printf "\\n" >> .git/MERGE_HEAD\n' >"$cbh.act"
 cbh_tip="$(git -C "$cbh" rev-parse HEAD)"
 conc_run "$cbh" "$cbh.act" -m "newline appended mid-run"

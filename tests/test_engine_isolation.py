@@ -20,7 +20,8 @@ LOOPBACK_V6 = ":" * 2 + "1"
 def _host_supports_ipv6() -> bool:
     """True when the kernel can create an IPv6 socket; the guard runs only once a socket exists."""
     try:
-        socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        with socket.socket(socket.AF_INET6, socket.SOCK_STREAM):
+            pass
     except OSError:
         return False
     return True

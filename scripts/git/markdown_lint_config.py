@@ -457,14 +457,11 @@ def options_of(obj: Any, path: str, kind: str) -> dict[str, Any]:
         die("staged config %s enables gitignore, but the snapshot holds no .gitignore or other ignore "
             "files, so it cannot be honored; set gitignore to false and list the paths in the ignores "
             "option instead" % what)
-    config = options.get("config")
-    if config is not None and not isinstance(config, dict):
-        die("config in %s must be an object (a mapping of rules)" % what)
     return options
 
 
 def read_config(text: str, path: str, kind: str) -> tuple[dict[str, Any] | None, list[str]]:
-    """(options or None, [extends references]) of one staged configuration file."""
+    """Parse staged options and collect every rule config's repository-local dependency."""
     if kind == "cli2":
         how = "yaml" if path.endswith(".yaml") else "jsonc"
     elif kind == "pkg":
@@ -473,21 +470,32 @@ def read_config(text: str, path: str, kind: str) -> tuple[dict[str, Any] | None,
         how = "either"
     obj = parse_config(text, path, how)
     options = None
+    configs = [obj]
     if kind in ("cli2", "pkg"):
         options = options_of(obj, path, kind)
-        holder = options.get("config")
-    elif obj is None:
-        holder = None
-    elif isinstance(obj, dict):
-        holder = obj
-    else:
-        die("%r must be an object (a mapping of rules)" % path)
-    refs = holder.get("extends") if isinstance(holder, dict) else None
-    if not js_truthy(refs):
-        return options, []
-    if not isinstance(refs, str):
-        die("extends in %r must be a string" % path)
-    return options, [refs]
+        configs = [options.get("config")]
+        overrides = options.get("overrides")
+        if not js_truthy(overrides):
+            overrides = []
+        if not isinstance(overrides, list):
+            die("overrides in %r must be an array" % path)
+        for override in overrides:
+            if not isinstance(override, dict):
+                die("each override in %r must be an object" % path)
+            configs.append(override.get("config"))
+
+    refs = []
+    for config in configs:
+        if config is None:
+            continue
+        if not isinstance(config, dict):
+            die("config in %r must be an object (a mapping of rules)" % path)
+        ref = config.get("extends")
+        if js_truthy(ref):
+            if not isinstance(ref, str):
+                die("extends in %r must be a string" % path)
+            refs.append(ref)
+    return options, refs
 
 
 def resolve_extends(config: str, ref: str) -> str:

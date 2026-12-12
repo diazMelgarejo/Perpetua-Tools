@@ -164,10 +164,21 @@ if [[ "$cc_rc" -eq 0 && "$(cat "$n.out")" == "$(git -C "$n" rev-parse main)" ]] 
 else
   fail "NUL bytes in unchanged files (rc=${cc_rc}): $(tr '\n' ' ' <"$n.err" | cut -c1-300)"
 fi
-for bad in nul text; do
+for bad in nul text empty whitespace embedded comment blank-line missing blob; do
   n="$cr/badhead-$bad"; ms_fixture "$n"
   gd="$(git -C "$n" rev-parse --absolute-git-dir)"
-  if [[ "$bad" == nul ]]; then printf '\0' >>"$gd/MERGE_HEAD"; else printf 'not-an-object-id\n' >"$gd/MERGE_HEAD"; fi
+  parent="$(cat "$gd/MERGE_HEAD")"
+  case "$bad" in
+    nul) printf '\0' >>"$gd/MERGE_HEAD" ;;
+    text) printf 'not-an-object-id\n' >"$gd/MERGE_HEAD" ;;
+    empty) : >"$gd/MERGE_HEAD" ;;
+    whitespace) printf ' \n' >"$gd/MERGE_HEAD" ;;
+    embedded) printf '%s %s\n' "${parent:0:8}" "${parent:8}" >"$gd/MERGE_HEAD" ;;
+    comment) printf '%s#comment\n' "$parent" >"$gd/MERGE_HEAD" ;;
+    blank-line) printf '\n' >>"$gd/MERGE_HEAD" ;;
+    missing) printf '%040d\n' 0 >"$gd/MERGE_HEAD" ;;
+    blob) git -C "$n" hash-object -w --stdin <<<"not a commit" >"$gd/MERGE_HEAD" ;;
+  esac
   ms_save "$n"
   tip="$(git -C "$n" rev-parse main)"
   ms_run "$n" -- -m "malformed MERGE_HEAD"
@@ -181,6 +192,50 @@ for bad in nul text; do
 done
 }
 run_case q_malformed_metadata case_q_malformed_metadata
+
+# A closed stdout after publication must still report the published SHA and any pending files.
+case_closed_stdout() {
+  local mode n rc tip new
+  for mode in clean pending; do
+    n="$cr/$mode"; ms_fixture "$n"
+    if [[ "$mode" == pending ]]; then
+      ms_action "$n.act" 'printf "replacement\n" >"$gd/MERGE_MSG"'
+      install_ref_hook "$n" "$n.act"
+    fi
+    tip="$(git -C "$n" rev-parse HEAD)"
+    rc=0
+    run_in_repo "$n" env PATH="$cc_bin:$PATH" bash "$cc" -m "closed stdout" >&- 2>"$n.err" || rc=$?
+    new="$(git -C "$n" rev-parse HEAD)"
+    if [[ "$rc" -ne 3 || "$new" == "$tip" ]] ||
+      ! grep -qxF "commit-clean: published $new; could not write SHA to stdout (do not retry the commit)" "$n.err"; then
+      fail "closed stdout ($mode): rc=$rc, published SHA must be reported"
+    elif [[ "$mode" == pending ]] &&
+      ! grep -qxF "commit-clean: published $new; merge-state cleanup pending: MERGE_MSG (do not retry the commit)" "$n.err"; then
+      fail "closed stdout must also identify the pending merge file"
+    else
+      pass "closed stdout ($mode): status 3 with the published SHA and any pending cleanup"
+    fi
+  done
+}
+run_case closed_stdout case_closed_stdout
+
+# Exercise a real broken pipe as well as a closed descriptor: SIGPIPE must not terminate the
+# publisher before it reports the irreversible update. The reader closes before gates finish.
+case_broken_pipe() {
+  local n tip new rc
+  n="$cr/broken-pipe"; ms_fixture "$n"
+  tip="$(git -C "$n" rev-parse HEAD)"
+  rc=0
+  run_in_repo "$n" env PATH="$cc_bin:$PATH" bash "$cc" -m "broken pipe" 2>"$n.err" | (exit 0) || rc=$?
+  new="$(git -C "$n" rev-parse HEAD)"
+  if [[ "$rc" -eq 3 && "$new" != "$tip" ]] &&
+    grep -qxF "commit-clean: published $new; could not write SHA to stdout (do not retry the commit)" "$n.err"; then
+    pass "broken pipe: status 3 with the published SHA"
+  else
+    fail "broken pipe: rc=$rc, published SHA must be reported"
+  fi
+}
+run_case broken_pipe case_broken_pipe
 
 # A compare that ERRORS is not a mismatch: a cmp that starts failing (status 2) once the flag file
 # exists refuses before publication (naming the compare, not a change) and, after publication,
@@ -275,12 +330,16 @@ gd2="$(git -C "$l2" rev-parse --absolute-git-dir)"
 mkdir -p "$cr/rmshim"
 cat >"$cr/rmshim/rm" <<'SHIM'
 #!/bin/sh
-case "$*" in *MERGE_MSG*) cat "$SHIM_GD/MERGE_MSG" > "$SHIM_GD/MERGE_MSG.new" && mv "$SHIM_GD/MERGE_MSG.new" "$SHIM_GD/MERGE_MSG" && : > "$SHIM_RAN" ;; esac
+for path do
+  if [ "$path" = "$SHIM_TARGET" ]; then
+    cat "$path" > "$path.new" && mv "$path.new" "$path" && printf 'match\n' >> "$SHIM_RAN" || exit 1
+  fi
+done
 exec "$SHIM_REAL_RM" "$@"
 SHIM
 chmod 0755 "$cr/rmshim/rm"
-ms_run "$l2" PATH="$cr/rmshim:$cc_bin:$PATH" SHIM_GD="$gd2" SHIM_RAN="$cr/shim.ran" SHIM_REAL_RM="$(command -v rm)" -- -m "equal-content replacement before unlink"
-if [[ "$cc_rc" -eq 0 && -e "$cr/shim.ran" && "$(cat "$l2.out")" == "$(git -C "$l2" rev-parse main)" ]] \
+ms_run "$l2" PATH="$cr/rmshim:$cc_bin:$PATH" SHIM_TARGET="$(git -C "$l2" rev-parse --git-path MERGE_MSG)" SHIM_RAN="$cr/shim.ran" SHIM_REAL_RM="$(command -v rm)" -- -m "equal-content replacement before unlink"
+if [[ "$cc_rc" -eq 0 && "$(cat "$cr/shim.ran")" == match && "$(cat "$l2.out")" == "$(git -C "$l2" rev-parse main)" ]] \
   && [[ ! -e "$gd2/MERGE_HEAD" && ! -e "$gd2/MERGE_MODE" && ! -e "$gd2/MERGE_MSG" ]]; then
   pass "merge file replaced by equal bytes just before the unlink: removed, status 0"
 else

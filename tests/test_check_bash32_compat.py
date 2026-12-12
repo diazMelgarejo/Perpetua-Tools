@@ -601,6 +601,14 @@ LEXER_PAIRS = {
         HDR + "cat <<EOF\n$(case $(echo a) in esac; mapfile -t rows < f)\nEOF\n",
         HDR + "cat <<EOF\n$(case $(echo a) in esac)\nmapfile -t rows < f\nEOF\n",
     ),
+    "case-selector-substitution-has-literal-suffix": (
+        HDR + "cat <<EOF\n$(case $(mapfile -t rows < f)in in esac)\nEOF\n",
+        HDR + "cat <<EOF\n$(case $(printf x)in in esac)\nmapfile -t rows < f\nEOF\n",
+    ),
+    "case-selector-backtick-has-literal-suffix": (
+        HDR + "cat <<EOF\n$(case `mapfile -t rows < f`in in esac)\nEOF\n",
+        HDR + "cat <<EOF\n$(case `printf x`in in esac)\nmapfile -t rows < f\nEOF\n",
+    ),
     "case-selector-on-its-own-line-before-in": (
         HDR + "cat <<EOF\n$(case in\nin esac; mapfile -t rows < f)\nEOF\n",
         HDR + "cat <<EOF\n$(case in\nin esac)\nmapfile -t rows < f\nEOF\n",

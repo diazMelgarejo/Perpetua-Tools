@@ -1,0 +1,56 @@
+{
+  "id": "4ec4093f1f68",
+  "key": "manual_4ec409",
+  "name": "manual_4ec409",
+  "claim": "After an irreversible publication, distinguish refusal from published-but-needs-attention even if stdout fails or a pipe breaks; test the ref advances once and cleanup still runs.",
+  "conditions": [
+    "advances",
+    "after",
+    "breaks",
+    "cleanup",
+    "distinguish",
+    "even",
+    "fails",
+    "irreversible",
+    "once",
+    "pipe",
+    "publication",
+    "published-but-needs-attention",
+    "ref",
+    "refusal",
+    "runs",
+    "stdout",
+    "still",
+    "test"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:32:46.384777+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:32:46.384777+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:32:46.384777+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:32:46.866566+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 7 lockstep handoff: exit 1 after a successful Git ref update could invite an unsafe retry.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:32:46.384777+00:00"
+      ],
+      "lessons_sha": "4a69556d17f1"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:32:46.866548+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 7 lockstep handoff: exit 1 after a successful Git ref update could invite an unsafe retry.",
+  "supersedes": null
+}

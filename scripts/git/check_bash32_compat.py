@@ -199,8 +199,11 @@ class _Lexer:
                 self._end_word()
             elif ch in _BOUNDARY_CHARS:
                 if ch in ")`" and self._top() == "case" and self.case_wait and self.case_wait[-1] == 2:
-                    self.case_wait[-1] = 1  # a closing ``)`` or backtick ended the selector
-                self.word, self.cmd, self.after_in = "", True, False
+                    # The expansion contributes to the selector. A literal suffix may still
+                    # follow, so only _end_word may advance to the keyword after it.
+                    self.word, self.cmd, self.after_in = _OPAQUE, False, False
+                else:
+                    self.word, self.cmd, self.after_in = "", True, False
             else:
                 self.word += ch
                 self.after_in = False

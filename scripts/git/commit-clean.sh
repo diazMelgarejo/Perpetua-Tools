@@ -7,7 +7,7 @@
 #   check_bash32_compat.py       bin/orama-system/skills/git-history-surgery/references/bash-32-git-script-portability.md
 #   scripts/hooks/run_gates.sh   (Perpetua-Tools only) see that dispatcher's gate table
 #
-# Exit status contract (stdout is exactly one line, the new commit id, on 0 and on 3; the one
+# Exit status contract (when writable, stdout is exactly one line, the new commit id, on 0 and 3; one
 # exception is a successful --dry-run, which exits 0, prints the message on stdout, and publishes
 # no commit and changes no ref, index or merge file):
 #   0  committed; the merge files of a finalized merge were removed (or were already gone)
@@ -18,7 +18,8 @@
 #      exactly once, but at least one of MERGE_HEAD, MERGE_MODE, MERGE_MSG no longer matched
 #      the snapshot (or could not be removed) and was left in place. Do NOT retry the commit;
 #      inspect the listed files. Stderr says: published <sha>; merge-state cleanup pending:
-#      <files> (do not retry the commit).
+#      <files> (do not retry the commit). Status 3 also covers a published commit whose SHA
+#      could not be written to stdout; stderr reports the SHA when available.
 #
 # Precondition (the operator's, not enforced here): exclusive ownership of the worktree and its
 # merge state while commit-clean runs. Native Git does not honour any lock this script could
@@ -57,7 +58,7 @@ Options:
 
 Exit status: 0 committed (stdout is the new commit id), except that a successful --dry-run also
 exits 0, prints the message instead of a commit id and publishes nothing; 1 refused, nothing
-committed; 3 published but merge-state cleanup is pending (do not retry the commit; see the
+committed; 3 published but merge-state cleanup or SHA delivery failed (do not retry; see the
 script header).
 
 Environment overrides: GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, COMMIT_CLEAN_ALLOW_EMPTY=1
@@ -343,15 +344,17 @@ parse_merge_head() {
     echo "commit-clean: refusing to commit; cannot inspect MERGE_HEAD; nothing committed (branch tip unchanged)." >&2
     exit 1
   }
+  if [[ ! -s "$file" ]]; then
+    echo "commit-clean: refusing to commit; MERGE_HEAD contains no parent; nothing committed (branch tip unchanged)." >&2
+    exit 1
+  fi
   if [[ "${total//[[:space:]]/}" != "${kept//[[:space:]]/}" ]]; then
     echo "commit-clean: refusing to commit; MERGE_HEAD contains a NUL byte; nothing committed (branch tip unchanged)." >&2
     exit 1
   fi
   while IFS= read -r merge_parent || [[ -n "$merge_parent" ]]; do
-    merge_parent="${merge_parent%%#*}"
-    merge_parent="${merge_parent//[[:space:]]/}"
-    [[ -n "$merge_parent" ]] || continue
-    if [[ ! "$merge_parent" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || ! git cat-file -e "${merge_parent}^{commit}" 2>/dev/null; then
+    if [[ ! "$merge_parent" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] ||
+      [[ "$(git cat-file --batch-check='%(objectname) %(objecttype)' <<<"$merge_parent")" != "$merge_parent commit" ]]; then
       echo "commit-clean: refusing to commit; MERGE_HEAD lists an entry that is not a commit id; nothing committed (branch tip unchanged)." >&2
       exit 1
     fi
@@ -390,7 +393,7 @@ if [[ "$amend" -eq 1 ]]; then
   done <<<"$tip_object"
 else
   [[ -z "$orig_tip" ]] || parents+=("$orig_tip")
-  if [[ -s "$snap_merge_dir/MERGE_HEAD.bytes" ]]; then
+  if [[ -f "$snap_merge_dir/MERGE_HEAD.bytes" ]]; then
     in_merge=1
     parse_merge_head "$snap_merge_dir/MERGE_HEAD.bytes"
   fi
@@ -581,8 +584,18 @@ if [[ "$in_merge" -eq 1 ]]; then
   done
 fi
 
-echo "$new_sha"
-if ((${#pending[@]} > 0)); then
-  echo "commit-clean: published ${new_sha}; merge-state cleanup pending: ${pending[*]} (do not retry the commit)" >&2
-  exit 3
+# Publication is irreversible. Turn a closed pipe or output size limit into a write error so a
+# reporting failure can never masquerade as a refused commit, even if stderr is broken too.
+trap '' PIPE
+# Some Bash platforms have no file-size-limit signal.
+trap '' XFSZ 2>/dev/null || :
+result_status=0
+if ! printf '%s\n' "$new_sha"; then
+  printf 'commit-clean: published %s; could not write SHA to stdout (do not retry the commit)\n' "$new_sha" >&2 || :
+  result_status=3
 fi
+if ((${#pending[@]} > 0)); then
+  echo "commit-clean: published ${new_sha}; merge-state cleanup pending: ${pending[*]} (do not retry the commit)" >&2 || :
+  result_status=3
+fi
+exit "$result_status"
