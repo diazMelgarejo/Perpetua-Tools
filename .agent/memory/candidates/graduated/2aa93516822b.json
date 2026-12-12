@@ -1,0 +1,61 @@
+{
+  "id": "2aa93516822b",
+  "key": "manual_2aa935",
+  "name": "manual_2aa935",
+  "claim": "While a pull request is a draft, CodeRabbit kept answering thread replies but posted no review of a new head (none ten minutes after the push). When a review of the new head is needed, post '@coderabbitai review' or mark the pull request ready.",
+  "conditions": [
+    "after",
+    "answering",
+    "coderabbit",
+    "coderabbitai",
+    "draft",
+    "head",
+    "kept",
+    "mark",
+    "minutes",
+    "needed",
+    "new",
+    "none",
+    "post",
+    "posted",
+    "pull",
+    "push",
+    "ready",
+    "replies",
+    "request",
+    "review",
+    "ten",
+    "thread",
+    "while"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:20.963268+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:20.963268+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:20.963268+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:21.137254+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: both PRs were set to draft; 0 CodeRabbit reviews on 3a514507 after ten minutes.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:20.963268+00:00"
+      ],
+      "lessons_sha": "a1d12aaa801c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:21.137244+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: both PRs were set to draft; 0 CodeRabbit reviews on 3a514507 after ten minutes.",
+  "supersedes": null
+}

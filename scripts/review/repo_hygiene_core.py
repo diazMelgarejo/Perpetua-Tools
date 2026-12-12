@@ -15,6 +15,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
+
+_GIT_SCRIPTS = Path(__file__).resolve().parent.parent / "git"
+if str(_GIT_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_GIT_SCRIPTS))
+import private_literal_gate  # noqa: E402  (orama-system canonical, byte-synced)
 
 
 APPROVED_IDENTITIES = {
@@ -27,17 +33,28 @@ FORBIDDEN_TOKENS = (
     "Lawrence " + "Melgarejo",
     "Lawrence" + "@bettermind.ph",
 )
-IDENTITY_DOC_EXCEPTIONS: set[str] = {
-    ".mailmap",
-    # Identity-allowlist artifacts: operator-approved identities belong here by design.
-    "scripts/git/audit_attribution.sh",
-    "scripts/git/audit_engine.py",
-    "scripts/git/check_identity.sh",
-    "scripts/git/identity-policy.json",
-    "scripts/git/identity-policy.schema.json",
-    # Identity-policy unit tests reference approved policy emails by design.
-    "tests/test_audit_engine.py",
-}
+IDENTITY_EXEMPT_LIST = Path(__file__).resolve().parent / "identity_exempt_paths.txt"
+
+
+def load_identity_exempt_paths(path: Path = IDENTITY_EXEMPT_LIST) -> set[str]:
+    """Return the repo-relative paths listed in ``path`` (one per line, ``#`` comments).
+
+    Fails closed: a missing or unreadable list raises ``SystemExit`` instead of
+    silently exempting nothing or everything.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SystemExit(f"repo_hygiene: identity exempt list unreadable: {path}: {exc}") from exc
+    return {
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+
+
+# One source of truth: scripts/review/identity_exempt_paths.txt (also read by the staged gate).
+IDENTITY_DOC_EXCEPTIONS: set[str] = load_identity_exempt_paths()
 # Personal-path leak protection (OpSec) — block any tracked file from containing
 # an absolute path under /Users/<anything>/ or /home/<anything>/. Developer
 # workstation paths in public docs are a dox risk and hurt portability.
@@ -58,6 +75,7 @@ PERSONAL_PATH_EXCEPTIONS = {
     "scripts/review/repo_hygiene.py",
     # Hygiene test asserts the rule against fixture content.
     "tests/test_repo_hygiene.py",
+    "tests/test_repo_hygiene_personal_paths.py",
     # path_hygiene unit tests use /Users/alice, /home/bob as test fixtures —
     # the file exists specifically to verify the scrubber catches these patterns.
     "tests/test_path_hygiene.py",
@@ -89,6 +107,7 @@ BIDI_CONTROL_CHARS = {
 BIDI_CONTROL_EXCEPTIONS = {
     "scripts/review/repo_hygiene.py",
     "tests/test_repo_hygiene.py",
+    "tests/test_repo_hygiene_characters.py",
 }
 # Mojibake (LINT-007): UTF-8 text mis-decoded as cp1252/latin-1 then re-saved.
 # Build by codepoint so this file contains no literal mojibake to self-trip on.
@@ -183,7 +202,6 @@ SECRET_PATTERN_EXCEPTIONS = {
     "packages/local-agents/tests/path-boundary.test.cjs",
     "scripts/review/repo_hygiene.py",
     "tests/test_control_plane_security.py",
-    "tests/test_repo_hygiene.py",
 }
 class PhoneNumberPattern:
     """A channel-prefixed or +E.164 number of 10 to 15 digits, solid or grouped in any way.
@@ -222,6 +240,7 @@ class PhoneNumberPattern:
         return False
 
     def search(self, text: str) -> re.Match[str] | None:
+        """Return the first reportable phone-number match in ``text``, or None."""
         for found in self._CANDIDATE.finditer(text):
             number = found["number"]
             if self._is_fiction(re.findall(r"\d+", number)):
@@ -304,7 +323,7 @@ GENERATED_ARTIFACT_EXCEPTIONS: frozenset[str] = frozenset({
     "packages/alphaclaw-mcp/build/index.js",
     "packages/alphaclaw-mcp/build/is-direct-execution.js",
 })
-VERBOTEN_LITERALS_FILE = ".verboten-literals.local"
+VERBOTEN_LITERALS_FILE = private_literal_gate.VERBOTEN_LITERALS_FILE
 EMAIL_LITERAL_RE = re.compile(
     r"(?<![\w.+-])"
     r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
@@ -364,8 +383,8 @@ _PROHIBITED_ULA_NET = ipaddress.ip_network("fc00::/7")
 _PROHIBITED_ADDRESS_SCAN_EXCEPTIONS = frozenset({
     "scripts/review/repo_hygiene.py",
     "scripts/review/repo_hygiene_core.py",
-    "tests/test_repo_hygiene.py",
     "tests/test_repo_hygiene_private_ranges.py",
+    "tests/test_repo_hygiene_secrets_and_addresses.py",
 })
 # Candidate extraction only. Classification uses ipaddress.ip_address so a
 # partial IPv6 grammar cannot drop compressed forms, and a trailing colon
@@ -438,6 +457,7 @@ WORKFLOW_WRITE_MARKERS = (
 
 
 def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``git -C root ...`` without raising and return the completed process (text, UTF-8)."""
     git_exe = shutil.which("git") or shutil.which("git.cmd") or "git"
     return subprocess.run(
         [git_exe, "-C", str(root), *args],
@@ -449,51 +469,137 @@ def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def openclaw_workspace_root(root: Path) -> Path:
-    """Return the workspace directory that holds the local-only literal registry.
+def run_git_bytes(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Run ``git -C root ...`` without raising and return the raw byte output (paths stay lossless)."""
+    git_exe = shutil.which("git") or shutil.which("git.cmd") or "git"
+    return subprocess.run(
+        [git_exe, "-C", str(root), *args],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
 
-    The ancestor walk finds it for checkouts beneath the OpenClaw tree. A worktree kept
-    elsewhere has no such ancestor, which used to make the lookup miss the registry so
-    every local gate ran with no forbidden fragments and passed while CI, which injects
-    the registry, failed. ``OPENCLAW_ROOT`` is the exported pointer to the workspace, so
-    it is the fallback, used only when the walk finds nothing and only if the registry
-    file is really there. An ancestor, when found, still wins.
+
+_GIT_SIMPLE_ESCAPES = {
+    ord("a"): 0x07,
+    ord("b"): 0x08,
+    ord("t"): 0x09,
+    ord("n"): 0x0A,
+    ord("v"): 0x0B,
+    ord("f"): 0x0C,
+    ord("r"): 0x0D,
+    ord('"'): 0x22,
+    ord("\\"): 0x5C,
+}
+
+
+def decode_git_path(text: str) -> str:
+    """Return the real pathname for a Git path spelling (shared path contract).
+
+    Text that does not start with ``"`` is already a plain name. A quoted spelling is decoded
+    from Git's C-style form (backslash, double quote, the a/b/t/n/v/f/r escapes and three-digit
+    octal bytes) to bytes and then ``os.fsdecode``d, so no byte is lost. Malformed quoting raises
+    ValueError (with a fixed, path-free message).
     """
-    for candidate in (root, *root.parents):
-        if (candidate / "orama-system").is_dir():
-            return candidate
-    configured = os.getenv("OPENCLAW_ROOT")
-    if configured:
-        workspace = Path(configured).expanduser()
-        if (workspace / VERBOTEN_LITERALS_FILE).is_file():
-            return workspace
-    return root
+    if not text.startswith('"'):
+        return text
+    raw = os.fsencode(text)
+    out = bytearray()
+    i, n = 1, len(raw)
+    while i < n:
+        byte = raw[i]
+        if byte == 0x22:
+            if i != n - 1:
+                raise ValueError("unescaped quote inside quoted git path")
+            return os.fsdecode(bytes(out))
+        if byte != 0x5C:
+            out.append(byte)
+            i += 1
+            continue
+        i += 1
+        if i >= n:
+            break
+        esc = raw[i]
+        if esc in _GIT_SIMPLE_ESCAPES:
+            out.append(_GIT_SIMPLE_ESCAPES[esc])
+            i += 1
+        elif 0x30 <= esc <= 0x37:
+            digits = raw[i : i + 3]
+            if len(digits) != 3 or any(not 0x30 <= d <= 0x37 for d in digits) or int(digits, 8) > 255:
+                raise ValueError("malformed octal escape in quoted git path")
+            out.append(int(digits, 8))
+            i += 3
+        else:
+            raise ValueError("unknown escape in quoted git path")
+    raise ValueError("unterminated quoted git path")
+
+
+class StatusRecord(NamedTuple):
+    """One ``git status --porcelain=v1 -z`` record: ``xy``, complete ``path``, rename/copy ``orig``."""
+
+    xy: str
+    path: str
+    orig: str | None
+
+
+def parse_status_z(data: bytes) -> list[StatusRecord]:
+    """Parse ``git status --porcelain=v1 -z`` bytes into records (shared path contract).
+
+    Records are ``XY<space>path<NUL>``; an ``R``/``C`` in X or Y is followed by an ``orig<NUL>`` field.
+    No arrow is ever parsed. Paths are ``os.fsdecode``d losslessly. Malformed input raises ValueError.
+    """
+    if data and not data.endswith(b"\0"):
+        raise ValueError("status output is not NUL-terminated")
+    fields = data.split(b"\0")[:-1]
+    records: list[StatusRecord] = []
+    i = 0
+    while i < len(fields):
+        head = os.fsdecode(fields[i])
+        i += 1
+        if len(head) < 4 or head[2] != " ":
+            raise ValueError("malformed status record")
+        xy, path = head[:2], head[3:]
+        orig: str | None = None
+        if xy[0] in "RC" or xy[1] in "RC":
+            if i >= len(fields) or not fields[i]:
+                raise ValueError("rename or copy record is missing its original path")
+            orig = os.fsdecode(fields[i])
+            i += 1
+        records.append(StatusRecord(xy, path, orig))
+    return records
+
+
+def path_redactor(root: Path) -> private_literal_gate.PathRedactor:
+    """Return a ``PathRedactor`` for ``root``'s registry (one per hygiene invocation)."""
+    return private_literal_gate.PathRedactor(private_literal_gate.load_registry(root))
+
+
+def _shower(root: Path | None, redactor: private_literal_gate.PathRedactor | None):
+    """Return the path renderer for one scan: the caller's redactor, else one built from one snapshot.
+
+    Without a root (and so without a registry) paths are only control-escaped.
+    """
+    if redactor is not None:
+        return redactor.show
+    if root is None:
+        return private_literal_gate.escape_path
+    return path_redactor(root).show
 
 
 def private_literal_values(root: Path, key: str) -> list[str]:
-    configured_path = os.getenv("OPENCLAW_VERBOTEN_LITERALS")
-    path = Path(configured_path) if configured_path else openclaw_workspace_root(root) / VERBOTEN_LITERALS_FILE
-    if not path.is_file():
-        return []
-    values: list[str] = []
+    """Return the registry values stored under ``key`` (shared gate parser).
+
+    Only a leading ``#`` starts a comment; a ``#`` inside a value is part of it. A workspace
+    setting that cannot be resolved yields ``[]``: that configuration error is reported once,
+    content-free, by the registry decision, and this lookup must never turn it into a traceback.
+    """
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+        return list(private_literal_gate.private_literal_values(key, root))
+    except (RuntimeError, OSError, ValueError):  # the gate's WorkspaceSettingError is a ValueError
         return []
-    for raw in lines:
-        raw = raw.split("#", 1)[0].strip()
-        if not raw or "=" not in raw:
-            continue
-        raw_key, value = raw.split("=", 1)
-        if raw_key.strip() != key:
-            continue
-        value = value.strip()
-        if value:
-            values.append(value)
-    return values
 
 
-def local_topology_fragments(root: Path) -> list[str]:
+def local_topology_fragments(root: Path, registry: private_literal_gate.Registry | None = None) -> list[str]:
     """Load concrete local path/topology fragments from the local-only registry.
 
     The repository may describe the invariant, but must not hardcode the
@@ -501,20 +607,36 @@ def local_topology_fragments(root: Path) -> list[str]:
     beside the other off-repo verboten values, using keys such as
     local_path_fragment, local_workspace_fragment, or verboten_path_fragment.
     """
+    snapshot = registry or private_literal_gate.load_registry(root)
     fragments: list[str] = []
     for key in ("local_path_fragment", "local_workspace_fragment", "verboten_path_fragment"):
-        fragments.extend(private_literal_values(root, key))
+        fragments.extend(snapshot.get(key))
     return fragments
 
 
 def tracked_files(root: Path) -> list[str]:
-    proc = run_git(root, "ls-files")
+    """List the repository's tracked paths exactly as stored; raise RuntimeError on a git failure.
+
+    Reads ``git ls-files -z`` as bytes (no display quoting, so a name with a quote, a newline or
+    a non-UTF-8 byte is the real on-disk name), checks the return code (a failed enumeration is
+    never a clean scan), splits on NUL and decodes with filesystem semantics (``os.fsdecode``,
+    so an undecodable byte round-trips). Display and redaction happen later, on a copy.
+    """
+    git_exe = shutil.which("git") or shutil.which("git.cmd") or "git"
+    proc = subprocess.run(
+        [git_exe, "-C", str(root), "ls-files", "-z"],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "git ls-files failed")
-    return [line for line in proc.stdout.splitlines() if line]
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detail or "git ls-files failed")
+    return [os.fsdecode(raw) for raw in proc.stdout.split(b"\0") if raw]
 
 
 def is_binary(path: Path) -> bool:
+    """Return True when the first 4 KiB holds a NUL byte or the file cannot be read."""
     try:
         chunk = path.read_bytes()[:4096]
     except OSError:
@@ -522,7 +644,16 @@ def is_binary(path: Path) -> bool:
     return b"\0" in chunk
 
 
-def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
+def scan_forbidden_identity(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
+    """Report tracked text files containing a forbidden identity token.
+
+    Files in IDENTITY_DOC_EXCEPTIONS, binary files and non-UTF-8 files are skipped.
+    """
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in IDENTITY_DOC_EXCEPTIONS:
@@ -536,43 +667,43 @@ def scan_forbidden_identity(root: Path, files: list[str]) -> list[str]:
             continue
         for token in FORBIDDEN_TOKENS:
             if token in text:
-                errors.append(f"forbidden identity token in tracked file: {rel}")
+                errors.append(f"forbidden identity token in tracked file: {show(rel)}")
                 break
     return errors
 
 
-def _registered_phone_patterns(root: Path) -> list[re.Pattern[str]]:
-    """Match each registered phone in compact or grouped form."""
-    patterns = []
-    for token in private_literal_values(root, "private_phone"):
-        if re.fullmatch(r"[0-9+ .()-]+", token):
-            digits = re.findall(r"[0-9]", token)
-            if digits:
-                patterns.append(re.compile(r"[ .()-]*".join(digits)))
-                continue
-        patterns.append(re.compile(re.escape(token), re.IGNORECASE))
-    return patterns
+def scan_private_verboten_literals(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+    registry: private_literal_gate.Registry | None = None,
+) -> list[str]:
+    """Report ``path:line`` for tracked files that contain private-registry literals.
 
+    Loading and matching live in scripts/git/private_literal_gate.py (shared with
+    commit-clean.sh and pre-commit): ``forbidden_attribution`` is a casefold substring and
+    ``verboten_word`` a whole word, in every file; ``private_phone`` matches grouped digits;
+    the owner identity keys are skipped in IDENTITY_DOC_EXCEPTIONS, and in
+    ``.github/AUTHORIZED_CONTRIBUTORS.md`` only the exact approved owner_gmail line is
+    allowed. The matched value is never reported.
 
-def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
-    gmail_tokens = {t.casefold() for t in private_literal_values(root, "owner_gmail")}
-    other_tokens = [
-        token.casefold()
-        for key in ("owner_name", "forbidden_attribution")
-        for token in private_literal_values(root, key)
-    ]
-    tokens = list(gmail_tokens) + other_tokens
-    phone_patterns = _registered_phone_patterns(root)
-    if not (tokens or phone_patterns):
-        return []
-    # Narrow, mechanically-defined exception: AUTHORIZED_CONTRIBUTORS.md's whole
-    # purpose is to list the real approved identity. Exempt ONLY a complete
-    # line that exactly matches "cyre <owner_gmail>" (after stripping
-    # surrounding whitespace) in that one file -- not a substring match
-    # anywhere in the text, and only for the owner_gmail token specifically.
-    # owner_name, forbidden_attribution, and any other occurrence of the
-    # email (embedded in a longer line, appearing elsewhere in the file, or
-    # anywhere in any other file) still block.
+    The path-fragment keys are left to scan_agent_private_surface, which owns the
+    ``.agent/`` topology policy and its TOPOLOGY_TOKEN_EXCEPTIONS.
+
+    ``registry`` is the caller's single snapshot (main() passes the one it validated); without
+    one the registry is loaded once at entry. Matching and redaction use the same snapshot.
+    """
+    loaded = registry or private_literal_gate.load_registry(root)
+    redactor = redactor or private_literal_gate.PathRedactor(loaded)
+    registry = private_literal_gate.Registry(
+        loaded.path,
+        loaded.state,
+        {
+            key: values
+            for key, values in loaded.values.items()
+            if key not in private_literal_gate.PATH_FRAGMENT_KEYS
+        },
+    )
     errors: list[str] = []
     for rel in files:
         path = root / rel
@@ -582,46 +713,19 @@ def scan_private_verboten_literals(root: Path, files: list[str]) -> list[str]:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        if any(pattern.search(text) for pattern in phone_patterns):
-            errors.append(f"private verboten literal in tracked file: {rel}")
-            continue
-        if rel in IDENTITY_DOC_EXCEPTIONS:
-            continue
-        is_allowlisted_file = rel == ".github/AUTHORIZED_CONTRIBUTORS.md"
-        allowlisted_lines = (
-            {line.strip().casefold() for line in text.splitlines()}
-            if is_allowlisted_file
-            else set()
-        )
-        text_lc = text.casefold()
-        hit = False
-        for token in tokens:
-            if token not in text_lc:
-                continue
-            if (
-                is_allowlisted_file
-                and token in gmail_tokens
-                and f"cyre <{token}>" in allowlisted_lines
-            ):
-                # Every occurrence of this exact gmail token in the file must
-                # itself be confined to an exact allowlisted line -- check by
-                # removing all exact-match lines and re-testing, rather than
-                # a blanket substring replace.
-                remaining_lc = "\n".join(
-                    line
-                    for line in text.splitlines()
-                    if line.strip().casefold() != f"cyre <{token}>"
-                ).casefold()
-                if token not in remaining_lc:
-                    continue
-            hit = True
-            break
-        if hit:
-            errors.append(f"private verboten literal in tracked file: {rel}")
+        for line in private_literal_gate.scan_text(
+            rel, text, registry, identity_exempt_paths=IDENTITY_DOC_EXCEPTIONS
+        ):
+            errors.append(f"private verboten literal in tracked file: {redactor.show(rel)}:{line}")
     return errors
 
 
-def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
+def scan_agent_private_surface(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+    registry: private_literal_gate.Registry | None = None,
+) -> list[str]:
     """Apply the strict portable-brain boundary to every tracked .agent file.
 
     The local-only verboten registry remains the source of truth for exact
@@ -634,21 +738,27 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
     Public bot/vendor domains and synthetic documentation domains are allowed
     for full email literals; personal mail domains are not. Error messages
     intentionally report only the path and line, never the literal value.
+
+    ``registry`` is the caller's single snapshot; without one it is loaded once at entry. The
+    token lists and the redactor are all derived from that one object.
     """
     errors: list[str] = []
+    snapshot = registry or private_literal_gate.load_registry(root)
+    redactor = redactor or private_literal_gate.PathRedactor(snapshot)
     private_tokens = [
         token.casefold()
         for key in ("owner_gmail", "owner_name", "forbidden_attribution")
-        for token in private_literal_values(root, key)
+        for token in snapshot.get(key)
     ]
     topology_tokens = [
         token.casefold()
-        for token in local_topology_fragments(root)
+        for token in local_topology_fragments(root, snapshot)
         if token
     ]
     for rel in files:
         if not rel.startswith(".agent/"):
             continue
+        shown = redactor.show(rel)
         path = root / rel
         if not path.is_file() or is_binary(path):
             continue
@@ -680,9 +790,16 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
             )
         )
         is_topology_exempt_file = rel in TOPOLOGY_TOKEN_EXCEPTIONS
-        text_lc = text.casefold()
-        if any(token and token in text_lc for token in private_tokens):
-            errors.append(f"private verboten literal in .agent file: {rel}")
+        private_lines = [
+            line_no
+            for line_no, line in enumerate(text.splitlines(), 1)
+            if any(token and token in line.casefold() for token in private_tokens)
+        ]
+        if private_lines:
+            errors.extend(
+                f"private verboten literal in .agent file: {shown}:{line_no}"
+                for line_no in private_lines
+            )
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
             personal = PERSONAL_PATH_PATTERN.search(line)
@@ -694,7 +811,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
                 )
                 if username not in PERSONAL_PATH_PLACEHOLDERS:
                     errors.append(
-                        f"personal absolute path in .agent file: {rel}:{line_no}"
+                        f"personal absolute path in .agent file: {shown}:{line_no}"
                     )
                     break
             line_lc = line.casefold()
@@ -706,25 +823,25 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
             # outright, with no local-registry configuration required.
             if has_private_ip and not operational_evidence_exempt:
                 errors.append(
-                    f"private RFC1918 network topology in .agent file: {rel}:{line_no}"
+                    f"private RFC1918 network topology in .agent file: {shown}:{line_no}"
                 )
                 break
             if not (operational_evidence_exempt and has_private_ip) and not is_topology_exempt_file:
                 if any(token and token in line_lc for token in topology_tokens):
                     errors.append(
-                        f"local/workspace path form in .agent file: {rel}:{line_no}"
+                        f"local/workspace path form in .agent file: {shown}:{line_no}"
                     )
                     break
             if not _line_has_secret_placeholder(line):
                 for kind, pattern, _label in SECRET_PATTERNS:
                     if pattern.search(line):
                         errors.append(
-                            f"secret pattern ({kind}) in .agent file: {rel}:{line_no}"
+                            f"secret pattern ({kind}) in .agent file: {shown}:{line_no}"
                         )
                         break
                 else:
                     pass
-                if errors and errors[-1].endswith(f"{rel}:{line_no}"):
+                if errors and errors[-1].endswith(f"{shown}:{line_no}"):
                     break
             # The graduated-lesson RFC1918 exemption above covers IP
             # literals only. An email literal on the same line is a
@@ -736,7 +853,7 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
                 if domain in AGENT_EMAIL_LITERAL_ALLOWED_DOMAINS:
                     continue
                 errors.append(
-                    f"private/unclassified email literal in .agent file: {rel}:{line_no}"
+                    f"private/unclassified email literal in .agent file: {shown}:{line_no}"
                 )
                 break
             else:
@@ -745,13 +862,18 @@ def scan_agent_private_surface(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def scan_personal_paths(root: Path, files: list[str]) -> list[str]:
+def scan_personal_paths(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block absolute /Users/<name>/ or /home/<name>/ paths in tracked files.
 
     Workstation paths in committed files are an OpSec leak (developer name,
     directory layout, sometimes machine hostname). They also break portability.
     Use ~, $REPO_ROOT, or <workspace> placeholders instead.
     """
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in PERSONAL_PATH_EXCEPTIONS:
@@ -772,19 +894,24 @@ def scan_personal_paths(root: Path, files: list[str]) -> list[str]:
             if username and username in PERSONAL_PATH_PLACEHOLDERS:
                 continue
             errors.append(
-                f"personal absolute path in tracked file: {rel}:{line_no}: "
+                f"personal absolute path in tracked file: {show(rel)}:{line_no}: "
                 f"matched {m.group(0)!r} — use $HOME/, %USERPROFILE%\\, or $REPO_ROOT"
             )
             break
     return errors
 
 
-def scan_bidi_controls(root: Path, files: list[str]) -> list[str]:
+def scan_bidi_controls(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block Unicode BiDi control characters (Trojan-Source defense).
 
     These invisible characters can reorder source code so the rendered
     text differs from the parsed AST. CVE-2021-42574.
     """
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in BIDI_CONTROL_EXCEPTIONS:
@@ -800,7 +927,7 @@ def scan_bidi_controls(root: Path, files: list[str]) -> list[str]:
             for ch, name in BIDI_CONTROL_CHARS.items():
                 if ch in line:
                     errors.append(
-                        f"BiDi control char in tracked file: {rel}:{line_no}: "
+                        f"BiDi control char in tracked file: {show(rel)}:{line_no}: "
                         f"U+{ord(ch):04X} ({name})"
                     )
                     break
@@ -810,8 +937,13 @@ def scan_bidi_controls(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def scan_mojibake(root: Path, files: list[str]) -> list[str]:
+def scan_mojibake(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block UTF-8 mojibake byte pairs in tracked text (LINT-007)."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         path = root / rel
@@ -825,7 +957,7 @@ def scan_mojibake(root: Path, files: list[str]) -> list[str]:
             match = MOJIBAKE_RE.search(line)
             if match:
                 errors.append(
-                    f"UTF-8 mojibake in tracked file: {rel}:{line_no}: "
+                    f"UTF-8 mojibake in tracked file: {show(rel)}:{line_no}: "
                     f"U+{ord(match.group()[0]):04X} mis-decoded sequence "
                     "(see docs/LESSONS.md 2026-06-10 / CIDF LINT-007)"
                 )
@@ -833,30 +965,48 @@ def scan_mojibake(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def check_private_generated_tracking(files: list[str]) -> list[str]:
+def check_private_generated_tracking(
+    files: list[str],
+    root: Path | None = None,
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
+    """Report each tracked path that is a private or generated config file."""
+    show = _shower(root, redactor)
     return [
-        f"private/generated config is tracked: {rel}"
+        f"private/generated config is tracked: {show(rel)}"
         for rel in files
         if rel in PRIVATE_GENERATED_TRACKED
     ]
 
 
-def check_generated_artifact_tracking(files: list[str]) -> list[str]:
+def check_generated_artifact_tracking(
+    files: list[str],
+    root: Path | None = None,
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
+    """Report tracked paths that match a generated-artifact pattern, minus exceptions."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in GENERATED_ARTIFACT_EXCEPTIONS:
             continue
         if any(fnmatch.fnmatch(rel, pattern) for pattern in GENERATED_ARTIFACT_PATTERNS):
-            errors.append(f"generated artifact is tracked: {rel}")
+            errors.append(f"generated artifact is tracked: {show(rel)}")
     return errors
 
 
 def _line_has_secret_placeholder(line: str) -> bool:
+    """Return True when the line holds one of the SECRET_PLACEHOLDER_MARKERS."""
     return any(marker in line for marker in SECRET_PLACEHOLDER_MARKERS)
 
 
-def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
+def scan_tracked_secrets(
+    root: Path,
+    files: list[str],
+    redactor: private_literal_gate.PathRedactor | None = None,
+) -> list[str]:
     """Block committed API keys, bot tokens, private keys, and similar secrets."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     for rel in files:
         if rel in SECRET_PATTERN_EXCEPTIONS:
@@ -876,7 +1026,7 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
                     detected = any(not _line_has_secret_placeholder(match.group()) for match in pattern.finditer(line))
                 if detected:
                     errors.append(
-                        f"tracked secret pattern ({kind}): {rel}:{line_no} — {label}; "
+                        f"tracked secret pattern ({kind}): {show(rel)}:{line_no} — {label}; "
                         "use ${env:VAR} placeholders or move to .env"
                     )
                     break
@@ -886,29 +1036,35 @@ def scan_tracked_secrets(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def check_git_internal_junk(root: Path) -> list[str]:
+def check_git_internal_junk(
+    root: Path, redactor: private_literal_gate.PathRedactor | None = None
+) -> list[str]:
+    """Report macOS ``.DS_Store`` files found inside ``.git/refs``."""
+    show = _shower(root, redactor)
     git_dir = root / ".git"
     refs_dir = git_dir / "refs"
     if not refs_dir.exists():
         return []
     return [
-        f"macOS metadata file inside git refs: {path.relative_to(root)}"
+        f"macOS metadata file inside git refs: {show(str(path.relative_to(root)))}"
         for path in refs_dir.rglob(".DS_Store")
     ]
 
 
-def check_identity(root: Path) -> list[str]:
+def check_identity(root: Path, registry: private_literal_gate.Registry | None = None) -> list[str]:
+    """Check the configured git identity against the approved or private-registry identities.
+
+    ``registry`` is the caller's snapshot (loaded once here when omitted).
+    In GitHub Actions with no identity set the check passes. Returns an error list.
+    """
     name = run_git(root, "config", "user.name").stdout.strip()
     email = run_git(root, "config", "user.email").stdout.strip()
     if os.getenv("GITHUB_ACTIONS") == "true" and not name and not email:
         return []
     identities = set(APPROVED_IDENTITIES)
-    private_emails = {
-        value.casefold() for value in private_literal_values(root, "owner_gmail")
-    }
-    private_names = [
-        value.casefold() for value in private_literal_values(root, "owner_name")
-    ]
+    snapshot = registry or private_literal_gate.load_registry(root)
+    private_emails = {value.casefold() for value in snapshot.get("owner_gmail")}
+    private_names = [value.casefold() for value in snapshot.get("owner_name")]
     # Backward compatible: if no owner_name is configured, fall back to the
     # prior hardcoded "cyre" pairing rather than silently rejecting every
     # private-email identity for configs that never set owner_name.
@@ -972,6 +1128,7 @@ def _parsed_address_token(raw: str) -> str | None:
 
 
 def _prohibited_classes_in_text(text: str) -> list[str]:
+    """Return the distinct prohibited address classes found in ``text``, in first-seen order."""
     found: list[str] = []
     seen: set[str] = set()
     for match in _STAGED_ADDRESS_TOKEN_RE.finditer(text):
@@ -985,15 +1142,21 @@ def _prohibited_classes_in_text(text: str) -> list[str]:
     return found
 
 
-def _apply_diff_file_header(raw: str) -> str | None:
-    """Return the path from a ``+++`` header outside a hunk, or None for /dev/null."""
-    path = raw[4:]
-    if path == "/dev/null":
+def _apply_diff_file_header(raw: str, prefix: str = "b/") -> str | None:
+    """Return the complete path from a ``+++`` header, or None for /dev/null.
+
+    Git quotes the spelling (C-style escapes) and appends a tab after names it must pad. One
+    trailing tab is dropped, the quoting is decoded to bytes, and only then is ``prefix`` removed.
+    A malformed quoted header raises ValueError.
+    """
+    spelled = raw[4:]
+    if spelled.endswith("\t"):
+        spelled = spelled[:-1]
+    if spelled == "/dev/null":
         return None
-    if path.startswith(("b/", "a/")):
-        path = path[2:]
-    if path.startswith('"') and path.endswith('"'):
-        path = path[1:-1]
+    path = decode_git_path(spelled)
+    if path.startswith(prefix):
+        path = path[len(prefix) :]
     return path
 
 
@@ -1002,7 +1165,8 @@ def _iter_staged_added_lines(diff_text: str):
 
     ``+++`` is a file header only before the first hunk. Inside a hunk an
     added line whose text starts with ``++`` is also ``+++...`` in the patch
-    and must be scanned as content.
+    and must be scanned as content. The header path is decoded before use; a malformed
+    quoted header raises ValueError.
     """
     rel: str | None = None
     new_line: int | None = None
@@ -1030,7 +1194,7 @@ def _iter_staged_added_lines(diff_text: str):
                 new_line += 1
             continue
         if raw.startswith("+++ "):
-            rel = _apply_diff_file_header(raw)
+            rel = _apply_diff_file_header(raw, "b/")
 
 
 def _address_scan_diff_spec(
@@ -1061,6 +1225,7 @@ def scan_staged_prohibited_address_literals(
     *,
     diff_base: str | None = None,
     diff_head: str | None = None,
+    redactor: private_literal_gate.PathRedactor | None = None,
 ) -> list[str]:
     """Block prohibited address literals on added lines.
 
@@ -1069,38 +1234,48 @@ def scan_staged_prohibited_address_literals(
     range, because a CI checkout has an empty index. Error text names the
     path, line, and address class, never the literal.
     """
+    show = _shower(root, redactor)
     spec = _address_scan_diff_spec(diff_base, diff_head)
     if isinstance(spec, str):
         return [f"prohibited private-range scan failed: {spec}"]
     diff_args, where = spec
-    proc = run_git(
+    proc = run_git_bytes(
         root,
         "diff",
         *diff_args,
         "-U0",
         "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
         "--diff-filter=ACMRT",
     )
     if proc.returncode != 0:
-        detail = proc.stderr.strip() or "git diff failed"
+        detail = os.fsdecode(proc.stderr).strip() or "git diff failed"
         return [f"prohibited private-range scan failed: {detail}"]
     errors: list[str] = []
     reported: set[tuple[str, int, str]] = set()
-    for rel, line_no, line in _iter_staged_added_lines(proc.stdout):
-        if rel in _PROHIBITED_ADDRESS_SCAN_EXCEPTIONS:
-            continue
-        for kind in _prohibited_classes_in_text(line):
-            key = (rel, line_no, kind)
-            if key in reported:
+    try:
+        for rel, line_no, line in _iter_staged_added_lines(os.fsdecode(proc.stdout)):
+            if rel in _PROHIBITED_ADDRESS_SCAN_EXCEPTIONS:
                 continue
-            reported.add(key)
-            errors.append(
-                f"prohibited private-range literal ({kind}) in {where}: {rel}:{line_no}"
-            )
+            for kind in _prohibited_classes_in_text(line):
+                key = (rel, line_no, kind)
+                if key in reported:
+                    continue
+                reported.add(key)
+                errors.append(
+                    f"prohibited private-range literal ({kind}) in {where}: {show(rel)}:{line_no}"
+                )
+    except ValueError as exc:
+        return [f"prohibited private-range scan failed: unreadable diff header ({exc})"]
     return errors
 
 
-def check_workflow_permissions(root: Path) -> list[str]:
+def check_workflow_permissions(
+    root: Path, redactor: private_literal_gate.PathRedactor | None = None
+) -> list[str]:
+    """Report workflows that use a write marker but declare no explicit write permission."""
+    show = _shower(root, redactor)
     errors: list[str] = []
     workflow_dir = root / ".github" / "workflows"
     if not workflow_dir.exists():
@@ -1116,23 +1291,79 @@ def check_workflow_permissions(root: Path) -> list[str]:
             and "pull-requests: write" not in text
             and "issues: write" not in text
         ):
-            errors.append(f"workflow may write but lacks explicit write permission: {rel}")
+            errors.append(f"workflow may write but lacks explicit write permission: {show(str(rel))}")
     return errors
 
 
-def report_status(root: Path) -> list[str]:
-    warnings: list[str] = []
-    status = run_git(root, "status", "--short", "--branch")
+def private_literal_registry_errors(
+    root: Path, registry: private_literal_gate.Registry | None = None
+) -> list[str]:
+    """Return the shared registry decision as hygiene errors (one parse per decision).
+
+    ``registry_decision`` is the single rule the CLI gate uses: a syntax error in a supplied
+    registry, or an unreadable explicit one, is an error even when the gate is not required;
+    an absent or empty optional registry (and unprovisioned fork CI) is not. The marker
+    (``is_required``) decides only the absent/empty/incomplete cases.
+    """
+    reg = registry or private_literal_gate.load_registry(root)
+    ok, message = private_literal_gate.registry_decision(
+        reg, required=private_literal_gate.is_required(), root=root
+    )
+    return [] if ok else [message]
+
+
+def _render_status_record(record: StatusRecord, show) -> str:
+    """Render one status record: the redactor applied to each complete path, then the arrow."""
+    if record.xy == "##":
+        return f"## {show(record.path)}"
+    if record.orig is not None:
+        return f"{record.xy} {show(record.orig)} -> {show(record.path)}"
+    return f"{record.xy} {show(record.path)}"
+
+
+def report_status(
+    root: Path, redactor: private_literal_gate.PathRedactor | None = None
+) -> list[str]:
+    """Return informational lines: ``git status --porcelain=v1 -z --branch`` and shallow-clone state.
+
+    Reads NUL-delimited records so a filename is never split on arrow text or matched in Git's
+    quoted spelling. The branch name and every complete path (both rename endpoints) go through
+    the redactor before the arrow or status code is added. A git or parse failure raises
+    RuntimeError (fail closed: never a clean-looking line).
+    """
+    show = _shower(root, redactor)
+    status = run_git_bytes(root, "status", "--porcelain=v1", "-z", "--branch")
     if status.returncode != 0:
-        return [f"git status failed: {status.stderr.strip()}"]
-    warnings.append(status.stdout.strip())
+        raise RuntimeError(f"git status failed: {show(os.fsdecode(status.stderr).strip())}")
+    try:
+        records = parse_status_z(status.stdout)
+    except ValueError as exc:
+        raise RuntimeError(f"git status output unreadable: {exc}") from exc
+    warnings = ["\n".join(_render_status_record(r, show) for r in records)]
     shallow = run_git(root, "rev-parse", "--is-shallow-repository")
     if shallow.returncode == 0:
         warnings.append(f"shallow={shallow.stdout.strip()}")
     return warnings
 
 
+def _printable(text: str) -> str:
+    """Escape control characters and undecodable bytes so a hostile name cannot forge output lines."""
+    out: list[str] = []
+    for char in text:
+        code = ord(char)
+        if 0xDC80 <= code <= 0xDCFF:
+            out.append(f"\\x{code - 0xDC00:02x}")
+        elif char in "\n\r\t":
+            out.append(char.encode("unicode_escape").decode("ascii"))
+        elif char.isprintable():
+            out.append(char)
+        else:
+            out.append(char.encode("unicode_escape").decode("ascii"))
+    return "".join(out)
+
+
 def main() -> int:
+    """Run every hygiene check on the repository root; print results and return the exit code."""
     parser = argparse.ArgumentParser(description="Repo hygiene guard for Perpetua-Tools")
     parser.add_argument("repo", nargs="?", default=".", help="repository root")
     parser.add_argument(
@@ -1148,35 +1379,53 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(args.repo).resolve()
-    files = tracked_files(root)
+    try:
+        files = tracked_files(root)
+    except RuntimeError as exc:
+        print(f"ERROR: cannot enumerate tracked files: {_printable(str(exc))}", file=sys.stderr)
+        return 1
+    # One snapshot per invocation: validation, matching and redaction all use this object.
+    registry = private_literal_gate.load_registry(root)
+    redactor = private_literal_gate.PathRedactor(registry)
+    print(
+        f"private-literal registry: {private_literal_gate.registry_status(registry)}",
+        file=sys.stderr,
+    )
 
     errors: list[str] = []
-    errors.extend(check_identity(root))
-    errors.extend(scan_forbidden_identity(root, files))
-    errors.extend(scan_personal_paths(root, files))
-    errors.extend(scan_bidi_controls(root, files))
-    errors.extend(scan_mojibake(root, files))
-    errors.extend(scan_tracked_secrets(root, files))
-    errors.extend(check_private_generated_tracking(files))
-    errors.extend(check_generated_artifact_tracking(files))
-    errors.extend(check_git_internal_junk(root))
-    errors.extend(check_workflow_permissions(root))
-    errors.extend(scan_private_verboten_literals(root, files))
-    errors.extend(scan_agent_private_surface(root, files))
+    errors.extend(private_literal_registry_errors(root, registry))
+    errors.extend(check_identity(root, registry))
+    errors.extend(scan_forbidden_identity(root, files, redactor))
+    errors.extend(scan_personal_paths(root, files, redactor))
+    errors.extend(scan_bidi_controls(root, files, redactor))
+    errors.extend(scan_mojibake(root, files, redactor))
+    errors.extend(scan_tracked_secrets(root, files, redactor))
+    errors.extend(check_private_generated_tracking(files, root, redactor))
+    errors.extend(check_generated_artifact_tracking(files, root, redactor))
+    errors.extend(check_git_internal_junk(root, redactor))
+    errors.extend(check_workflow_permissions(root, redactor))
+    errors.extend(scan_private_verboten_literals(root, files, redactor, registry))
+    errors.extend(scan_agent_private_surface(root, files, redactor, registry))
     errors.extend(
         scan_staged_prohibited_address_literals(
             root,
             diff_base=args.address_diff_base,
             diff_head=args.address_diff_head,
+            redactor=redactor,
         )
     )
 
-    for line in report_status(root):
+    try:
+        status_lines = report_status(root, redactor)
+    except RuntimeError as exc:
+        errors.append(str(exc))
+        status_lines = []
+    for line in status_lines:
         print(f"INFO: {line}")
 
     if errors:
         for error in errors:
-            print(f"ERROR: {error}", file=sys.stderr)
+            print(f"ERROR: {_printable(error)}", file=sys.stderr)
         return 1
 
     print("OK: repo hygiene checks passed")

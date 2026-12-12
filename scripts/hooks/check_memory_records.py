@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Validate staged .agent/memory/** records (PT Agentic-Stack memory).
 
+Canonical rule: .agent/AGENTS.md (memory pipeline: learn.py, graduate.py, reviewers).
+
 Checks, in order of what actually failed in the 848da335af02 incident:
 1. Strict JSON (duplicate keys and NaN/Infinity are errors, not warnings).
 2. JSONL line strictness for episodic/semantic files.
@@ -40,6 +42,7 @@ from cluster import pattern_id  # noqa: E402
 
 
 def _no_duplicate_pairs(pairs):
+    """``object_pairs_hook`` that builds a dict but raises ValueError on a repeated key."""
     seen = {}
     for key, value in pairs:
         if key in seen:
@@ -49,10 +52,12 @@ def _no_duplicate_pairs(pairs):
 
 
 def _reject_constant(name):
+    """``parse_constant`` hook that raises ValueError for NaN or Infinity."""
     raise ValueError(f"non-finite JSON constant: {name}")
 
 
 def strict_json(text: str, origin: str):
+    """Parse JSON rejecting duplicate keys and non-finite numbers; errors name ``origin``."""
     try:
         return json.loads(
             text,
@@ -64,21 +69,115 @@ def strict_json(text: str, origin: str):
 
 
 def staged_files() -> list[Path]:
-    out = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
-        capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
+    """Return staged added/changed/renamed ``.json`` and ``.jsonl`` paths under the memory root.
+
+    ``git diff --cached`` reads the index named by ``GIT_INDEX_FILE`` when it is set.
+    """
+    raw = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
+        capture_output=True, check=True,
+    ).stdout.decode("utf-8", "surrogateescape")
+    out = [p for p in raw.split("\0") if p]
     return [Path(p) for p in out if p.startswith(str(MEMORY_ROOT)) and (p.endswith(".json") or p.endswith(".jsonl"))]
 
 
+def read_index_text(path: Path | str) -> str:
+    """Return the staged bytes of ``path`` (``git show :path``, honouring ``GIT_INDEX_FILE``) as text.
+
+    Raises ``ValueError`` naming the path when the index holds no blob for it, so the
+    caller reports it as a problem instead of falling back to the worktree copy.
+    """
+    result = subprocess.run(
+        ["git", "show", f":{Path(path).as_posix()}"], capture_output=True,
+    )
+    if result.returncode != 0:
+        raise ValueError(f"{path}: not readable from the index")
+    try:
+        return result.stdout.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: staged content is not UTF-8: {exc}") from exc
+
+
+def _indexed_candidate_oids() -> list[str]:
+    """Full blob OIDs of the indexed candidate paths, in index (encounter) order.
+
+    One ``git ls-files --stage -z`` call (path, mode, stage, OID); honours ``GIT_INDEX_FILE``.
+    """
+    raw = subprocess.run(
+        ["git", "ls-files", "--stage", "-z", "--", str(MEMORY_ROOT / "candidates")],
+        capture_output=True, check=True,
+    ).stdout.decode("utf-8", "surrogateescape")
+    oids: list[str] = []
+    for entry in (e for e in raw.split("\0") if e):
+        meta, _, _name = entry.partition("\t")
+        _mode, oid, _stage = meta.split()
+        oids.append(oid)
+    return oids
+
+
+def read_blobs_batch(oids: list[str]) -> dict[str, bytes]:
+    """Read every blob in ``oids`` with a single ``git cat-file --batch`` child.
+
+    Returns ``{oid: raw bytes}``. Each response header ``<oid> <type> <size>\\n`` is parsed and
+    exactly ``size`` payload bytes plus the trailing LF are consumed (payloads are never split
+    on newlines). Raises ``ValueError`` for a missing object, a non-blob type, an echoed OID that
+    differs from the request, a truncated payload, extra output, or a non-zero child exit.
+
+    ``communicate()`` feeds all requests at once, which is fine for this corpus (a few MB);
+    larger corpora should chunk the requests, or stream with coordinated reads and writes,
+    to avoid a stdin/stdout pipe deadlock.
+    """
+    unique = list(dict.fromkeys(oids))
+    if not unique:
+        return {}
+    proc = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        input="".join(f"{oid}\n" for oid in unique).encode("ascii"),
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()
+        raise ValueError(f"git cat-file --batch failed (exit {proc.returncode}): {detail}")
+    out = proc.stdout
+    pos = 0
+    blobs: dict[str, bytes] = {}
+    for oid in unique:
+        eol = out.find(b"\n", pos)
+        if eol < 0:
+            raise ValueError(f"git cat-file --batch: missing response for {oid}")
+        header = out[pos:eol].decode("utf-8", "replace")
+        pos = eol + 1
+        parts = header.split()
+        if len(parts) == 2 and parts[1] == "missing":
+            raise ValueError(f"git cat-file --batch: object {oid} is missing")
+        if len(parts) != 3 or not parts[2].isdigit():
+            raise ValueError(f"git cat-file --batch: malformed header for {oid}: {header!r}")
+        got, kind, size = parts[0], parts[1], int(parts[2])
+        if got != oid:
+            raise ValueError(f"git cat-file --batch: requested {oid} but received {got}")
+        if kind != "blob":
+            raise ValueError(f"git cat-file --batch: object {oid} is a {kind}, not a blob")
+        end = pos + size
+        if end + 1 > len(out) or out[end:end + 1] != b"\n":
+            raise ValueError(f"git cat-file --batch: truncated payload for {oid}")
+        blobs[oid] = out[pos:end]
+        pos = end + 1
+    if pos != len(out):
+        raise ValueError("git cat-file --batch: unexpected extra output after the last response")
+    return blobs
+
+
 def tracked_candidate_records() -> dict[str, dict]:
-    out = subprocess.run(
-        ["git", "ls-files", str(MEMORY_ROOT / "candidates")],
-        capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
+    """Load candidate JSON blobs from the index into a dict keyed by record id.
+
+    Blobs are read in one batched ``git cat-file --batch`` call; semantics are unchanged
+    (BOM-tolerant UTF-8 decode, plain ``json.loads``, later records win on a duplicate id).
+    """
+    oids = _indexed_candidate_oids()
+    blobs = read_blobs_batch(oids)
     records: dict[str, dict] = {}
-    for line in out:
-        data = json.loads(Path(line).read_text(encoding="utf-8-sig"))
+    for oid in oids:
+        data = json.loads(blobs[oid].decode("utf-8-sig"))
         if isinstance(data, dict) and data.get("id"):
             records[data["id"]] = data
     return records
@@ -92,15 +191,18 @@ def derived_candidate_ids(claim: str, conditions: list | tuple | None = None) ->
     }
 
 
-def load_id_allowlist(path: Path = ID_ALLOWLIST) -> dict[str, set[str]]:
+def load_id_allowlist(path: Path = ID_ALLOWLIST, text: str | None = None) -> dict[str, set[str]]:
     """Ids whose claim was corrected after minting, keyed to provable derivations.
 
     An entry only counts if its id derives from the entry's own recorded
     original claim/conditions, so the list cannot launder an invented id.
+    When ``text`` is given it is parsed instead of reading ``path`` from disk.
     """
-    if not path.exists():
-        return {}
-    doc = strict_json(path.read_text(encoding="utf-8"), str(path))
+    if text is None:
+        if not path.exists():
+            return {}
+        text = path.read_text(encoding="utf-8")
+    doc = strict_json(text, str(path))
     allowed: dict[str, set[str]] = {}
     for entry in doc.get("entries", []):
         entry_id = entry.get("id")
@@ -113,6 +215,7 @@ def load_id_allowlist(path: Path = ID_ALLOWLIST) -> dict[str, set[str]]:
 
 
 def normalized(text: str) -> str:
+    """Lowercase ``text``, replace punctuation with spaces and collapse whitespace."""
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (text or "").lower())).strip()
 
 
@@ -122,8 +225,17 @@ def validate_candidate(
     tracked: dict[str, dict],
     tracked_claims: set[str],
     id_allowlist: dict[str, set[str]] | None = None,
+    text: str | None = None,
 ) -> None:
-    data = strict_json(path.read_text(encoding="utf-8-sig"), str(path))
+    """Validate one staged candidate record and append any problems to ``problems``.
+
+    Checks schema fields, id derivation (or allowlist), status, duplicate claims, the supersedes
+    target, and a reviewer decision for records under graduated/ or rejected/. ``text`` is the
+    record content to validate (main passes the staged blob); without it the file is read from disk.
+    """
+    if text is None:
+        text = path.read_text(encoding="utf-8-sig")
+    data = strict_json(text, str(path))
     if not isinstance(data, dict):
         problems.append(f"{path}: top-level JSON must be an object")
         return
@@ -181,7 +293,26 @@ def validate_candidate(
                 )
 
 
+def _staged_allowlist_text() -> str:
+    """Return the staged id-allowlist text; an index without the file yields an empty allowlist."""
+    probe = subprocess.run(
+        ["git", "cat-file", "-e", f":{_allowlist_repo_path()}"], capture_output=True,
+    )
+    if probe.returncode != 0:
+        return '{"entries": []}'
+    return read_index_text(_allowlist_repo_path())
+
+
+def _allowlist_repo_path() -> str:
+    """Repo-relative POSIX path of the id allowlist file."""
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    return ID_ALLOWLIST.resolve().relative_to(Path(top).resolve()).as_posix()
+
+
 def main() -> int:
+    """Validate all staged memory records; print problems to stderr and return the exit code."""
     paths = staged_files()
     if not paths:
         return 0
@@ -194,24 +325,29 @@ def main() -> int:
     tracked_claims = {
         normalized(record["claim"]) for record in tracked.values() if record.get("claim")
     }
+    try:
+        id_allowlist = load_id_allowlist(text=_staged_allowlist_text())
+    except ValueError as exc:
+        problems.append(f"id allowlist: {exc}")
+        id_allowlist = {}
     for path in paths:
-        if path.suffix == ".jsonl":
-            for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-                if line.strip():
-                    try:
-                        strict_json(line, f"{path}:{number}")
-                    except ValueError as exc:
-                        problems.append(str(exc))
-        elif path.suffix == ".json" and "candidates" in path.parts:
-            try:
-                validate_candidate(path, problems, tracked, tracked_claims)
-            except ValueError as exc:
-                problems.append(str(exc))
-        elif path.suffix == ".json":
-            try:
-                strict_json(path.read_text(encoding="utf-8-sig"), str(path))
-            except ValueError as exc:
-                problems.append(str(exc))
+        try:
+            text = read_index_text(path)
+            if path.suffix == ".jsonl":
+                for number, line in enumerate(text.splitlines(), 1):
+                    if line.strip():
+                        try:
+                            strict_json(line, f"{path}:{number}")
+                        except ValueError as exc:
+                            problems.append(str(exc))
+            elif "candidates" in path.parts:
+                validate_candidate(
+                    path, problems, tracked, tracked_claims, id_allowlist, text=text
+                )
+            else:
+                strict_json(text, str(path))
+        except ValueError as exc:
+            problems.append(str(exc))
     for problem in problems:
         print(f"MEMORY-RECORDS: {problem}", file=sys.stderr)
     return 1 if problems else 0

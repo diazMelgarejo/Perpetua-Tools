@@ -1,0 +1,63 @@
+{
+  "id": "122ceae10803",
+  "key": "manual_122cea",
+  "name": "manual_122cea",
+  "claim": "After each push, list the resolved review threads that have no reply from us and answer each without re-resolving it: reply 'fixed in commit <SHA>' only when a commit really fixed it; for a stale, rejected, duplicate or documentation-only finding state that disposition and its reason, with no fixing SHA.",
+  "conditions": [
+    "after",
+    "answer",
+    "commit",
+    "disposition",
+    "documentation-only",
+    "duplicate",
+    "each",
+    "finding",
+    "fixed",
+    "fixing",
+    "list",
+    "only",
+    "push",
+    "re-resolving",
+    "really",
+    "reason",
+    "rejected",
+    "reply",
+    "resolved",
+    "review",
+    "sha",
+    "stale",
+    "state",
+    "threads",
+    "without"
+  ],
+  "evidence_ids": [
+    "2026-12-11T07:11:31.205222+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T07:11:31.205222+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T07:11:31.205222+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T07:11:35.971651+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 535 review correction: restores the after-push sweep for resolved, unanswered threads that lesson_e331dc20d90a dropped; accepted so it retires that row append-only.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T07:11:31.205222+00:00"
+      ],
+      "lessons_sha": "8e7dc0116813"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T07:11:35.971639+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 535 review correction: restores the after-push sweep for resolved, unanswered threads that lesson_e331dc20d90a dropped; accepted so it retires that row append-only.",
+  "supersedes": "lesson_e331dc20d90a"
+}

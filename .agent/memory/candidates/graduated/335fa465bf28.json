@@ -1,0 +1,79 @@
+{
+  "id": "335fa465bf28",
+  "key": "manual_335fa4",
+  "name": "manual_335fa4",
+  "claim": "Steelman an input by keeping its intent and dropping only the lines that regress verified behaviour, and settle disputed semantics by testing Git itself: a relative GIT_INDEX_FILE resolves against the worktree root; checking only MERGE_HEAD before deleting MERGE_HEAD, MERGE_MODE and MERGE_MSG can delete a concurrent message; [[ -f ]] treats a wrong-type merge file as absent; a helper-only lock cannot exclude native Git.",
+  "conditions": [
+    "absent",
+    "against",
+    "before",
+    "behaviour",
+    "cannot",
+    "checking",
+    "concurrent",
+    "delete",
+    "deleting",
+    "disputed",
+    "dropping",
+    "exclude",
+    "file",
+    "git",
+    "git_index_file",
+    "helper-only",
+    "input",
+    "intent",
+    "itself",
+    "keeping",
+    "lines",
+    "lock",
+    "merge",
+    "merge_head",
+    "merge_mode",
+    "merge_msg",
+    "message",
+    "native",
+    "only",
+    "regress",
+    "relative",
+    "resolves",
+    "root",
+    "semantics",
+    "settle",
+    "steelman",
+    "testing",
+    "treats",
+    "verified",
+    "worktree",
+    "wrong-type"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:30.229816+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:30.229816+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:30.229816+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:30.393403+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "v6 proposed a MERGE_HEAD-only cleanup and a helper lock; the reviewed plan proposed resolving relative GIT_INDEX_FILE against the cwd. Tests against Git showed v6 right on the index path and wrong on the cleanup.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:30.229816+00:00"
+      ],
+      "lessons_sha": "9a70921e74a5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:30.393376+00:00",
+  "reviewer": "learn.py",
+  "rationale": "v6 proposed a MERGE_HEAD-only cleanup and a helper lock; the reviewed plan proposed resolving relative GIT_INDEX_FILE against the cwd. Tests against Git showed v6 right on the index path and wrong on the cleanup.",
+  "supersedes": null
+}

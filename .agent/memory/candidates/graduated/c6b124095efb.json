@@ -1,0 +1,56 @@
+{
+  "id": "c6b124095efb",
+  "key": "manual_c6b124",
+  "name": "manual_c6b124",
+  "claim": "Re-check any commit SHA another agent reports against git log or the reflog before citing it; agents amend and rebase after reporting.",
+  "conditions": [
+    "after",
+    "against",
+    "agent",
+    "agents",
+    "amend",
+    "another",
+    "any",
+    "before",
+    "citing",
+    "commit",
+    "git",
+    "log",
+    "re-check",
+    "rebase",
+    "reflog",
+    "reporting",
+    "reports",
+    "sha"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:23.852888+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:23.852888+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:23.852888+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:24.032828+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Recurring across sessions: a maker-reported commit had been amended into a different head.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:23.852888+00:00"
+      ],
+      "lessons_sha": "d0f5da9bf057"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:24.032813+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Recurring across sessions: a maker-reported commit had been amended into a different head.",
+  "supersedes": null
+}

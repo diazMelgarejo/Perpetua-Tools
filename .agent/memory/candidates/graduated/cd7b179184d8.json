@@ -1,0 +1,74 @@
+{
+  "id": "cd7b179184d8",
+  "key": "manual_cd7b17",
+  "name": "manual_cd7b17",
+  "claim": "Configuration errors in privacy tooling must be content-free and unchained: raise a dedicated error with a fixed message outside the except block (or from None) so neither __cause__ nor __context__ carries the path, classify it as a configuration state at the registry boundary, and make every CLI entry point turn it into one line and a non-zero exit.",
+  "conditions": [
+    "block",
+    "boundary",
+    "carries",
+    "cause__",
+    "classify",
+    "cli",
+    "configuration",
+    "content-free",
+    "context__",
+    "dedicated",
+    "entry",
+    "error",
+    "errors",
+    "every",
+    "except",
+    "exit",
+    "fixed",
+    "into",
+    "line",
+    "make",
+    "message",
+    "neither",
+    "non-zero",
+    "none",
+    "nor",
+    "one",
+    "outside",
+    "path",
+    "point",
+    "privacy",
+    "raise",
+    "registry",
+    "state",
+    "tooling",
+    "turn",
+    "unchained"
+  ],
+  "evidence_ids": [
+    "2026-12-11T03:05:31.198528+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T03:05:31.198528+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T03:05:31.198528+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T03:05:31.391554+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 6: a bad OPENCLAW_ROOT (unexpandable ~user) raised from expanduser inside the gate, the hygiene identity callback and audit_engine, with the configured path in the traceback.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T03:05:31.198528+00:00"
+      ],
+      "lessons_sha": "4710cd79b88d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T03:05:31.391536+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 6: a bad OPENCLAW_ROOT (unexpandable ~user) raised from expanduser inside the gate, the hygiene identity callback and audit_engine, with the configured path in the traceback.",
+  "supersedes": null
+}

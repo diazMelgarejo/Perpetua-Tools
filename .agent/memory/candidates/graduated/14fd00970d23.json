@@ -1,0 +1,77 @@
+{
+  "id": "14fd00970d23",
+  "key": "manual_14fd00",
+  "name": "manual_14fd00",
+  "claim": "For markdown gates on a staged snapshot, let the pinned linter enumerate and apply its own ignores, and compare the set it actually processed (recorded by an injected rule) with the staged set; markdownlint-cli2 0.17.2's Linting count is taken before nested ignores and explicit path arguments change dot-directory ignore semantics, so neither a count nor a second glob engine is a sound eligibility check.",
+  "conditions": [
+    "actually",
+    "apply",
+    "arguments",
+    "before",
+    "change",
+    "check",
+    "compare",
+    "count",
+    "dot-directory",
+    "eligibility",
+    "engine",
+    "enumerate",
+    "explicit",
+    "gates",
+    "glob",
+    "ignore",
+    "ignores",
+    "injected",
+    "let",
+    "linter",
+    "linting",
+    "markdown",
+    "markdownlint-cli2",
+    "neither",
+    "nested",
+    "nor",
+    "own",
+    "path",
+    "pinned",
+    "processed",
+    "recorded",
+    "rule",
+    "second",
+    "semantics",
+    "set",
+    "snapshot",
+    "sound",
+    "staged",
+    "taken"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:30.951838+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:30.951838+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:30.951838+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:31.112963+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "markdownlint-cli2 0.17.2 spike in round 5.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:30.951838+00:00"
+      ],
+      "lessons_sha": "e67713c7557a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:31.112940+00:00",
+  "reviewer": "learn.py",
+  "rationale": "markdownlint-cli2 0.17.2 spike in round 5.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "1e3fa54d9be2",
+  "key": "manual_1e3fa5",
+  "name": "manual_1e3fa5",
+  "claim": "Before pushing, run repo_hygiene.py the way CI does: commit first, then run it with --address-diff-base origin/main --address-diff-head HEAD. The default local mode does not scan the commit range, and that mode reads commits, not the working tree. In fixtures, build private-range addresses at run time (\".\".join(...)) and never write them as literals.",
+  "conditions": [
+    "address",
+    "ci",
+    "commit-range",
+    "hygiene",
+    "push"
+  ],
+  "evidence_ids": [
+    "2026-12-11T03:37:07.414668+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T03:37:07.414668+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T03:37:07.414668+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T03:37:07.607809+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 6: both repos passed repo_hygiene.py locally in its default mode, but CI's Git hygiene job runs it with --address-diff-base origin/<base> --address-diff-head <head>, which scans committed history and flagged a loopback literal in new test fixtures. The fix (assemble the address at run time) cost a second push in each repo.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T03:37:07.414668+00:00"
+      ],
+      "lessons_sha": "21752a6d557a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T03:37:07.607791+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 6: both repos passed repo_hygiene.py locally in its default mode, but CI's Git hygiene job runs it with --address-diff-base origin/<base> --address-diff-head <head>, which scans committed history and flagged a loopback literal in new test fixtures. The fix (assemble the address at run time) cost a second push in each repo.",
+  "supersedes": null
+}

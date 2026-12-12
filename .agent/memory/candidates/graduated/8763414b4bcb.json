@@ -1,0 +1,56 @@
+{
+  "id": "8763414b4bcb",
+  "key": "manual_876341",
+  "name": "manual_876341",
+  "claim": "A push that prints 'Everything up-to-date' right after a hook rejected the commit pushed nothing. Check the commit's exit status and git log before reporting a push.",
+  "conditions": [
+    "after",
+    "before",
+    "check",
+    "commit",
+    "everything",
+    "exit",
+    "git",
+    "hook",
+    "log",
+    "nothing",
+    "prints",
+    "push",
+    "pushed",
+    "rejected",
+    "reporting",
+    "right",
+    "status",
+    "up-to-date"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:23.533941+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:23.533941+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:23.533941+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:23.716897+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Recurring across sessions: a rejected commit followed by 'Everything up-to-date' was nearly reported as pushed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:23.533941+00:00"
+      ],
+      "lessons_sha": "b7fdc7e16523"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:23.716883+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Recurring across sessions: a rejected commit followed by 'Everything up-to-date' was nearly reported as pushed.",
+  "supersedes": null
+}

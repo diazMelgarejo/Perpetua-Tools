@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Reject byte rewrites of the tracked episodic JSONL at a pinned Git boundary."""
+"""Reject byte rewrites of the tracked episodic JSONL at a pinned Git boundary.
+
+Canonical rules: references/episodic-append-only-preservation.md (Perpetua-Tools) and
+the "Append-only rule (mandatory)" in orama bin/orama-system/cidf/SKILL.md.
+"""
 from __future__ import annotations
 
 import argparse
@@ -45,6 +49,24 @@ def committed_log(repo: Path, commit: str, *, required: bool) -> bytes:
     metadata, path = entry.rstrip(b"\0").split(b"\t", 1)
     mode, kind, oid = metadata.split()
     if path != LOG_PATH.encode() or kind != b"blob" or mode != b"100644":
+        raise IntegrityError("memory must be a regular blob with mode 100644")
+    return git_bytes(repo, "cat-file", "blob", oid.decode("ascii"))
+
+
+def staged_log(repo: Path) -> bytes:
+    """Read the index blob, the exact bytes ``git commit-tree`` will record.
+
+    The index holds every tracked path, so a missing entry means a staged deletion.
+    An unmerged path (more than one stage) and any mode other than 100644 fail closed.
+    """
+    entries = [e for e in git_bytes(repo, "ls-files", "-s", "-z", "--", LOG_PATH).split(b"\0") if e]
+    if not entries:
+        raise IntegrityError("staged memory file is missing")
+    if len(entries) != 1:
+        raise IntegrityError("staged memory file is unmerged")
+    metadata, path = entries[0].split(b"\t", 1)
+    mode, oid, stage = metadata.split()
+    if path != LOG_PATH.encode() or stage != b"0" or mode != b"100644":
         raise IntegrityError("memory must be a regular blob with mode 100644")
     return git_bytes(repo, "cat-file", "blob", oid.decode("ascii"))
 
@@ -123,18 +145,22 @@ def verify(base: bytes, head: bytes) -> dict[str, int | str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Check explicit immutable revisions or a deliberately selected worktree."""
+    """Check explicit immutable revisions, the staged index, or a deliberately selected worktree."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--base", required=True)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--head")
     target.add_argument("--worktree", action="store_true")
+    target.add_argument("--index", action="store_true", help="read the staged blob (commit-time gate)")
     args = parser.parse_args(argv)
     try:
         base_sha = resolve_commit(args.repo, args.base)
         base = committed_log(args.repo, base_sha, required=False)
-        if args.worktree:
+        if args.index:
+            head_sha = "index"
+            head = staged_log(args.repo)
+        elif args.worktree:
             head_sha = "worktree"
             head = working_log(args.repo)
         else:
