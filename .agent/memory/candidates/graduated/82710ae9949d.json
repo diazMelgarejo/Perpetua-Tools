@@ -1,0 +1,62 @@
+{
+  "id": "82710ae9949d",
+  "key": "manual_82710a",
+  "name": "manual_82710a",
+  "claim": "Escape &, <, and > outside inline backtick code spans in render_lessons.py (md_escape) and apply exact inverse md_unescape in migrate_legacy_bullets, recall._load_markdown_fallback, and rendered-Markdown test assertions; never mutate stored claims in lessons.jsonl.",
+  "conditions": [
+    "apply",
+    "assertions",
+    "backtick",
+    "claims",
+    "code",
+    "escape",
+    "exact",
+    "inline",
+    "inverse",
+    "jsonl",
+    "lessons",
+    "load_markdown_fallback",
+    "md_escape",
+    "md_unescape",
+    "migrate_legacy_bullets",
+    "mutate",
+    "never",
+    "outside",
+    "recall",
+    "render_lessons",
+    "rendered-markdown",
+    "spans",
+    "stored",
+    "test"
+  ],
+  "evidence_ids": [
+    "2026-12-12T00:59:10.833950+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T00:59:10.833950+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-12T00:59:10.833950+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T00:59:11.117050+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Item 31 (lockstep PR #535 / #540): angle-bracket placeholders like <SHA> outside backticks broke MDX/Markdown parsers when emitted raw, while naive escaping broke round-trip idempotency and test_documented_queue_commands phrase checks.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-12T00:59:10.833950+00:00"
+      ],
+      "lessons_sha": "aa2e22796101"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T00:59:11.117036+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Item 31 (lockstep PR #535 / #540): angle-bracket placeholders like <SHA> outside backticks broke MDX/Markdown parsers when emitted raw, while naive escaping broke round-trip idempotency and test_documented_queue_commands phrase checks.",
+  "supersedes": null
+}

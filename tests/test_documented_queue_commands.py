@@ -35,7 +35,7 @@ TAKEOVER_HEADING = "## Taking over a claimed task"
 NO_EMBEDDINGS_URL = "http://embeddings.invalid"
 
 sys.path.insert(0, str(ROOT / ".agent" / "memory"))
-from render_lessons import render_lessons_as_text  # noqa: E402
+from render_lessons import md_unescape, render_lessons_as_text  # noqa: E402
 
 
 def _argv(line: str) -> list[str]:
@@ -172,6 +172,7 @@ def test_every_active_takeover_lesson_keeps_the_claim_fence() -> None:
 
     assert len(active) >= 4, "a takeover lesson dropped out of active guidance"
     for line in active:
-        missing = [phrase for phrase in required if phrase not in line]
+        plain = md_unescape(line)
+        missing = [phrase for phrase in required if phrase not in plain]
         assert not missing, f"{line[-60:]} is missing {missing}"
-        assert "or in a takeover" not in line
+        assert "or in a takeover" not in plain
