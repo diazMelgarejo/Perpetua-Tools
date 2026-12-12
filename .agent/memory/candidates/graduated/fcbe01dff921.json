@@ -1,0 +1,42 @@
+{
+  "id": "fcbe01dff921",
+  "key": "manual_fcbe01",
+  "name": "manual_fcbe01",
+  "claim": "agentic-stack vendor decision for PT: the Multi-Agent Bus (v0.20 section 2.2) and Background Autonomous Actions (section 2.8) are proposed upstream only, as codejunkie99/agentic-stack PRs 80 and 81, and are NOT blended into PT; the render_lessons placeholder escaping is blended locally (blend note in .agent/.agentic-stack-blend-state.json) and proposed upstream as PR 79. Record PT's vendor decisions (use, blend, upstream, pin) here in PT memory as decisions, never as fork commit logs, and never write PT-only decisions into the agentic-stack repos.",
+  "conditions": [
+    "agentic-stack",
+    "blend",
+    "upstream",
+    "vendor"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:14:01.234314+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:14:01.234314+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:14:01.234314+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:14:01.503541+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator ruling 2026-12-12: replaces three fork-commit log rows that held stale SHAs; an agent had read the direction of the rule in reverse.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-12T02:14:01.234314+00:00"
+      ],
+      "lessons_sha": "e5a8947a668f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:14:01.503517+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator ruling 2026-12-12: replaces three fork-commit log rows that held stale SHAs; an agent had read the direction of the rule in reverse.",
+  "supersedes": null
+}
