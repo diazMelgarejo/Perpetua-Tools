@@ -204,7 +204,9 @@ case_closed_stdout() {
     fi
     tip="$(git -C "$n" rev-parse HEAD)"
     rc=0
-    run_in_repo "$n" env PATH="$cc_bin:$PATH" bash "$cc" -m "closed stdout" >&- 2>"$n.err" || rc=$?
+    # Rust coreutils env reopens closed standard descriptors on /dev/null. Launch Bash
+    # directly so the publisher actually inherits a closed fd 1 on every runner.
+    PATH="$cc_bin:$PATH" run_in_repo "$n" "$BASH" "$cc" -m "closed stdout" >&- 2>"$n.err" || rc=$?
     new="$(git -C "$n" rev-parse HEAD)"
     if [[ "$rc" -ne 3 || "$new" == "$tip" ]] ||
       ! grep -qxF "commit-clean: published $new; could not write SHA to stdout (do not retry the commit)" "$n.err"; then
