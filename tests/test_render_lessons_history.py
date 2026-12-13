@@ -131,3 +131,25 @@ def test_preupgrade_raw_entities_do_not_duplicate_in_render_or_recall(tmp_path, 
     render_lessons.render_lessons_as_text(str(semantic))
     assert len(render_lessons.load_lessons(str(semantic))) == 1
     assert len(recall._merge_sources()[0]) == 1
+
+
+def test_legacy_bullet_without_structured_twin_keeps_raw_spelling(tmp_path: Path) -> None:
+    """Unversioned bullets with no lessons.jsonl twin keep their original text."""
+    semantic = tmp_path / "semantic"
+    semantic.mkdir()
+    raw_claim = "Keep &lt;tag&gt; literal."
+    md = semantic / "LESSONS.md"
+    md.write_text(
+        "# Lessons\n\n## Auto-promoted entries will be appended below\n"
+        f"- {raw_claim}\n",
+        encoding="utf-8",
+    )
+    (semantic / "lessons.jsonl").write_text("", encoding="utf-8")
+
+    migrated = render_lessons.migrate_legacy_bullets(str(semantic))
+    lessons = render_lessons.load_lessons(str(semantic))
+
+    assert migrated == 1
+    assert len(lessons) == 1
+    assert lessons[0]["claim"] == raw_claim
+    assert lessons[0]["status"] == "legacy"

@@ -303,12 +303,17 @@ def migrate_legacy_bullets(semantic_dir):
         accepted_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     migrated = 0
-    for raw_claim, claim in bullets:
-        if raw_claim.strip().lower() in existing_claims or claim.lower() in existing_claims:
+    for raw_claim, decoded_claim in bullets:
+        raw_key = raw_claim.strip().lower()
+        decoded_key = decoded_claim.lower()
+        # Keep decoding for matching against structured claims (and any
+        # already-decoded legacy imports). Preserve the original spelling
+        # when importing an unversioned bullet that has no twin.
+        if raw_key in existing_claims or decoded_key in existing_claims:
             continue
-        lid = "lesson_legacy_" + hashlib.md5(claim.lower().encode()).hexdigest()[:12]
+        lid = "lesson_legacy_" + hashlib.md5(decoded_key.encode()).hexdigest()[:12]
         lesson = {
-            "id": lid, "claim": claim,
+            "id": lid, "claim": raw_claim,
             "conditions": [], "evidence_ids": [],
             "status": "legacy", "accepted_at": accepted_at,
             "reviewer": "render_lessons_migration",
@@ -318,7 +323,8 @@ def migrate_legacy_bullets(semantic_dir):
             "supersedes": None, "source_candidate": None,
         }
         append_lesson(lesson, semantic_dir)
-        existing_claims.add(claim.strip().lower())
+        existing_claims.add(raw_key)
+        existing_claims.add(decoded_key)
         migrated += 1
     return migrated
 
