@@ -24,8 +24,9 @@ mkdir -p "$cline_tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_commit_message.sh audit_engine.py identity-policy.json; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$cline_tmp/scripts/git/$helper"
 done
+install_identity_exempt_list "$cline_tmp"
 printf 'base\n' >"$cline_tmp/base.txt"
-git -C "$cline_tmp" add base.txt
+git -C "$cline_tmp" add base.txt scripts/review/identity_exempt_paths.txt
 git -C "$cline_tmp" commit -q -m "init"
 printf 'cline\n' >"$cline_tmp/cline.txt"
 git -C "$cline_tmp" add cline.txt
@@ -50,8 +51,9 @@ mkdir -p "$gate_tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$gate_tmp/scripts/git/$helper"
 done
+install_identity_exempt_list "$gate_tmp"
 printf 'base\n' >"$gate_tmp/README.md"
-git -C "$gate_tmp" add README.md
+git -C "$gate_tmp" add README.md scripts/review/identity_exempt_paths.txt
 git -C "$gate_tmp" commit -q -m "init"
 gate_head="$(git -C "$gate_tmp" rev-parse HEAD)"
 
@@ -81,6 +83,37 @@ else
   pass "refusal output omits the matched value"
 fi
 
+# Owner-identity keys must run through commit-clean (same as pre-commit via run_gates.sh).
+id_tmp="$tmp/idgate"
+id_registry="$tmp/idgate-registry"
+mkdir -p "$id_tmp/scripts/git" "$id_tmp/scripts/review"
+printf 'forbidden_attribution=zzmachinestem\nverboten_word=zzsample\nowner_gmail=zzownerstem@example.com\n' >"$id_registry"
+install -m 0644 "$SCRIPT_DIR/../review/identity_exempt_paths.txt" "$id_tmp/scripts/review/identity_exempt_paths.txt"
+git -C "$id_tmp" init -q
+git -C "$id_tmp" config user.name "Test User"
+git -C "$id_tmp" config user.email "codex@openai.com"
+for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
+  install -m 0755 "$SCRIPT_DIR/$helper" "$id_tmp/scripts/git/$helper"
+done
+printf 'base\n' >"$id_tmp/README.md"
+git -C "$id_tmp" add README.md scripts/review/identity_exempt_paths.txt
+git -C "$id_tmp" commit -q -m "init"
+id_tip="$(git -C "$id_tmp" rev-parse HEAD)"
+printf 'reach zzownerstem@example.com here\n' >"$id_tmp/leak.md"
+git -C "$id_tmp" add leak.md
+printf 'clean worktree only\n' >"$id_tmp/leak.md"
+id_out="$(run_in_repo "$id_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$id_registry" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "must refuse owner gmail" 2>&1)" && id_rc=0 || id_rc=$?
+if [[ "$id_rc" -eq 0 ]]; then
+  fail "commit-clean must refuse a staged owner_gmail literal (identity-exempt-list parity with pre-commit)"
+elif [[ "$(git -C "$id_tmp" rev-parse HEAD)" != "$id_tip" ]]; then
+  fail "branch tip must be unchanged after owner-identity refusal"
+elif [[ "$id_out" != *"leak.md:1"* ]]; then
+  fail "owner-identity refusal must name leak.md:1"
+else
+  pass "commit-clean refuses staged owner_gmail with identity-exempt-list (pre-commit parity)"
+fi
+
 # Required mode with no registry refuses even a clean change.
 git -C "$gate_tmp" reset -q
 git -C "$gate_tmp" checkout -q -- . 2>/dev/null || true
@@ -103,8 +136,9 @@ mkdir -p "$b32_tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py check_bash32_compat.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$b32_tmp/scripts/git/$helper"
 done
+install_identity_exempt_list "$b32_tmp"
 printf 'base\n' >"$b32_tmp/README.md"
-git -C "$b32_tmp" add README.md
+git -C "$b32_tmp" add README.md scripts/review/identity_exempt_paths.txt
 git -C "$b32_tmp" commit -q -m "init"
 b32_tip="$(git -C "$b32_tmp" rev-parse HEAD)"
 printf '#!/usr/bin/env bash\nx="${1,,}"\n' >"$b32_tmp/tool.sh"  # bash32: ok (fixture: the construct under test)
@@ -142,8 +176,9 @@ cat >"$base_tmp/scripts/hooks/run_gates.sh" <<'STUB'
 printf '%s\n' "$*" >>"$(dirname "$0")/../../gate-args.log"
 STUB
 chmod 0755 "$base_tmp/scripts/hooks/run_gates.sh"
+install_identity_exempt_list "$base_tmp"
 printf 'base\n' >"$base_tmp/README.md"
-git -C "$base_tmp" add README.md
+git -C "$base_tmp" add README.md scripts/review/identity_exempt_paths.txt
 git -C "$base_tmp" commit -q -m "init"
 base_head="$(git -C "$base_tmp" rev-parse HEAD)"
 if git -C "$base_tmp" rev-parse --verify -q origin/main >/dev/null 2>&1; then
@@ -184,6 +219,7 @@ cat >"$nohead_tmp/scripts/hooks/run_gates.sh" <<'STUB'
 printf '%s\n' "$*" >>"$(dirname "$0")/../../gate-args.log"
 STUB
 chmod 0755 "$nohead_tmp/scripts/hooks/run_gates.sh"
+install_identity_exempt_list "$nohead_tmp"
 printf 'first\n' >"$nohead_tmp/first.md"
 git -C "$nohead_tmp" add first.md
 nohead_err="$nohead_tmp/stderr.log"
@@ -289,6 +325,7 @@ git -C "$cg" init -q; git -C "$cg" config user.name "Test User"; git -C "$cg" co
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$cg/scripts/git/$helper"
 done
+install_identity_exempt_list "$cg"
 cp "$cf/scripts/git/check_bash32_compat.py" "$cg/scripts/git/check_bash32_compat.py"
 printf 'g\n' >"$cg/g.txt"; git -C "$cg" add g.txt
 run_in_repo "$cg" env B32_LOG="$cr/b32-unborn.log" bash "$cc" -m "unborn" >/dev/null 2>&1 || true

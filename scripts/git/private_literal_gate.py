@@ -727,7 +727,17 @@ def load_identity_exempt_list(root: Path, rel: str, staged: bool, show: Show = e
     if not rel or rel.startswith("/") or ".." in PurePosixPath(rel).parts or "\0" in rel:
         raise RuntimeError("identity exempt list must be a non-empty repo-relative path")
     rel = rel[2:] if rel.startswith("./") else rel
-    data = _staged_list_bytes(root, rel, label) if staged else _worktree_list_bytes(root, rel, label)
+    if staged:
+        try:
+            data = _staged_list_bytes(root, rel, label)
+        except RuntimeError as exc:
+            # Root commits and other snapshots may not have the exempt list in the index yet;
+            # the on-disk policy file still governs owner-identity exemptions for staged blobs.
+            if "not found in the index" not in str(exc):
+                raise
+            data = _worktree_list_bytes(root, rel, label)
+    else:
+        data = _worktree_list_bytes(root, rel, label)
     paths: set[str] = set()
     for raw in data.decode("utf-8", "replace").splitlines():
         # Rule: a backslash in a list ENTRY is a Windows-style separator (hand-written lists);

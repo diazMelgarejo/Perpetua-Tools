@@ -441,7 +441,8 @@ literal_gate="$SCRIPT_DIR/private_literal_gate.py"
   echo "error: private-literal gate missing: scripts/git/private_literal_gate.py (re-sync guards)" >&2
   exit 1
 }
-run_gate_step "private-literal gate" python3 "$literal_gate" --staged
+run_gate_step "private-literal gate" python3 "$literal_gate" --staged --repo "$repo_root" \
+  --identity-exempt-list scripts/review/identity_exempt_paths.txt
 
 if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
   run_gate_step "markdown lint" bash "$SCRIPT_DIR/check_markdown_lint.sh"

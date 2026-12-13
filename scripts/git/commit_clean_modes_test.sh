@@ -46,6 +46,7 @@ git -C "$i_dir" config user.name "Test User"; git -C "$i_dir" config user.email 
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$i_dir/scripts/git/$helper"
 done
+install_identity_exempt_list "$i_dir"
 printf 'first\n' >"$i_dir/f.txt"; git -C "$i_dir" add f.txt
 i_sha="$(run_in_repo "$i_dir" bash "$cc" -m "first ever" 2>/dev/null)" && i_rc=0 || i_rc=$?
 if [[ "$i_rc" -eq 0 && "$(git -C "$i_dir" rev-parse HEAD)" == "$i_sha" \
@@ -223,6 +224,7 @@ if git init -q --object-format=sha256 "$s_dir" 2>/dev/null; then
   for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
     install -m 0755 "$SCRIPT_DIR/$helper" "$s_dir/scripts/git/$helper"
   done
+  install_identity_exempt_list "$s_dir"
   printf 's\n' >"$s_dir/s.txt"; git -C "$s_dir" add s.txt
   s_sha="$(run_in_repo "$s_dir" bash "$cc" -m "sha256 first" 2>"$w3b/s.err")" && s_rc=0 || s_rc=$?
   if [[ "$s_rc" -eq 0 && "${#s_sha}" -eq 64 && "$(git -C "$s_dir" rev-parse HEAD)" == "$s_sha" ]]; then

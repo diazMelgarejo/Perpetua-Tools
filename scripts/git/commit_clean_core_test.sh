@@ -17,8 +17,9 @@ mkdir -p "$tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$tmp/scripts/git/$helper"
 done
+install_identity_exempt_list "$tmp"
 printf 'base\n' >"$tmp/README.md"
-git -C "$tmp" add README.md
+git -C "$tmp" add README.md scripts/review/identity_exempt_paths.txt
 git -C "$tmp" commit -q -m "init"
 
 printf 'unstaged only\n' >"$tmp/README.md"
@@ -74,8 +75,9 @@ mkdir -p "$merge_tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$merge_tmp/scripts/git/$helper"
 done
+install_identity_exempt_list "$merge_tmp"
 printf 'main\n' >"$merge_tmp/README.md"
-git -C "$merge_tmp" add README.md
+git -C "$merge_tmp" add README.md scripts/review/identity_exempt_paths.txt
 git -C "$merge_tmp" commit -q -m "main init"
 git -C "$merge_tmp" branch -M main
 main_sha="$(git -C "$merge_tmp" rev-parse HEAD)"
@@ -203,8 +205,9 @@ mkdir -p "$octopus_tmp/scripts/git"
 for helper in commit-clean.sh verify-staged-for-commit.sh banned_attribution_lib.sh private_literal_gate.py; do
   install -m 0755 "$SCRIPT_DIR/$helper" "$octopus_tmp/scripts/git/$helper"
 done
+install_identity_exempt_list "$octopus_tmp"
 printf 'base\n' >"$octopus_tmp/README.md"
-git -C "$octopus_tmp" add README.md
+git -C "$octopus_tmp" add README.md scripts/review/identity_exempt_paths.txt
 git -C "$octopus_tmp" commit -q -m "base"
 git -C "$octopus_tmp" branch -M main
 octopus_main="$(git -C "$octopus_tmp" rev-parse HEAD)"
