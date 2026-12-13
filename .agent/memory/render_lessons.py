@@ -135,6 +135,15 @@ def _transform_outside_code_spans(text, fn):
         if text[i] != "`":
             i += 1
             continue
+        # A backtick preceded by an odd run of backslashes is escaped in
+        # Markdown and cannot start a code span. Inside a span, backslashes
+        # are literal, so the closing search below deliberately ignores them.
+        backslashes = 0
+        while i - backslashes - 1 >= 0 and text[i - backslashes - 1] == "\\":
+            backslashes += 1
+        if backslashes % 2:
+            i += 1
+            continue
         tick_end = i
         while tick_end < n and text[tick_end] == "`":
             tick_end += 1
@@ -164,6 +173,7 @@ def _transform_outside_code_spans(text, fn):
 def md_escape(text):
     """Escape &, <, > outside inline backtick code spans for safe Markdown."""
     def _esc(seg):
+        """Escape Markdown-sensitive characters in plain text."""
         return seg.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return _transform_outside_code_spans(str(text), _esc)
 
@@ -171,6 +181,7 @@ def md_escape(text):
 def md_unescape(text):
     """Inverse of md_escape: restore &lt;, &gt;, &amp; outside code spans."""
     def _unesc(seg):
+        """Restore characters escaped by the renderer."""
         return seg.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     return _transform_outside_code_spans(str(text), _unesc)
 
@@ -277,9 +288,8 @@ def migrate_legacy_bullets(semantic_dir):
         # Strip provisional prefix if present
         if text.startswith("[PROVISIONAL]"):
             text = text[len("[PROVISIONAL]"):].strip()
-        text = md_unescape(text).strip()
         if text:
-            bullets.append(text)
+            bullets.append((text, md_unescape(text).strip()))
 
     if not bullets:
         return 0
@@ -293,8 +303,8 @@ def migrate_legacy_bullets(semantic_dir):
         accepted_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     migrated = 0
-    for claim in bullets:
-        if claim.strip().lower() in existing_claims:
+    for raw_claim, claim in bullets:
+        if raw_claim.strip().lower() in existing_claims or claim.lower() in existing_claims:
             continue
         lid = "lesson_legacy_" + hashlib.md5(claim.lower().encode()).hexdigest()[:12]
         lesson = {

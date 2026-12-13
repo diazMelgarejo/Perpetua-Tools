@@ -1,0 +1,59 @@
+{
+  "id": "6c05ac752070",
+  "key": "manual_6c05ac",
+  "name": "manual_6c05ac",
+  "claim": "Fixture shims forwarding to host tools must resolve them in explicit system directories with shutil.which(name, path=os.defpath); a bare shutil.which(name) follows caller PATH and may select the shim itself.",
+  "conditions": [
+    "bare",
+    "caller",
+    "defpath",
+    "directories",
+    "explicit",
+    "fixture",
+    "follows",
+    "forwarding",
+    "host",
+    "itself",
+    "name",
+    "path",
+    "resolve",
+    "select",
+    "shim",
+    "shims",
+    "shutil",
+    "system",
+    "them",
+    "tools",
+    "which"
+  ],
+  "evidence_ids": [
+    "2026-12-13T09:16:34.621269+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-13T09:16:34.621269+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-13T09:16:34.621269+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-13T09:16:45.445425+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Bare shutil.which searches the caller PATH and may select the shim itself.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-13T09:16:34.621269+00:00"
+      ],
+      "lessons_sha": "a99e5160ef76"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-13T09:16:45.445402+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Bare shutil.which searches the caller PATH and may select the shim itself.",
+  "supersedes": "lesson_7505873f30d0"
+}

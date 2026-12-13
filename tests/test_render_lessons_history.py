@@ -19,6 +19,7 @@ pytestmark = pytest.mark.unit
 def test_render_keeps_superseded_and_replacement_records_visible(
     tmp_path: Path,
 ) -> None:
+    """Render both original and replacement with supersession annotations."""
     semantic = tmp_path / "semantic"
     semantic.mkdir()
     old_id = "lesson_original"
@@ -64,6 +65,7 @@ def test_render_escapes_angle_brackets_outside_code_spans_and_round_trips(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Escape plain text, render repeatedly without drift, and recover fallback claims."""
     semantic = tmp_path / "semantic"
     semantic.mkdir()
     (semantic / "LESSONS.md").write_text(
@@ -103,3 +105,29 @@ def test_render_escapes_angle_brackets_outside_code_spans_and_round_trips(
     fallback_rows = recall._load_markdown_fallback()
     assert len(fallback_rows) == 1
     assert fallback_rows[0]["claim"] == claim
+
+
+def test_escaped_backticks_do_not_open_code_spans():
+    """Only an unescaped opening delimiter protects Markdown text."""
+    assert render_lessons.md_escape(r"\`<tag>`") == r"\`&lt;tag&gt;`"
+    assert render_lessons.md_escape(r"\\`<tag>`") == r"\\`<tag>`"
+    assert render_lessons.md_escape(r"`a\` <tag>") == r"`a\` &lt;tag&gt;"
+
+
+def test_preupgrade_raw_entities_do_not_duplicate_in_render_or_recall(tmp_path, monkeypatch):
+    """Old literal entities match before decoding, including when recall runs first."""
+    semantic = tmp_path / "semantic"
+    semantic.mkdir()
+    claim = "Keep &lt;tag&gt; literal."
+    md = semantic / "LESSONS.md"
+    md.write_text("# Lessons\n\n## Auto-promoted entries will be appended below\n- " + claim + "\n")
+    jsonl = semantic / "lessons.jsonl"
+    jsonl.write_text(json.dumps({"id": "lesson_old", "claim": claim, "status": "accepted"}) + "\n")
+    sys.path.insert(0, str(REPO_ROOT / ".agent" / "tools"))
+    import recall
+    monkeypatch.setattr(recall, "LESSONS_MD", str(md))
+    monkeypatch.setattr(recall, "LESSONS_JSONL", str(jsonl))
+    assert len(recall._merge_sources()[0]) == 1
+    render_lessons.render_lessons_as_text(str(semantic))
+    assert len(render_lessons.load_lessons(str(semantic))) == 1
+    assert len(recall._merge_sources()[0]) == 1
