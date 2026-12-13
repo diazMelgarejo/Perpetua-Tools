@@ -21,6 +21,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import aiosqlite
@@ -456,3 +457,108 @@ async def test_reorder_buffer_reconstruction_tolerates_duplicate_events(bus: Gos
     buffers = await get_reorder_buffers(bus)
     assert buffers["a"].watermark == 3
     assert buffers["a"].buffer == {}
+
+async def test_emit_lock_deadline_leaves_no_event_or_embedding(
+    bus: GossipBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real held writer cannot extend retries by SQLite's default timeout."""
+    import orchestrator.gossip_bus as gossip_bus
+
+    monkeypatch.setattr(gossip_bus, "_EMIT_DEADLINE_S", 0.2)
+    scheduled = []
+    monkeypatch.setattr(bus, "schedule_embedding", lambda *args: scheduled.append(args))
+    blocker = sqlite3.connect(bus.db_path, timeout=0)
+    blocker.execute("BEGIN EXCLUSIVE")
+    try:
+        started = time.monotonic()
+        with pytest.raises(GossipBusError, match="locked"):
+            await bus.emit("heartbeat", {"agent_id": "blocked"})
+        assert time.monotonic() - started < 2
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert scheduled == []
+    assert await bus.tail() == []
+
+
+async def test_emit_retries_same_uuid_after_real_lock(
+    bus: GossipBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Release a real lock after a failed attempt and commit exactly once."""
+    seen = []
+    scheduled = []
+    original = bus.insert_event
+
+    async def observe(
+        db: aiosqlite.Connection, event_type: str, payload: dict, **kwargs: Any
+    ) -> tuple:
+        """Observe the identity passed to each real insert attempt."""
+        seen.append(kwargs["event_uuid"])
+        return await original(db, event_type, payload, **kwargs)
+
+    monkeypatch.setattr(bus, "insert_event", observe)
+    monkeypatch.setattr(bus, "schedule_embedding", lambda *args: scheduled.append(args))
+    blocker = sqlite3.connect(bus.db_path, timeout=0)
+    blocker.execute("BEGIN EXCLUSIVE")
+    try:
+        task = asyncio.create_task(bus.emit("heartbeat", {"agent_id": "retry"}))
+        # Wait for the first insert to hit the held lock before releasing it.
+        async def wait_for_retry() -> None:
+            """Wait until the held lock has forced another attempt."""
+            while len(seen) < 2:
+                await asyncio.sleep(0.01)
+
+        await asyncio.wait_for(wait_for_retry(), timeout=2)
+        blocker.rollback()
+        result = await asyncio.wait_for(task, timeout=2)
+    finally:
+        blocker.rollback()
+        blocker.close()
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    assert len(seen) >= 2 and set(seen) == {result}
+    assert len(scheduled) == 1
+    assert [row["uuid"] for row in await bus.tail()] == [result]
+
+
+async def test_emit_does_not_retry_other_operational_errors(
+    bus: GossipBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Table-lock errors are not treated as transient database busy errors."""
+    calls = 0
+
+    async def fail(*args: Any, **kwargs: Any) -> None:
+        """Simulate a non-retryable SQLite operational error."""
+        nonlocal calls
+        calls += 1
+        raise sqlite3.OperationalError("database table is locked")
+
+    monkeypatch.setattr(bus, "insert_event", fail)
+    with pytest.raises(GossipBusError, match="table is locked"):
+        await bus.emit("heartbeat", {})
+    assert calls == 1
+
+
+async def test_emit_retries_failed_commit(
+    bus: GossipBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A busy commit rolls back before retry and schedules one durable row."""
+    original_commit = aiosqlite.Connection.commit
+    commits = 0
+    scheduled = []
+
+    async def flaky_commit(db: aiosqlite.Connection) -> None:
+        """Fail the first commit before it reaches SQLite."""
+        nonlocal commits
+        commits += 1
+        if commits == 1:
+            raise sqlite3.OperationalError("database is locked")
+        await original_commit(db)
+
+    monkeypatch.setattr(aiosqlite.Connection, "commit", flaky_commit)
+    monkeypatch.setattr(bus, "schedule_embedding", lambda *args: scheduled.append(args))
+    result = await bus.emit("heartbeat", {"agent_id": "commit-retry"})
+    assert commits == 2
+    assert len(scheduled) == 1
+    assert [row["uuid"] for row in await bus.tail()] == [result]

@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import re
 import sqlite3
 import time
@@ -61,6 +62,22 @@ _pending_embeds: set[asyncio.Task] = set()
 _MAX_PENDING = 500
 _RETRY_BATCH = 20  # events retried after one successful embedding
 _RETRY_ATTEMPTS = 5  # retries one event gets before it is marked failed
+_EMIT_DEADLINE_S = 10.0
+_EMIT_BUSY_WAIT_S = 0.05
+_EMIT_BACKOFF_S = 0.025
+
+
+def _is_sqlite_busy(exc: BaseException) -> bool:
+    """Retry only SQLite busy errors, including extended SQLITE_BUSY codes."""
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    code = getattr(exc, "sqlite_errorcode", None)
+    if code is not None:
+        return code & 0xff == sqlite3.SQLITE_BUSY
+    # Manually constructed exceptions and older Python versions have no code.
+    return str(exc).lower() in {"database is locked", "database is busy"}
+
+
 _RETRY_MIN_AGE_S = 900  # longer than a first attempt can take, model load included
 
 
@@ -341,19 +358,34 @@ class GossipBus:
         """
         await self._ensure_initialized()
         payload, event_uuid = self._extract_forwarded_uuid(payload, event_uuid)
-        try:
-            async with self.connect() as db:
-                row_id, stored_uuid, safe_payload, inserted = await self.insert_event(
-                    db, event_type, payload, event_uuid=event_uuid
-                )
-                await db.commit()
-        except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
-            raise GossipBusError(
-                f"failed to write event to the coordination database: {exc}"
-            ) from exc
-        if inserted:
-            self.schedule_embedding(row_id, safe_payload)
-        return stored_uuid
+        stable_uuid = event_uuid or uuid.uuid4().hex
+        deadline = time.monotonic() + _EMIT_DEADLINE_S
+        while True:
+            try:
+                async with self.connect() as db:
+                    # Bound each SQLite wait as well as the overall retry window.
+                    remaining = max(0.0, deadline - time.monotonic())
+                    busy_ms = int(min(_EMIT_BUSY_WAIT_S, remaining) * 1000)
+                    await db.execute(f"PRAGMA busy_timeout = {busy_ms}")
+                    row_id, stored_uuid, safe_payload, inserted = await self.insert_event(
+                        db, event_type, payload, event_uuid=stable_uuid
+                    )
+                    await db.commit()
+            except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
+                remaining = deadline - time.monotonic()
+                if not _is_sqlite_busy(exc) or remaining <= 0:
+                    raise GossipBusError(
+                        f"failed to write event to the coordination database: {exc}"
+                    ) from exc
+                await asyncio.sleep(min(remaining, random.uniform(0, _EMIT_BACKOFF_S)))
+                if time.monotonic() >= deadline:
+                    raise GossipBusError(
+                        f"failed to write event to the coordination database: {exc}"
+                    ) from exc
+                continue
+            if inserted:
+                self.schedule_embedding(row_id, safe_payload)
+            return stored_uuid
 
     async def tail(
         self, limit: int = 20, event_type: Optional[str] = None
