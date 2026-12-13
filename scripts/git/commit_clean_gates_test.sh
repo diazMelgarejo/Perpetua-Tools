@@ -88,7 +88,7 @@ id_tmp="$tmp/idgate"
 id_registry="$tmp/idgate-registry"
 mkdir -p "$id_tmp/scripts/git" "$id_tmp/scripts/review"
 printf 'forbidden_attribution=zzmachinestem\nverboten_word=zzsample\nowner_gmail=zzownerstem@example.com\n' >"$id_registry"
-install -m 0644 "$SCRIPT_DIR/../review/identity_exempt_paths.txt" "$id_tmp/scripts/review/identity_exempt_paths.txt"
+install_identity_exempt_list "$id_tmp"
 git -C "$id_tmp" init -q
 git -C "$id_tmp" config user.name "Test User"
 git -C "$id_tmp" config user.email "codex@openai.com"
@@ -112,6 +112,17 @@ elif [[ "$id_out" != *"leak.md:1"* ]]; then
   fail "owner-identity refusal must name leak.md:1"
 else
   pass "commit-clean refuses staged owner_gmail with identity-exempt-list (pre-commit parity)"
+fi
+
+# An untracked worktree list must never exempt a staged leak when the index has no list.
+git -C "$id_tmp" rm -q --cached scripts/review/identity_exempt_paths.txt
+printf 'leak.md\n' >"$id_tmp/scripts/review/identity_exempt_paths.txt"
+id_out="$(run_in_repo "$id_tmp" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$id_registry" \
+  bash "$SCRIPT_DIR/commit-clean.sh" -m "must refuse untracked exemption" 2>&1)" && id_rc=0 || id_rc=$?
+if [[ "$id_rc" -ne 0 && "$id_out" == *"leak.md:1"* && "$(git -C "$id_tmp" rev-parse HEAD)" == "$id_tip" ]]; then
+  pass "missing staged exemption list scans identity despite worktree exemptions"
+else
+  fail "missing staged exemption list must not trust worktree exemptions"
 fi
 
 # Required mode with no registry refuses even a clean change.

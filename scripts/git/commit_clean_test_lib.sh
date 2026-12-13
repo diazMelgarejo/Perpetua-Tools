@@ -229,8 +229,7 @@ require_merge() {
 install_identity_exempt_list() {
   local repo="$1"
   mkdir -p "$repo/scripts/review"
-  install -m 0644 "$SCRIPT_DIR/../review/identity_exempt_paths.txt" \
-    "$repo/scripts/review/identity_exempt_paths.txt"
+  printf '# fixture exemptions\ndocs/identity.md\n' >"$repo/scripts/review/identity_exempt_paths.txt"
 }
 
 # Create a temp repo with the commit helpers installed and one base commit.

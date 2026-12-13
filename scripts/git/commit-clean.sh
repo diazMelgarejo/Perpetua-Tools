@@ -442,7 +442,7 @@ literal_gate="$SCRIPT_DIR/private_literal_gate.py"
   exit 1
 }
 run_gate_step "private-literal gate" python3 "$literal_gate" --staged --repo "$repo_root" \
-  --identity-exempt-list scripts/review/identity_exempt_paths.txt
+  --identity-exempt-list scripts/review/identity_exempt_paths.txt --allow-missing-staged-exempt-list
 
 if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
   run_gate_step "markdown lint" bash "$SCRIPT_DIR/check_markdown_lint.sh"

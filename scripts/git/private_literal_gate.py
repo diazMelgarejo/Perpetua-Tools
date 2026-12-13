@@ -652,7 +652,7 @@ def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, b
             raise RuntimeError(f"cannot read tracked file {show(path)}") from None
 
 
-def _staged_list_bytes(root: Path, rel: str, label: str) -> bytes:
+def _staged_list_bytes(root: Path, rel: str, label: str, missing_ok: bool = False) -> bytes:
     """Return the staged bytes of regular file ``rel``, read by its full blob id (else RuntimeError)."""
     listing = _git(root, "ls-files", "--stage", "-z", "--", f":(literal){rel}")
     if listing.returncode != 0:
@@ -670,6 +670,8 @@ def _staged_list_bytes(root: Path, rel: str, label: str) -> bytes:
     if not exact:
         if entries:
             raise RuntimeError(f"identity exempt list {label} is a directory, not a regular file")
+        if missing_ok:
+            return b""
         raise RuntimeError(f"identity exempt list {label} not found in the index")
     if len(exact) != 1 or exact[0][2] != "0":
         raise RuntimeError(f"identity exempt list {label} is unmerged in the index")
@@ -710,7 +712,7 @@ def _worktree_list_bytes(root: Path, rel: str, label: str) -> bytes:
         raise RuntimeError(f"identity exempt list {label} not found or unreadable") from None
 
 
-def load_identity_exempt_list(root: Path, rel: str, staged: bool, show: Show = escape_path) -> frozenset[str]:
+def load_identity_exempt_list(root: Path, rel: str, staged: bool, show: Show = escape_path, *, missing_staged_ok: bool = False) -> frozenset[str]:
     """Return the repo-relative paths exempt from the owner-identity keys, read from ``rel``.
 
     One path per line; blank lines and ``#`` comments are ignored. A file with zero entries
@@ -722,22 +724,14 @@ def load_identity_exempt_list(root: Path, rel: str, staged: bool, show: Show = e
 
     A missing, unmerged, symlinked, directory or unreadable list raises ``RuntimeError``
     (fail closed); the message names the list path (via ``show``) and never a registry value.
+    With ``missing_staged_ok``, an absent index entry instead exempts no paths; worktree
+    content is never used for staged scanning.
     """
     label = show(rel)
     if not rel or rel.startswith("/") or ".." in PurePosixPath(rel).parts or "\0" in rel:
         raise RuntimeError("identity exempt list must be a non-empty repo-relative path")
     rel = rel[2:] if rel.startswith("./") else rel
-    if staged:
-        try:
-            data = _staged_list_bytes(root, rel, label)
-        except RuntimeError as exc:
-            # Root commits and other snapshots may not have the exempt list in the index yet;
-            # the on-disk policy file still governs owner-identity exemptions for staged blobs.
-            if "not found in the index" not in str(exc):
-                raise
-            data = _worktree_list_bytes(root, rel, label)
-    else:
-        data = _worktree_list_bytes(root, rel, label)
+    data = _staged_list_bytes(root, rel, label, missing_staged_ok) if staged else _worktree_list_bytes(root, rel, label)
     paths: set[str] = set()
     for raw in data.decode("utf-8", "replace").splitlines():
         # Rule: a backslash in a list ENTRY is a Windows-style separator (hand-written lists);
@@ -780,9 +774,15 @@ def main(argv: list[str] | None = None) -> int:
         help="repo-relative list of paths exempt from the owner-identity keys; "
         "enables those keys for every other path (--staged reads FILE from the index)",
     )
+    parser.add_argument(
+        "--allow-missing-staged-exempt-list", action="store_true",
+        help="if the staged list is absent, scan owner identity in every staged path",
+    )
     args = parser.parse_args(argv)
     if args.identity_exempt_list is not None and args.status:
         parser.error("--identity-exempt-list requires --staged or --tracked")
+    if args.allow_missing_staged_exempt_list and (not args.staged or args.identity_exempt_list is None):
+        parser.error("--allow-missing-staged-exempt-list requires --staged and --identity-exempt-list")
 
     toplevel = _git(Path(args.repo), "rev-parse", "--show-toplevel")
     root = Path(toplevel.stdout.decode().strip()) if toplevel.returncode == 0 else Path(args.repo).resolve()
@@ -804,7 +804,8 @@ def main(argv: list[str] | None = None) -> int:
     redactor = PathRedactor(registry)
     try:
         exempt = (
-            load_identity_exempt_list(root, args.identity_exempt_list, staged=args.staged, show=redactor.show)
+            load_identity_exempt_list(root, args.identity_exempt_list, staged=args.staged, show=redactor.show,
+                                      missing_staged_ok=args.allow_missing_staged_exempt_list)
             if args.identity_exempt_list is not None
             else None
         )
