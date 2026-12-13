@@ -396,12 +396,15 @@ async def test_bridge_never_forwards_or_acknowledges_a_failed_local_write(
 
 async def test_every_acknowledged_concurrent_emit_is_durable(bus: GossipBus) -> None:
     """Fifty concurrent emits: every returned UUID is stored, and nothing else."""
-    uuids = await asyncio.gather(
-        *(bus.emit("heartbeat", {"kind": "agent_pulse", "agent_id": f"a-{i}"}) for i in range(50))
-    )
-    stored = [e["uuid"] for e in await bus.tail(limit=1000)]
-    assert sorted(stored) == sorted(uuids)
-    assert len(set(uuids)) == 50
+    try:
+        uuids = await asyncio.gather(
+            *(bus.emit("heartbeat", {"kind": "agent_pulse", "agent_id": f"a-{i}"}) for i in range(50))
+        )
+        stored = [e["uuid"] for e in await bus.tail(limit=1000)]
+        assert sorted(stored) == sorted(uuids)
+        assert len(set(uuids)) == 50
+    finally:
+        await cancel_pending_embeddings_for_current_loop()
 
 
 # ── Reorder buffer: actual capacity and refusal contract ────────────────────
