@@ -37,6 +37,8 @@
     // same exemption rationale. Re-included below: WORKSPACE.md is
     // operator-facing and actively maintained, not a generated artifact --
     // it should stay linted (CodeRabbit review 4945045084).
-    ".agent/memory/working/!(WORKSPACE).md"
+    ".agent/memory/working/!(WORKSPACE).md",
+    // Recall cases are field records (query, path, fact), not prose.
+    "evals/memory-recall/cases/**"
   ]
 }

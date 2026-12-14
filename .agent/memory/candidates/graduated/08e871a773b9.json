@@ -1,0 +1,78 @@
+{
+  "id": "08e871a773b9",
+  "key": "manual_08e871",
+  "name": "manual_08e871",
+  "claim": "Corrects lesson_9e52abcbbaa1: a punctuation retry keeps uppercase AND/OR/NOT and NEAR( group openers as operators, but a bare uppercase NEAR is an ordinary word that is quoted, may take the LIKE fallback and may count toward the OR top-up; operator queries (AND/OR/NOT/NEAR() still never fall back to LIKE; OR top-up still applies only to non-empty ranked results whose terms are all plain words, and retired rows never count toward the live target.",
+  "conditions": [
+    "all",
+    "applies",
+    "back",
+    "bare",
+    "corrects",
+    "count",
+    "fall",
+    "fallback",
+    "group",
+    "keeps",
+    "lesson_9e52abcbbaa1",
+    "like",
+    "live",
+    "near",
+    "never",
+    "non-empty",
+    "only",
+    "openers",
+    "operator",
+    "operators",
+    "ordinary",
+    "plain",
+    "punctuation",
+    "queries",
+    "quoted",
+    "ranked",
+    "results",
+    "retired",
+    "retry",
+    "rows",
+    "still",
+    "take",
+    "target",
+    "terms",
+    "top-up",
+    "toward",
+    "uppercase",
+    "whose",
+    "word",
+    "words"
+  ],
+  "evidence_ids": [
+    "2026-12-08T23:28:40.264719+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-08T23:28:40.264719+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-08T23:28:40.264719+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-08T23:28:43.895999+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Verified against _is_operator and the NEAR recovery tests at review 6229629161; the historical claim stays unchanged and is superseded.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-08T23:28:40.264719+00:00"
+      ],
+      "lessons_sha": "84268cc90d4b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-08T23:28:43.895989+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Verified against _is_operator and the NEAR recovery tests at review 6229629161; the historical claim stays unchanged and is superseded.",
+  "supersedes": "lesson_9e52abcbbaa1"
+}

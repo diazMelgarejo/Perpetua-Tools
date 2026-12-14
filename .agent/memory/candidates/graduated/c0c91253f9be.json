@@ -1,0 +1,59 @@
+{
+  "id": "c0c91253f9be",
+  "key": "manual_c0c912",
+  "name": "manual_c0c912",
+  "claim": "Raw FTS5 MATCH treats '-', '.' and '?' as syntax, so hyphenated ids and natural-language questions silently dropped to an unranked file-head LIKE path; quote tokens on syntax error and measure with the recall grade.",
+  "conditions": [
+    "dropped",
+    "error",
+    "file-head",
+    "fts5",
+    "grade",
+    "hyphenated",
+    "ids",
+    "like",
+    "match",
+    "measure",
+    "natural-language",
+    "path",
+    "questions",
+    "quote",
+    "raw",
+    "recall",
+    "silently",
+    "syntax",
+    "tokens",
+    "treats",
+    "unranked"
+  ],
+  "evidence_ids": [
+    "2026-12-06T21:32:36.236935+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-06T21:32:36.236935+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-06T21:32:36.236935+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-06T21:32:36.388823+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Found in PR 531 recall review: queries like '60-day validity', 'glm-4.7-flash' and trailing '?' raised FTS5 syntax errors and returned file-head LIKE snippets; fixed with token quoting plus tests.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-06T21:32:36.236935+00:00"
+      ],
+      "lessons_sha": "96bbd6bc5918"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-06T21:32:36.388807+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Found in PR 531 recall review: queries like '60-day validity', 'glm-4.7-flash' and trailing '?' raised FTS5 syntax errors and returned file-head LIKE snippets; fixed with token quoting plus tests.",
+  "supersedes": null
+}
