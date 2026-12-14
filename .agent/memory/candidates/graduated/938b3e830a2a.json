@@ -1,0 +1,43 @@
+{
+  "id": "938b3e830a2a",
+  "key": "manual_938b3e",
+  "name": "manual_938b3e",
+  "claim": "Transient CI install failures (for example PyPI IncompleteRead) are a failure class, not a single call site: census every pip install call site in the script, protect all of them with one shared env-tunable retry helper with linear per-attempt backoff, and keep the explicit guarded failure and message at the site whose scan owns the accounting.",
+  "conditions": [
+    "ci-retry",
+    "coverage-census",
+    "env-tunable",
+    "pip-install-helper",
+    "pypi-incomplete-read"
+  ],
+  "evidence_ids": [
+    "2026-12-09T01:44:55.546875+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-09T01:44:55.546875+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-09T01:44:55.546875+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-09T01:44:55.748032+00:00",
+      "action": "graduated",
+      "reviewer": "claude-opus-5.5-remediation",
+      "notes": "Review 6251197990 finding: the superseded lesson's only evidence timestamp (2026-11-15T23:12:49Z) matches no episodic record in any branch's history or in any checkout searched on the Mac. learn.py already wrote episodic mirrors at that date and the staging commit touched no episodic file, so the record may still exist uncommitted in another checkout, possibly on the Windows host where it may have sat locally since July 2026; this is unconfirmed. Held provisional until the operator confirms with proof. The claim was re-checked 2026-12-08 against the transient CI failure retry census section of the 2026-11-15 domain-knowledge note (shared helper with PIP_INSTALL_ATTEMPTS and PIP_INSTALL_RETRY_DELAY_SEC, linear backoff, explicit guarded failure kept at the owning scan). The original dangling timestamp is preserved unchanged in the append-only history.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-09T01:44:55.546875+00:00"
+      ],
+      "lessons_sha": "661ed16ef5e3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-09T01:44:55.748018+00:00",
+  "reviewer": "claude-opus-5.5-remediation",
+  "rationale": "Review 6251197990 finding: the superseded lesson's only evidence timestamp (2026-11-15T23:12:49Z) matches no episodic record in any branch's history or in any checkout searched on the Mac. learn.py already wrote episodic mirrors at that date and the staging commit touched no episodic file, so the record may still exist uncommitted in another checkout, possibly on the Windows host where it may have sat locally since July 2026; this is unconfirmed. Held provisional until the operator confirms with proof. The claim was re-checked 2026-12-08 against the transient CI failure retry census section of the 2026-11-15 domain-knowledge note (shared helper with PIP_INSTALL_ATTEMPTS and PIP_INSTALL_RETRY_DELAY_SEC, linear backoff, explicit guarded failure kept at the owning scan). The original dangling timestamp is preserved unchanged in the append-only history.",
+  "supersedes": "lesson_1a9043c8e4b4"
+}

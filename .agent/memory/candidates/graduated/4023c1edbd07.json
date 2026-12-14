@@ -1,0 +1,44 @@
+{
+  "id": "4023c1edbd07",
+  "key": "manual_4023c1",
+  "name": "manual_4023c1",
+  "claim": "A reload decision based only on whether the config files are consistent is incomplete: also check that the service actually answers. The OpenClaw runtime apply, when files are consistent, probes the configured port with a plain TCP connect and reloads only when nothing accepts the connection. That is a reachability check, not a launchd service-state check, so another process listening on the same port makes the gateway look healthy and no reload happens; query launchctl for the service state when that distinction matters.",
+  "conditions": [
+    "consistent-files",
+    "gateway-reachability",
+    "idempotent",
+    "port-probe",
+    "reload",
+    "service-state"
+  ],
+  "evidence_ids": [
+    "2026-12-09T01:44:56.616978+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-09T01:44:56.616978+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-09T01:44:56.616978+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-09T01:44:56.807103+00:00",
+      "action": "graduated",
+      "reviewer": "claude-sonnet-5.5-remediation",
+      "notes": "Review 6251197990 finding: the superseded lesson implied a live service-state check. Verified 2026-12-08 against the apply function in the runtime module: with consistent files it returns without reloading whenever a plain TCP connect to the configured port succeeds, so any listener on that port counts as healthy. The apply docstring and test_apply_reloads_when_service_is_unloaded_despite_consistent_files cover the no-listener case only.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-09T01:44:56.616978+00:00"
+      ],
+      "lessons_sha": "7167eade60fe"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-09T01:44:56.807091+00:00",
+  "reviewer": "claude-sonnet-5.5-remediation",
+  "rationale": "Review 6251197990 finding: the superseded lesson implied a live service-state check. Verified 2026-12-08 against the apply function in the runtime module: with consistent files it returns without reloading whenever a plain TCP connect to the configured port succeeds, so any listener on that port counts as healthy. The apply docstring and test_apply_reloads_when_service_is_unloaded_despite_consistent_files cover the no-listener case only.",
+  "supersedes": "lesson_8e95d0b60566"
+}

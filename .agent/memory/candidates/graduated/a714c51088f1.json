@@ -1,0 +1,45 @@
+{
+  "id": "a714c51088f1",
+  "key": "manual_a714c5",
+  "name": "manual_a714c5",
+  "claim": "In Git Bash with path conversion on, an argument shaped ref/name:path, such as git cat-file -e origin/main:<file>, is rewritten into a semicolon-joined path list and reports files that exist as absent. Check existence with git ls-tree <ref> -- <path> and require non-empty output for that exact path. Do not use git grep for existence: it prints nothing for an existing empty file just as it does for a missing one, so even a positive control cannot tell them apart. Run a path known to exist through the same command to prove the argument was not mangled.",
+  "conditions": [
+    "existence",
+    "false-negative",
+    "git-bash",
+    "ls-tree",
+    "path-conversion",
+    "positive-control",
+    "ref-path"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:41:53.433149+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:41:53.433149+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:41:53.433149+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:41:53.723179+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 review: git grep is a content search, so an empty tracked file looks identical to a missing file and a positive control does not separate them; git ls-tree answers the existence question directly. The original row is kept; this accepted lesson supersedes it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-07T03:41:53.433149+00:00"
+      ],
+      "lessons_sha": "003bb0ae2e0a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:41:53.723179+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 review: git grep is a content search, so an empty tracked file looks identical to a missing file and a positive control does not separate them; git ls-tree answers the existence question directly. The original row is kept; this accepted lesson supersedes it.",
+  "supersedes": "lesson_93c7fcb8bc03"
+}

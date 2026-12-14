@@ -1,24 +1,27 @@
 # Review Queue
 
+## Disposition of the 16 candidates from the prior queue
+
+The #534 sweep preserved all 16 candidates and their provisional lesson
+records. Find the full reasoning and evidence IDs in the
+[graduated candidate records](../candidates/graduated/) and the
+[semantic ledger](../semantic/lessons.jsonl). The active section below lists
+pending candidate files only.
+
+- Original evidence resolves in the episodic ledger for `02c827dbcb5f`,
+  `0992c6e96410`, `3290c3f34a2e`, `35de991f1652`, `4d7396e640e0`,
+  `5f7e10031478`, `67973dd9435b`, `73d79fbe6645`, `75e0f7fa40ee`,
+  `9991c28c75b9`, and `d18a82793512`. The dispositions remain provisional.
+- `1a9043c8e4b4`, `b553939eeb89`, `d29eae3b5bae`, `e8fd0edf2761`, and
+  `ebba3f7b5d76` retain the original reference
+  `2026-11-15T23:12:49.074190+00:00`. It is absent from the active episodic
+  ledger at integration review. Later correction events for `d29eae3b5bae`
+  and `ebba3f7b5d76` resolve and are preserved separately.
+
+- Use accepted successors `lesson_9ced58c53d54` and `lesson_7fa05b0adcf7`
+  for the independently rechecked stacking and Windows rules. The successor
+  `lesson_938b3e830a2a` remains provisional pending operator proof.
+
 <!-- review-queue-dynamic -->
 
-**Pending:** 16
-**Oldest staged:** 2026-11-07T05:44:13.482004+00:00
-
-Run `python .agent/tools/list_candidates.py` for detail, then:
-- `python .agent/tools/graduate.py <id> --rationale "..."` to accept
-- `python .agent/tools/reject.py <id> --reason "..."` to reject
-- Review in a batch so cross-candidate contradictions are caught.
-
-## Priority order (top 10)
-
-- **9991c28c75b9** (priority=16.00, size=1, rejections=0) — A protected local ownership record must bind canonical repository metadata and a
-- **4d7396e640e0** (priority=16.00, size=1, rejections=0) — Retain an unreaped POSIX child identity through every effectful group signal, re
-- **3290c3f34a2e** (priority=16.00, size=1, rejections=0) — Enter a Python venv through an exec wrapper and build it from the uv minor-versi
-- **02c827dbcb5f** (priority=16.00, size=1, rejections=0) — Qualification runners should exclusively create private evidence and temporary d
-- **0992c6e96410** (priority=16.00, size=1, rejections=0) — Use isolated test ports and state rather than assuming default service ports are
-- **d29eae3b5bae** (priority=16.00, size=1, rejections=0) — When one failure produces multiple partial fixes on multiple branches, classify 
-- **35de991f1652** (priority=16.00, size=1, rejections=0) — Verify service lifetime after its command runner exits; disable scheduler instal
-- **d18a82793512** (priority=16.00, size=1, rejections=0) — After an interrupted multi-agent run, re-read Gossip and live PR heads, preserve
-- **73d79fbe6645** (priority=16.00, size=1, rejections=0) — Inventory a measured Python environment without changing it: pip may intentional
-- **5f7e10031478** (priority=16.00, size=1, rejections=0) — Containment must return unknown when permission to observe process-group members
+_No pending candidates._

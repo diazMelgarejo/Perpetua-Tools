@@ -1,0 +1,44 @@
+{
+  "id": "3b8c7bd4872f",
+  "key": "manual_3b8c7b",
+  "name": "manual_3b8c7b",
+  "claim": "When an install script accepts an explicit version for a dependency that a package pin also governs, its pin lookup must return three distinct outcomes: pinned, confirmed unpinned, and unreadable. Allow the explicit version when it equals the pinned version or when the lookup confirmed there is no pin; reject a mismatching explicit version before any package mutation, and treat an unreadable lookup as a refusal, never as unpinned.",
+  "conditions": [
+    "explicit-version",
+    "fail-closed",
+    "install-script",
+    "matching-pin",
+    "pin-lookup",
+    "unreadable-pin"
+  ],
+  "evidence_ids": [
+    "2026-12-09T01:44:56.345000+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-09T01:44:56.345000+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-09T01:44:56.345000+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-09T01:44:56.538350+00:00",
+      "action": "graduated",
+      "reviewer": "claude-sonnet-5.5-remediation",
+      "notes": "Review 6251197990 finding: the superseded clause allowed an explicit version only when no pin exists. Verified 2026-12-08 against the installer: it accepts an explicit version equal to the pin, rejects a mismatch before mutation, refuses on an unreadable lookup, and allows the override when confirmed unpinned. Tests test_explicit_openclaw_matching_tarball_pin_is_allowed, test_explicit_openclaw_allows_when_confirmed_unpinned and the mismatch and unreadable cases pin all four outcomes.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-09T01:44:56.345000+00:00"
+      ],
+      "lessons_sha": "71dddabccc02"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-09T01:44:56.538335+00:00",
+  "reviewer": "claude-sonnet-5.5-remediation",
+  "rationale": "Review 6251197990 finding: the superseded clause allowed an explicit version only when no pin exists. Verified 2026-12-08 against the installer: it accepts an explicit version equal to the pin, rejects a mismatch before mutation, refuses on an unreadable lookup, and allows the override when confirmed unpinned. Tests test_explicit_openclaw_matching_tarball_pin_is_allowed, test_explicit_openclaw_allows_when_confirmed_unpinned and the mismatch and unreadable cases pin all four outcomes.",
+  "supersedes": "lesson_998cfa9a010b"
+}

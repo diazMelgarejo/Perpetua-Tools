@@ -70,10 +70,12 @@ fi
 NODE_BIN="$NVM_HOME/versions/node/v$NODE_VER/bin"
 DRIFT=0
 
-# stdout: pin when found. Exit 0 = pin found, 1 = confirmed unpinned/absent, 2 = unreadable.
+# stdout: pin when found. Exit 0 = pin found, 1 = confirmed unpinned (no tarball pin and every
+# installed manifest absent or readable without an openclaw dependency), 2 = present but
+# malformed/unreadable metadata, 3 = python3 unavailable so no lookup could run.
 pinned_openclaw() {
   if ! command -v python3 >/dev/null 2>&1; then
-    return 2
+    return 3
   fi
   local out
   if out="$(python3 - "$HOME" "$TARBALL" <<'PY' 2>/dev/null
@@ -92,11 +94,20 @@ if tarball:
     except Exception:
         pass
 for name in ("@diazmelgarejo/alphaclaw", "@chrysb/alphaclaw"):
+    path = f"{home}/.alphaclaw/node_modules/{name}/package.json"
     try:
-        data = json.load(open(f"{home}/.alphaclaw/node_modules/{name}/package.json"))
-    except (OSError, ValueError):
+        data = json.load(open(path))
+    except FileNotFoundError:
+        # Absent package → keep looking; both missing means confirmed unpinned.
         continue
-    pin = data.get("dependencies", {}).get("openclaw")
+    except (OSError, ValueError):
+        # Present but unreadable/malformed is a lookup failure, not "unpinned".
+        sys.exit(2)
+    deps = data.get("dependencies", {}) if isinstance(data, dict) else None
+    if not isinstance(deps, dict):
+        # A manifest that is not an object, or whose dependencies is not an object, is malformed.
+        sys.exit(2)
+    pin = deps.get("openclaw")
     if pin:
         print(pin)
         sys.exit(0)
@@ -112,8 +123,19 @@ PY
     return 2
   fi
 }
-[ -n "$OPENCLAW_VER" ] || OPENCLAW_VER="$(pinned_openclaw || true)"
-[ -n "$OPENCLAW_VER" ] || OPENCLAW_VER="$DEFAULT_OPENCLAW"
+# Automatic path: the default applies only when the pin is confirmed absent (1) or python3 is
+# unavailable (3). Malformed metadata (2) stops here, so it can never silently select the default.
+if [ -z "$OPENCLAW_VER" ]; then
+  if OPENCLAW_VER="$(pinned_openclaw)"; then
+    :
+  else
+    pin_status=$?
+    if [ "$pin_status" -eq 2 ]; then
+      die "cannot read AlphaClaw openclaw pin (malformed or unreadable package metadata); refuse to fall back to the default OpenClaw $DEFAULT_OPENCLAW"
+    fi
+    OPENCLAW_VER="$DEFAULT_OPENCLAW"
+  fi
+fi
 
 # An explicit --openclaw that cannot satisfy select() leaves packages mutated and the
 # link/service untouched. Compare against the pin that step 3 will leave in effect
@@ -127,7 +149,7 @@ if [ "$EXPLICIT_OPENCLAW" = "1" ] && [ "$MODE" != "check" ]; then
     fi
   else
     pin_status=$?
-    if [ "$pin_status" -eq 2 ]; then
+    if [ "$pin_status" -ge 2 ]; then
       die "--openclaw $OPENCLAW_VER: cannot read AlphaClaw openclaw pin (python3 unavailable or lookup failed); refuse to mutate packages"
     fi
   fi

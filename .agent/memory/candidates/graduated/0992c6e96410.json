@@ -1,0 +1,40 @@
+{
+  "id": "0992c6e96410",
+  "key": "manual_0992c6",
+  "name": "manual_0992c6",
+  "claim": "Use isolated test ports and state rather than assuming default service ports are free; a live production listener can make startup negative tests falsely succeed.",
+  "conditions": [
+    "launcher tests",
+    "live listener interference"
+  ],
+  "evidence_ids": [
+    "2026-11-07T06:36:25.591694+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-07T06:36:25.591694+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-11-07T06:36:25.591694+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:42:19.879843+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 candidate sweep 2026-12-07, cluster qualification-evidence: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-07, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-11-07T06:36:25.591694+00:00"
+      ],
+      "lessons_sha": "b20c6d8ac280"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:42:19.879843+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 candidate sweep 2026-12-07, cluster qualification-evidence: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-07, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+  "supersedes": null
+}
