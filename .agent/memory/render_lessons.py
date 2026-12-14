@@ -19,6 +19,7 @@ half-written file. Windows (no fcntl) falls through without locking; safe
 for single-user, noted in a one-time warning.
 """
 import os, json, datetime, hashlib, re, warnings
+from html.entities import html5 as _HTML5_ENTITIES
 from collections import defaultdict
 from contextlib import contextmanager
 
@@ -186,6 +187,75 @@ def md_unescape(text):
     return _transform_outside_code_spans(str(text), _unesc)
 
 
+_NO_FENCE_LINE = object()
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]*);")
+LEGACY_REVIEWER = "render_lessons_migration"
+
+
+def _fence_step(line, fence):
+    """Advance the fenced-code scanner by one original (unstripped) line.
+
+    ``fence`` is None outside a fence, else a ``(char, length)`` tuple.
+    Returns the new fence state when the line is a valid opener or closer, or
+    ``_NO_FENCE_LINE`` when it is ordinary text (including every line inside
+    an open fence that is not its closer). CommonMark rules: delimiters are
+    indented at most three spaces; a backtick opener's info string may not
+    contain a backtick; a closer uses the same character, at least the
+    opening length, and only spaces or tabs after the run.
+    """
+    m = _FENCE_RE.match(line.rstrip("\r\n"))
+    if not m:
+        return _NO_FENCE_LINE
+    run, rest = m.group(1), m.group(2)
+    if fence is None:
+        if run[0] == "`" and "`" in rest:
+            return _NO_FENCE_LINE
+        return (run[0], len(run))
+    if run[0] == fence[0] and len(run) >= fence[1] and not rest.strip(" \t"):
+        return None
+    return _NO_FENCE_LINE
+
+
+def _is_legacy_migrated(lesson):
+    """True for rows written by migrate_legacy_bullets (raw Markdown claims).
+
+    Provenance is the migration reviewer plus the ``lesson_legacy_`` id prefix.
+    A later correction rewrites the reviewer, so corrected claims revert to
+    the structured (literal-text) display contract.
+    """
+    return (lesson.get("reviewer") == LEGACY_REVIEWER
+            and str(lesson.get("id", "")).startswith("lesson_legacy_"))
+
+
+def md_escape_legacy(text):
+    """Escape markup outside code spans but keep terminated entity references.
+
+    Legacy claims are raw Markdown, so ``&lt;`` already means a literal angle
+    bracket. Recognized named (HTML5) and numeric references pass through;
+    other ``&`` and all ``<``/``>`` are escaped. Display only: the stored
+    claim is never changed.
+    """
+    def _esc(seg):
+        """Escape one plain-text segment, sparing recognized entities."""
+        out, pos = [], 0
+        for m in _ENTITY_RE.finditer(seg):
+            ent = m.group(0)
+            if ent[1] != "#" and ent[1:] not in _HTML5_ENTITIES:
+                continue
+            out.append(_plain_esc(seg[pos:m.start()]))
+            out.append(ent)
+            pos = m.end()
+        out.append(_plain_esc(seg[pos:]))
+        return "".join(out)
+    return _transform_outside_code_spans(str(text), _esc)
+
+
+def _plain_esc(seg):
+    """Escape &, <, > in a plain segment."""
+    return seg.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _bullet_for(lesson, superseded_by):
     """Render one lesson with its lifecycle and supersession annotations."""
     # A JSON claim may carry paragraph breaks. Markdown bullets and the legacy
@@ -199,7 +269,8 @@ def _bullet_for(lesson, superseded_by):
     # itself. Strip unconditionally, before any status branch below -- not
     # just for status=="retracted" -- so no combination of status/supersession
     # can ever re-emit that fossil as an unpaired, malformed delimiter.
-    claim = md_escape(claim.removeprefix("~~").removesuffix("~~").strip())
+    esc = md_escape_legacy if _is_legacy_migrated(lesson) else md_escape
+    claim = esc(claim.removeprefix("~~").removesuffix("~~").strip())
     conf = lesson.get("confidence", "?")
     status = lesson.get("status", "accepted")
     ev = lesson.get("evidence_ids", [])
@@ -279,20 +350,14 @@ def migrate_legacy_bullets(semantic_dir):
     lessons = load_lessons(semantic_dir)
     known_ids = {lesson["id"] for lesson in lessons if lesson.get("id")}
     bullets = []
-    in_fence = False
-    fence_char = None
-    fence_len = 0
+    fence = None
     for line in below.splitlines():
         s = line.strip()
-        if s.startswith(("```", "~~~")):
-            char = s[0]
-            length = len(s) - len(s.lstrip(char))
-            if not in_fence:
-                in_fence, fence_char, fence_len = True, char, length
-            elif char == fence_char and length >= fence_len:
-                in_fence = False
+        state = _fence_step(line, fence)
+        if state is not _NO_FENCE_LINE:
+            fence = state
             continue
-        if in_fence:
+        if fence:
             continue
         # Only suppress generated bullets that refer to a retained ledger row.
         annotation = re.search(r"  <!-- status=\S+ confidence=\S+ evidence=\d+ id=(\S+)(?: superseded_by=\S+)? -->$", s)
