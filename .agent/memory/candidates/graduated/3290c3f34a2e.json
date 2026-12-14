@@ -1,0 +1,43 @@
+{
+  "id": "3290c3f34a2e",
+  "key": "manual_3290c3",
+  "name": "manual_3290c3",
+  "claim": "Enter a Python venv through an exec wrapper and build it from the uv minor-version link: CPython activates a venv only when pyvenv.cfg sits beside or one level above the invoked (undereferenced) executable path, so a symlink to <env>/bin/python3 from another directory runs the bare base interpreter, and uv venv --python 3.13.18 pins pyvenv.cfg home to the patch directory, which dangles once uv removes that patch.",
+  "conditions": [
+    "default-interpreter",
+    "python",
+    "pyvenv-cfg",
+    "uv",
+    "venv"
+  ],
+  "evidence_ids": [
+    "2026-11-16T16:10:43.395018+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-16T16:10:43.395018+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-11-16T16:10:43.395018+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:42:21.965720+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 candidate sweep 2026-12-07, cluster ci-environment: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-16, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-11-16T16:10:43.395018+00:00"
+      ],
+      "lessons_sha": "e13f85bfde4c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:42:21.965720+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 candidate sweep 2026-12-07, cluster ci-environment: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-16, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+  "supersedes": null
+}

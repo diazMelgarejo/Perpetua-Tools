@@ -1,0 +1,41 @@
+{
+  "id": "67973dd9435b",
+  "key": "manual_67973d",
+  "name": "manual_67973d",
+  "claim": "Provision external test tools in every CI workflow that collects dependent tests, validate immutable action references against upstream commits, and check each job independently; declared immutable cross-repository peers prevent main fallback from comparing unmatched implementations.",
+  "conditions": [
+    "CI dependency provisioning",
+    "action pin verification",
+    "cross-repo parity"
+  ],
+  "evidence_ids": [
+    "2026-11-09T07:51:56.775529+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-11-09T07:51:56.775529+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-11-09T07:51:56.775529+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:42:21.456910+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 candidate sweep 2026-12-07, cluster ci-environment: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-09, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-11-09T07:51:56.775529+00:00"
+      ],
+      "lessons_sha": "62a62350d062"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:42:21.456910+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 candidate sweep 2026-12-07, cluster ci-environment: one atomic, well-formed rule with no workstation paths and no near-duplicate in the corpus (highest word overlap with any existing lesson 0.18). Its only evidence is one dated session record from 2026-11-09, so it is accepted as provisional pending independent re-verification, not as a full lesson.",
+  "supersedes": null
+}

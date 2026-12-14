@@ -1,0 +1,45 @@
+{
+  "id": "526cc35975ae",
+  "key": "manual_526cc3",
+  "name": "manual_526cc3",
+  "claim": "Before replaying an old commit onto main, compare its content with the current copy on main for each file: a commit with the same subject may already have landed through an earlier PR and been corrected since, so replaying the original would revert the corrections. git cherry matches by patch-id and does not match a squash-merged commit, so it can list commits as missing after their content landed. When content looks absent, first search origin/main history for the line (for example git log -S'<line>' origin/main -- <path>) to see whether it was merged and later removed, and never replay a line that a later correction removed. Replay only commits whose content is absent from main's history.",
+  "conditions": [
+    "cherry-pick",
+    "duplicate",
+    "git-cherry",
+    "pickaxe",
+    "replay",
+    "squash-merge",
+    "superseded"
+  ],
+  "evidence_ids": [
+    "2026-12-07T03:41:54.177595+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T03:41:54.177595+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-07T03:41:54.177595+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T03:41:54.486545+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PR 534 review: a squash merge defeats patch-id matching, so git cherry plus a line diff alone would select a commit whose merged content a later correction deliberately removed, and replaying it restores the removed line. The original row is kept; this accepted lesson supersedes it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-07T03:41:54.177595+00:00"
+      ],
+      "lessons_sha": "ce47224b9f66"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T03:41:54.486545+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PR 534 review: a squash merge defeats patch-id matching, so git cherry plus a line diff alone would select a commit whose merged content a later correction deliberately removed, and replaying it restores the removed line. The original row is kept; this accepted lesson supersedes it.",
+  "supersedes": "lesson_1d50a2c06aea"
+}

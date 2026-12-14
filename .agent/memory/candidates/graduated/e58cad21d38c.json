@@ -1,0 +1,44 @@
+{
+  "id": "e58cad21d38c",
+  "key": "manual_e58cad",
+  "name": "manual_e58cad",
+  "claim": "In Git Bash, when MSYS path conversion is off, pass native Windows git commands C:/... paths and never /c/... paths: git worktree add /c/<path> is read as C:\\c\\<path> and silently creates a stray worktree tree at the drive root. This complements scoping MSYS_NO_PATHCONV=1 to a single command. After any worktree add, assert the destination exists and that git worktree list shows the intended path.",
+  "conditions": [
+    "git-bash",
+    "msys",
+    "path-conversion",
+    "stray-directory",
+    "windows",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-07T02:53:08.247452+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-07T02:53:08.247452+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-07T02:53:08.247452+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-07T02:53:08.453107+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On 2026-12-07 two stray worktrees appeared under C:\\c\\ after a scoped MSYS_NO_PATHCONV=1 worktree add with a /c/ path; cleanup needed git worktree remove --force and deleting only empty directories.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-07T02:53:08.247452+00:00"
+      ],
+      "lessons_sha": "b422540a34e0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-07T02:53:08.453107+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On 2026-12-07 two stray worktrees appeared under C:\\c\\ after a scoped MSYS_NO_PATHCONV=1 worktree add with a /c/ path; cleanup needed git worktree remove --force and deleting only empty directories.",
+  "supersedes": null
+}
