@@ -1,0 +1,53 @@
+{
+  "id": "70ab4171273d",
+  "key": "manual_70ab41",
+  "name": "manual_70ab41",
+  "claim": "Check GitHub capabilities at the exact endpoint. Try the authorized artifact connector when redirected storage denies a CLI download. Record release creation, asset upload, and classic branch protection as separate results and match a saved draft by release ID, target and asset names.",
+  "conditions": [
+    "401",
+    "403",
+    "admin",
+    "asset",
+    "branch",
+    "classic",
+    "connector",
+    "draft",
+    "editor",
+    "github",
+    "protection",
+    "readback",
+    "releases",
+    "storage",
+    "upload"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:55.743154+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:55.743154+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:55.743154+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:55.949111+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "For release 482001194 the connector recovered archives after storage returned 403, draft creation worked, the upload endpoint returned 401 for the session, and the operator uploaded the assets. Classic readback still returned 403 even though the active ruleset was readable. Source: https://github.com/diazMelgarejo/orama-system/commit/0b1021b161dc4fba2e34a6c23998803f1211bf02",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:55.743154+00:00"
+      ],
+      "lessons_sha": "d76181916345"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:55.949093+00:00",
+  "reviewer": "host-agent",
+  "rationale": "For release 482001194 the connector recovered archives after storage returned 403, draft creation worked, the upload endpoint returned 401 for the session, and the operator uploaded the assets. Classic readback still returned 403 even though the active ruleset was readable. Source: https://github.com/diazMelgarejo/orama-system/commit/0b1021b161dc4fba2e34a6c23998803f1211bf02",
+  "supersedes": null
+}

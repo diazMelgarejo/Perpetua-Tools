@@ -1,0 +1,49 @@
+{
+  "id": "ff34bbd1eedb",
+  "key": "manual_ff34bb",
+  "name": "manual_ff34bb",
+  "claim": "When regenerating a PT review queue, preserve the candidate lifecycle trail and summarize dispositions above the generated marker. Verify original and later evidence independently. Keep provisional claims and unresolved evidence references visible until a supported successor earns acceptance.",
+  "conditions": [
+    "active",
+    "candidate",
+    "dispositions",
+    "evidence",
+    "graduation",
+    "missing",
+    "pending",
+    "preserve",
+    "provisional",
+    "queue",
+    "review"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:53.421152+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:53.421152+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:53.421152+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:53.638285+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PT #534 accounted for all 16 previous candidates. Eleven original references resolved, five shared one unresolved original reference, and two independently rechecked successors were already accepted. No original record was removed to make the queue look empty. Source: https://github.com/diazMelgarejo/Perpetua-Tools/commit/8825018d32fd6cc38779f188eea1231586492bf7",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:53.421152+00:00"
+      ],
+      "lessons_sha": "6f6e18a4ec90"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:53.638268+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PT #534 accounted for all 16 previous candidates. Eleven original references resolved, five shared one unresolved original reference, and two independently rechecked successors were already accepted. No original record was removed to make the queue look empty. Source: https://github.com/diazMelgarejo/Perpetua-Tools/commit/8825018d32fd6cc38779f188eea1231586492bf7",
+  "supersedes": null
+}

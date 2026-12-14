@@ -1,0 +1,48 @@
+{
+  "id": "2c95854f5af6",
+  "key": "manual_2c9585",
+  "name": "manual_2c9585",
+  "claim": "Run PT auto_dream.py on a disposable copy when inspecting tracked memory. Its decay and archive stage can rewrite the episodic stream. Review candidate output through the canonical pipeline and keep the tracked ledger prefix intact.",
+  "conditions": [
+    "archive",
+    "auto_dream",
+    "copy",
+    "decay",
+    "disposable",
+    "dream",
+    "episodic",
+    "ledger",
+    "rewrite",
+    "tracked"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:53.684743+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:53.684743+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:53.684743+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:53.902470+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The isolated PT #534 Dream run found 164 patterns, staged no candidates, archived 830 entries and retained 1178 in the copied episodic stream. The semantic ledger was unchanged. Counts establish this run only. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/534",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:53.684743+00:00"
+      ],
+      "lessons_sha": "4d8de9e4f262"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:53.902454+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The isolated PT #534 Dream run found 164 patterns, staged no candidates, archived 830 entries and retained 1178 in the copied episodic stream. The semantic ledger was unchanged. Counts establish this run only. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/534",
+  "supersedes": null
+}
