@@ -232,23 +232,23 @@ STUB
 chmod 0755 "$nohead_tmp/scripts/hooks/run_gates.sh"
 install_identity_exempt_list "$nohead_tmp"
 printf 'first\n' >"$nohead_tmp/first.md"
-git -C "$nohead_tmp" add first.md
+git -C "$nohead_tmp" add first.md scripts/review/identity_exempt_paths.txt
 nohead_err="$nohead_tmp/stderr.log"
 if run_in_repo "$nohead_tmp" bash "$SCRIPT_DIR/commit-clean.sh" -m "root commit" >/dev/null 2>"$nohead_err"; then
   pass "commit-clean proceeds with no HEAD"
 else
   fail "commit-clean must proceed with no HEAD"
 fi
-# The gate log must be exactly the four non-episodic gates, once each and in dispatch order (this
+# The gate log must be exactly the three non-episodic gates, once each and in dispatch order (this
 # fixture has no LAN topology script); a missing log fails the comparison.
 {
   printf 'repo-hygiene %s\n' "$(git -C "$nohead_tmp" rev-parse --show-toplevel)"
-  printf '%s\n' memory-records script-mode private-literal
+  printf '%s\n' memory-records script-mode
 } >"$nohead_tmp/gate-args.expected"
 if grep -q 'skipping episodic append-only gate' "$nohead_err" && cmp -s "$nohead_tmp/gate-args.log" "$nohead_tmp/gate-args.expected"; then
-  pass "no-HEAD case warns and skips only the episodic gate (log is exactly repo-hygiene, memory-records, script-mode, private-literal)"
+  pass "no-HEAD case warns and skips only the episodic gate (log is exactly repo-hygiene, memory-records, script-mode)"
 else
-  fail "no-HEAD case must warn and run exactly the four non-episodic gates (log: $(tr '\n' '|' <"$nohead_tmp/gate-args.log" 2>/dev/null))"
+  fail "no-HEAD case must warn and run exactly the three non-episodic gates (log: $(tr '\n' '|' <"$nohead_tmp/gate-args.log" 2>/dev/null))"
 fi
 
 
@@ -288,8 +288,8 @@ else
 fi
 
 
-# (ad) The verify step reads the frozen snapshot (a private index), and the PT-only block also
-# runs the private-literal gate.
+# (ad) The verify step and private-literal gate both read the frozen snapshot. Even when
+# the PT dispatcher is installed, the private-literal gate must run exactly once.
 ce="$cr/order"; make_fixture "$ce"
 cat >"$ce/scripts/git/verify-staged-for-commit.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -302,16 +302,35 @@ printf '%s\n' "$1" >>"$(cd "$(dirname "$0")/../.." && pwd)/gates.log"
 exit 0
 STUB
 printf 'e\n' >"$ce/e.txt"; git -C "$ce" add e.txt
-run_in_repo "$ce" bash "$cc" -m "gate order" >/dev/null 2>"$cr/order.err" && ce_rc=0 || ce_rc=$?
+python_bin="$(command -v python3)"
+mkdir -p "$cr/pythonshim"
+cat >"$cr/pythonshim/python3" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in */private_literal_gate.py) printf '%s\n' "${GIT_INDEX_FILE:-unset}" >> "$SCAN_LOG" ;; esac
+exec "$REAL_PYTHON" "$@"
+STUB
+chmod 0755 "$cr/pythonshim/python3"
+run_in_repo "$ce" env PATH="$cr/pythonshim:$PATH" SCAN_LOG="$ce/scan.log" REAL_PYTHON="$python_bin" bash "$cc" -m "gate order" >/dev/null 2>"$cr/order.err" && ce_rc=0 || ce_rc=$?
 if [[ "$ce_rc" -eq 0 && "$(cat "$ce/verify-index.txt")" == */commit-clean.*/index ]]; then
   pass "verify-staged-for-commit runs against the private index of the frozen snapshot"
 else
   fail "verify-staged must see the private index (rc=${ce_rc}, GIT_INDEX_FILE=$(cat "$ce/verify-index.txt" 2>/dev/null))"
 fi
-if grep -qx 'private-literal' "$ce/gates.log"; then
-  pass "PT-only block runs the private-literal gate"
+if [[ "$(wc -l < "$ce/scan.log")" -eq 1 ]] && grep -q '/commit-clean\..*/index$' "$ce/scan.log" && ! grep -qx 'private-literal' "$ce/gates.log"; then
+  pass "private-literal scans the frozen index exactly once with the PT dispatcher"
 else
-  fail "run_gates.sh must be called with private-literal (saw: $(tr '\n' ' ' <"$ce/gates.log"))"
+  fail "private-literal must scan the frozen index once, with no duplicate dispatch"
+fi
+# PT's dispatcher requires the exemption list in the indexed snapshot. A missing
+# policy must still refuse even when the registry is available and contains no hit.
+git -C "$ce" rm -q --cached scripts/review/identity_exempt_paths.txt
+ce_tip="$(git -C "$ce" rev-parse HEAD)"
+ce_rc=0
+run_in_repo "$ce" env OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 OPENCLAW_VERBOTEN_LITERALS="$id_registry" bash "$cc" -m "missing indexed policy" >/dev/null 2>"$cr/missing-policy.err" || ce_rc=$?
+if [[ "$ce_rc" -ne 0 && "$(git -C "$ce" rev-parse HEAD)" == "$ce_tip" ]] && grep -q 'not found in the index' "$cr/missing-policy.err"; then
+  pass "PT path refuses a missing indexed exemption policy without publishing"
+else
+  fail "PT path must reject a missing indexed exemption policy (rc=${ce_rc})"
 fi
 
 # (ae) The Bash 3.2 gate gets the recorded tip as its base; an unborn branch passes no base.

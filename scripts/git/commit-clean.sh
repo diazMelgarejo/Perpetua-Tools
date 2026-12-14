@@ -441,8 +441,13 @@ literal_gate="$SCRIPT_DIR/private_literal_gate.py"
   echo "error: private-literal gate missing: scripts/git/private_literal_gate.py (re-sync guards)" >&2
   exit 1
 }
-run_gate_step "private-literal gate" python3 "$literal_gate" --staged --repo "$repo_root" \
-  --identity-exempt-list scripts/review/identity_exempt_paths.txt --allow-missing-staged-exempt-list
+literal_args=(--staged --repo "$repo_root" --identity-exempt-list scripts/review/identity_exempt_paths.txt)
+# The PT dispatcher requires its indexed exemption policy. Where no dispatcher is
+# present, an absent indexed policy grants no exemptions. Both paths scan once.
+if [[ ! -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
+  literal_args+=(--allow-missing-staged-exempt-list)
+fi
+run_gate_step "private-literal gate" python3 "$literal_gate" "${literal_args[@]}"
 
 if [[ -x "$SCRIPT_DIR/check_markdown_lint.sh" ]]; then
   run_gate_step "markdown lint" bash "$SCRIPT_DIR/check_markdown_lint.sh"
@@ -489,7 +494,6 @@ if [[ -x "$repo_root/scripts/hooks/run_gates.sh" ]]; then
   if [[ -f "$repo_root/scripts/hooks/no_committed_lan_topology.py" ]]; then
     run_gate lan-topology
   fi
-  run_gate private-literal
 fi
 
 # Last look before anything is published: the live HEAD, tip and merge state must still be
