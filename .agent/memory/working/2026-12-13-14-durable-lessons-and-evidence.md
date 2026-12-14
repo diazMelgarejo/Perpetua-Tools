@@ -71,9 +71,11 @@ Original dates remain on the underlying evidence and release records.
 
 ## Review corrections
 
-- `lesson_f8d79e697a0c` supersedes `lesson_86e1647a2ac1`. Keep strict clock
-  refusal until the replacement contract is tested, and authenticate and
-  authorize before any replay lookup.
+- `lesson_430b2aff1910` supersedes `lesson_f8d79e697a0c`, which superseded
+  `lesson_86e1647a2ac1`. Keep strict backward-clock refusal and durable
+  quarantine active until both replacement-contract testing and dark
+  qualification are complete. Authenticate and authorize before any lookup
+  or replay.
 - `lesson_34568abfc682` supersedes `lesson_9de39bd23e90`. Every generation
   claim states its fidelity. Every rollback requires a reviewed pointer
   transition, including under Option A.

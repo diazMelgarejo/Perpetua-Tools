@@ -42,8 +42,9 @@ protected caller migration, and activation are subsequent gates.
 The operator selected **bounded clock tolerance with reconciliation** and
 **idempotent recovery of a lost claim response by the same authenticated
 caller replaying the original request key**. These choices supersede the
-open alternatives above. The current service keeps strict backward-clock
-refusal and durable quarantine until the replacement contract is tested.
+open alternatives above. Keep the current strict backward-clock refusal
+and durable quarantine active until both replacement-contract testing and
+dark qualification are complete. Serving authorization remains separate.
 
 ### Clock reconciliation
 
