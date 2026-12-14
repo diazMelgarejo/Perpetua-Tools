@@ -36,3 +36,47 @@ the choice between a bounded tolerance and explicit clock reconciliation. Until 
 is recorded, test the current strict refusal and preservation of the last accepted high-water
 mark. Keep the authority dark throughout design and isolated tests. Host qualification,
 protected caller migration, and activation are subsequent gates.
+
+## Operator decisions (2026-12-14)
+
+The operator selected **bounded clock tolerance with reconciliation** and
+**idempotent recovery of a lost claim response by the same authenticated
+caller replaying the original request key**. These choices supersede the
+open alternatives above. The current service keeps strict backward-clock
+refusal and durable quarantine until the replacement contract is tested.
+
+### Clock reconciliation
+
+- Require an explicit bound in the deployed authority policy. Keep the
+  persisted high-water mark nondecreasing and make timestamps used for
+  fencing, expiry and retry consistent within each transaction.
+- Treat movement beyond the configured bound as a durable quarantine.
+  Reconciliation requires authenticated operator evidence. When considering
+  an in-bound reading, prove which operations remain safe and whether they
+  can issue or renew a usable acquisition before the clock is reconciled.
+- Freeze the numeric bound, time source, effective time during tolerance,
+  authorized reconciliation operation and audit record before changing the
+  write path. Test exact-bound behavior, repeated drift, restarts, stale
+  holders, and reconciliation with an untrusted clock.
+
+### Lost claim response
+
+- Preserve the legacy claim route and handle shape. Use a separately
+  versioned closed request for same-caller replay. Derive a stable
+  principal from authenticated verification, independently of the credential
+  string. Authentication and authorization precede any lookup or replay.
+- In the existing write transaction, bind caller and key to canonical claim
+  arguments and the original private response. An argument mismatch cannot
+  mutate state. Before replaying the usable handle, recheck the entire live
+  acquisition fence and reject a stale, renewed or displaced handle.
+- Keep the usable handle and replay keys out of public receipts, audit
+  messages and operator logs. Freeze replay retention and the stable error
+  mapping before schema work. Test duplicates across processes and restart,
+  after lost replies, with mismatched arguments, and across principals.
+  Verify the old client against the migrated store.
+
+The boolean verifier does not yet provide a principal and the current claim
+transaction does not persist request identity. Implement those interfaces and
+the management policy under the dark authority only after the wire and
+storage contracts are complete. Deployment rehearsal and activation still
+follow L-1b and V1-4.
