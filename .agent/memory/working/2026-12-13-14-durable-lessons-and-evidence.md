@@ -69,6 +69,15 @@ Original dates remain on the underlying evidence and release records.
   and `lesson_f8dd2bce5fe2`. Start with the
   [cross-repo lesson index][lesson-index] for earlier related work.
 
+## Review corrections
+
+- `lesson_f8d79e697a0c` supersedes `lesson_86e1647a2ac1`. Keep strict clock
+  refusal until the replacement contract is tested, and authenticate and
+  authorize before any replay lookup.
+- `lesson_34568abfc682` supersedes `lesson_9de39bd23e90`. Every generation
+  claim states its fidelity. Every rollback requires a reviewed pointer
+  transition, including under Option A.
+
 [orama540]: https://github.com/diazMelgarejo/orama-system/pull/540
 [pt535]: https://github.com/diazMelgarejo/Perpetua-Tools/pull/535
 [pt531]: https://github.com/diazMelgarejo/Perpetua-Tools/pull/531
