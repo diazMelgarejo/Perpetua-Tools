@@ -791,3 +791,31 @@ def test_resolve_gossip_db_path_explicit_env_whitespace_stripped(tmp_path, monke
     result = resolve_gossip_db_path(state_dir=tmp_path)
     # Whitespace-only GOSSIP_DB_PATH is stripped to "" → falls through to state_dir
     assert result == str((tmp_path / "perpetua_core.db").resolve())
+
+@pytest.mark.asyncio
+async def test_cold_emit_waits_for_writer_and_respects_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real writer lock bounds first use without acknowledging or leaving an event."""
+    import sqlite3
+    import time
+    import orchestrator.gossip_bus as gossip_mod
+
+    path = str(tmp_path / 'cold.db')
+    holder = sqlite3.connect(path)
+    holder.execute('CREATE TABLE held (id INTEGER)')
+    holder.execute('BEGIN EXCLUSIVE')
+    monkeypatch.setattr(gossip_mod, '_EMIT_DEADLINE_S', 0.2)
+    bus = gossip_mod.GossipBus(path)
+    started = time.monotonic()
+    try:
+        with pytest.raises(gossip_mod.GossipBusError):
+            await bus.emit('result', {'value': 1})
+        assert time.monotonic() - started < 1.0
+    finally:
+        holder.rollback()
+        holder.close()
+    monkeypatch.setattr(bus, 'schedule_embedding', lambda *args: None)
+    event_id = await bus.emit('result', {'value': 1}, event_uuid='stable')
+    assert event_id == 'stable'
+    assert len(await bus.tail()) == 1

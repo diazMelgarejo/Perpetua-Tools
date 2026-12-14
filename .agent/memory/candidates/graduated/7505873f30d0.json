@@ -1,0 +1,44 @@
+{
+  "id": "7505873f30d0",
+  "key": "manual_750587",
+  "name": "manual_750587",
+  "claim": "Fixture shims that forward to host tools must resolve them from system directories first (shutil.which(name, path=os.defpath) or shutil.which(name)), never blindly from the caller's PATH: an agent harness or user wrapper that re-resolves its own name on PATH finds the shim and the two exec each other forever. When a full suite exceeds its usual time, rerun with -v to a log, watch for the stalled test id, and inspect the process tree before assuming slowness.",
+  "conditions": [
+    "PATH",
+    "fixtures",
+    "hang",
+    "shim",
+    "tests",
+    "wrapper"
+  ],
+  "evidence_ids": [
+    "2026-12-12T16:12:22.664961+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T16:12:22.664961+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T16:12:22.664961+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T16:12:22.941764+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama #540, 2026-12-12: the full suite hung for 57 minutes in an agent session. test_install_ripgrep wrote isolated-PATH shims that exec shutil.which(tool); the session's rm is a guard wrapper that re-resolves rm on PATH, found the shim and looped at 81% CPU. CI passed because its PATH holds the real rm. Fixed in orama 4c4ec4910 with os.defpath-first resolution.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T16:12:22.664961+00:00"
+      ],
+      "lessons_sha": "cdaa84e4544c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T16:12:22.941746+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama #540, 2026-12-12: the full suite hung for 57 minutes in an agent session. test_install_ripgrep wrote isolated-PATH shims that exec shutil.which(tool); the session's rm is a guard wrapper that re-resolves rm on PATH, found the shim and looped at 81% CPU. CI passed because its PATH holds the real rm. Fixed in orama 4c4ec4910 with os.defpath-first resolution.",
+  "supersedes": null
+}

@@ -1,0 +1,73 @@
+{
+  "id": "8614f92313f6",
+  "key": "manual_8614f9",
+  "name": "manual_8614f9",
+  "claim": "After splitting or moving a test module that holds deliberate fixtures (paths, secrets, BiDi characters, addresses), update every hygiene exemption list that named the old file to name exactly the modules that inherited its content, then run the hygiene checker before committing; verify the split with an identical collect-only inventory.",
+  "conditions": [
+    "addresses",
+    "after",
+    "before",
+    "bidi",
+    "characters",
+    "checker",
+    "collect-only",
+    "committing",
+    "content",
+    "deliberate",
+    "every",
+    "exactly",
+    "exemption",
+    "file",
+    "fixtures",
+    "holds",
+    "hygiene",
+    "identical",
+    "inherited",
+    "inventory",
+    "list",
+    "module",
+    "modules",
+    "moving",
+    "name",
+    "named",
+    "old",
+    "paths",
+    "run",
+    "secrets",
+    "split",
+    "splitting",
+    "test",
+    "update",
+    "verify"
+  ],
+  "evidence_ids": [
+    "2026-12-11T03:05:29.844097+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T03:05:29.844097+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T03:05:29.844097+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T03:05:30.050208+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 6: orama's test_repo_hygiene.py split left six exemption lists naming the deleted file; deliberate fixtures in the new modules became hygiene errors until the lists were carried over.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T03:05:29.844097+00:00"
+      ],
+      "lessons_sha": "c6ed2c1fffb1"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T03:05:30.050191+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 6: orama's test_repo_hygiene.py split left six exemption lists naming the deleted file; deliberate fixtures in the new modules became hygiene errors until the lists were carried over.",
+  "supersedes": null
+}

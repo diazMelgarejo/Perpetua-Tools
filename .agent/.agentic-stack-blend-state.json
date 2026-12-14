@@ -125,6 +125,17 @@
       ],
       "conflicts": [],
       "note": "Manually verified and re-applied 2026-07-12 during PR #206/#205/#207/#208 merge reconciliation: 9 of the 16 applied_clean files (tools/learn.py, tools/skill_loader.py, memory/{auto_dream,decay,memory_search,promote,render_lessons,review_state}.py, harness/hooks/on_failure.py) had their earlier-blended UTF-8/context-manager fixes silently reverted by an intervening merge that auto-resolved without flagging a conflict. Confirmed byte-for-byte match against the .blend-preview/ staged content (upstream agentic-stack's own fix) before re-committing. Lesson: an unconflicted auto-merge is not proof a fix survived -- verify content, not just absence of conflict markers, after any merge touching files with a known local-patch history."
+    },
+    {
+      "at": "2026-12-12T00:18:00Z",
+      "target_sha": "85e63913817491e4c03cc796c9116c1fb8ee728f",
+      "applied_clean": [],
+      "conflicts": [],
+      "local_patches": [
+        "memory/render_lessons.py",
+        "tools/recall.py"
+      ],
+      "note": "Item 31 (lockstep PR #535 / #540): added md_escape()/md_unescape() outside backtick code spans in .agent/memory/render_lessons.py (_bullet_for, migrate_legacy_bullets) and .agent/tools/recall.py (_load_markdown_fallback) so angle-bracket placeholders (<SHA>, <N>) render safely without breaking MDX/Markdown parsers while remaining exact round-trip inverses. Upstreamed analogue to fork branch 0.20 (diazMelgarejo/agentic-stack) based on codejunkie99/agentic-stack feat/desktop-orchestration-views (85e63913817491e4c03cc796c9116c1fb8ee728f); canonical vendor/agentic-stack submodule pin left untouched."
     }
   ]
 }

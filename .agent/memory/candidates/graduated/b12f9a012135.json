@@ -1,0 +1,54 @@
+{
+  "id": "b12f9a012135",
+  "key": "manual_b12f9a",
+  "name": "manual_b12f9a",
+  "claim": "A clean check requires evidence that at least one intended comparison ran; distinguish zero usable inputs from clean, drift, and execution errors.",
+  "conditions": [
+    "check",
+    "clean",
+    "comparison",
+    "distinguish",
+    "drift",
+    "errors",
+    "evidence",
+    "execution",
+    "inputs",
+    "intended",
+    "least",
+    "one",
+    "ran",
+    "requires",
+    "usable",
+    "zero"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:32:47.009941+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:32:47.009941+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:32:47.009941+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:32:47.468093+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The installer check returned success for a valid source commit containing no mapped skills.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:32:47.009941+00:00"
+      ],
+      "lessons_sha": "c2584e07a782"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:32:47.468075+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The installer check returned success for a valid source commit containing no mapped skills.",
+  "supersedes": null
+}

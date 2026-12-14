@@ -349,6 +349,7 @@ def search_fts5(query: str):
                 rows = _like_rows(conn, query)
 
         def live_count():
+            """Count search rows that are not retired."""
             return sum(1 for row in rows if not row[1].startswith(_RETIRED_PREFIXES))
 
         terms = query.split()

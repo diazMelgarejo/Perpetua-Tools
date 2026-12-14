@@ -1,0 +1,41 @@
+{
+  "id": "4a34ebd02f52",
+  "key": "manual_4a34eb",
+  "name": "manual_4a34eb",
+  "claim": "When an exported GITHUB_TOKEN conflicts with gh authentication, diagnose the credential source and retry with env -u GITHUB_TOKEN after configuring gh auth setup-git. Use an ordinary git push by default; only use a force-with-lease push when an authorized history rewrite requires it, pinned to the expected remote SHA.",
+  "conditions": [
+    "authentication",
+    "github_token",
+    "push"
+  ],
+  "evidence_ids": [
+    "2026-12-14T10:35:38.695576+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T10:35:38.695576+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T10:35:38.695576+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T10:35:41.933198+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The earlier runnable example used an unquoted shell placeholder and made a force push the default for an authentication fix; preserve the credential diagnosis while limiting history rewriting to authorized cases.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T10:35:38.695576+00:00"
+      ],
+      "lessons_sha": "44c31b73c078"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T10:35:41.933178+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The earlier runnable example used an unquoted shell placeholder and made a force push the default for an authentication fix; preserve the credential diagnosis while limiting history rewriting to authorized cases.",
+  "supersedes": "lesson_5639c5f22ce9"
+}

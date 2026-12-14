@@ -12,6 +12,7 @@ import pytest
 
 
 def _grade():
+    """Load the recall grading module for testing."""
     path = Path(__file__).resolve().parents[1] / "evals" / "memory-recall" / "grade.py"
     spec = importlib.util.spec_from_file_location("memory_recall_grade", path)
     module = importlib.util.module_from_spec(spec)
@@ -21,6 +22,7 @@ def _grade():
 
 
 def test_pass_when_path_and_fact_are_in_the_top_rows():
+    """Verify pass when path and fact are in the top rows."""
     grade = _grade()
     verdict = grade.judge(
         [("semantic/DECISIONS.md", "live_cycle refuses with launcher-output-bound-unsupported")],
@@ -35,6 +37,7 @@ def test_pass_when_path_and_fact_are_in_the_top_rows():
 
 
 def test_fail_when_stale_wording_outranks_the_current_fact():
+    """Verify fail when stale wording outranks the current fact."""
     grade = _grade()
     verdict = grade.judge(
         [("semantic/DECISIONS.md", "already launches Cline. later launcher-output-bound-unsupported")],
@@ -48,6 +51,7 @@ def test_fail_when_stale_wording_outranks_the_current_fact():
 
 
 def test_labeled_superseded_row_below_the_fact_passes():
+    """Verify labeled superseded row below the fact passes."""
     grade = _grade()
     blob_hits = [
         (
@@ -67,6 +71,7 @@ def test_labeled_superseded_row_below_the_fact_passes():
 
 
 def test_utilization_off_cannot_carry_a_required_fact():
+    """Verify utilization off cannot carry a required fact."""
     grade = _grade()
     rows = grade.utilization_rows(
         lambda _query: [("semantic/DECISIONS.md", "launcher-output-bound-unsupported")],
@@ -76,6 +81,7 @@ def test_utilization_off_cannot_carry_a_required_fact():
 
 
 def test_utilization_top1_uses_only_the_first_hit(tmp_path):
+    """Verify utilization top1 uses only the first hit."""
     grade = _grade()
     case = tmp_path / "001-sample"
     case.mkdir()
@@ -89,6 +95,7 @@ def test_utilization_top1_uses_only_the_first_hit(tmp_path):
     )
 
     def search(_query):
+        """Return controlled search hits for the utilization test."""
         return [
             ("semantic/DECISIONS.md", "already launches Cline"),
             ("semantic/DECISIONS.md", "launcher-output-bound-unsupported"),
@@ -102,6 +109,7 @@ def test_utilization_top1_uses_only_the_first_hit(tmp_path):
 
 
 def test_missing_path_fails():
+    """Verify missing path fails."""
     grade = _grade()
     verdict = grade.judge(
         [("episodic/AGENT_LEARNINGS.jsonl", "launcher-output-bound-unsupported")],
@@ -158,6 +166,7 @@ def test_repeated_runs_preserve_receipts(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_summary_reports_tuned_held_out_staleness_and_median_latency():
+    """Verify summary reports tuned held out staleness and median latency."""
     grade = _grade()
     rows = [
         {"pass": True, "held_out": False, "stale_defined": True, "stale_seen": False, "stale_ok": True, "latency_ms": 10},
@@ -205,6 +214,7 @@ def test_digest_and_criteria_come_from_one_snapshot(tmp_path: Path, monkeypatch:
     reads = []
 
     def racing_read_bytes(self):
+        """Simulate a criteria file changing between reads."""
         data = real_read_bytes(self)
         if self.name == "expected.md":
             reads.append(self)
@@ -224,6 +234,7 @@ def test_digest_and_criteria_come_from_one_snapshot(tmp_path: Path, monkeypatch:
 
 
 def test_utilization_arms_share_one_expected_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify utilization arms share one expected read."""
     grade = _grade()
     case = tmp_path / "001-fixture"
     case.mkdir()
@@ -233,6 +244,7 @@ def test_utilization_arms_share_one_expected_read(tmp_path: Path, monkeypatch: p
     reads = []
 
     def counting(self):
+        """Count reads while returning the original file bytes."""
         if self.name == "expected.md":
             reads.append(self)
         return real_read_bytes(self)
@@ -244,6 +256,7 @@ def test_utilization_arms_share_one_expected_read(tmp_path: Path, monkeypatch: p
 
 
 def test_same_second_utilization_receipts_both_survive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify same second utilization receipts both survive."""
     grade = _grade()
     cases = tmp_path / "cases"
     for name in ("001-a", "002-b", "003-c"):

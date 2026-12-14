@@ -1,0 +1,43 @@
+{
+  "id": "da51f1664a65",
+  "key": "manual_da51f1",
+  "name": "manual_da51f1",
+  "claim": "Aguara TOXIC_002 is a whole-file text co-occurrence of a credential-path read pattern and a direct call of the exec or eval builtin (or a subprocess, os system or shell-true call), matched in strings and comments too, reported at the read-pattern line, sensitive (never baselineable) and High, so one occurrence fails --ci. 'new' and 'gating' findings below High never fail the job. Diagnose by diffing the passing and failing logs first, then rebuilding the pinned binary, reproducing exact counts, reading the rule source and probing each signal on copies; never accept a narrative such as an unpinned release, and never re-pin, disable or rebaseline to pass.",
+  "conditions": [
+    "TOXIC_002",
+    "aguara",
+    "ci",
+    "diagnosis",
+    "security-scan"
+  ],
+  "evidence_ids": [
+    "2026-12-12T15:20:02.590046+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T15:20:02.590046+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T15:20:02.590046+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T15:20:02.818668+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama #540, 2026-12-12: the aguara job failed at c293fff6 with one High TOXIC_002. A report blamed an unpinned upstream release; the pass and fail logs showed the same pin (2ad546a9 = v0.27.0), cache key, 193 rules and 158 Low/Medium new findings. Rebuilding the pinned binary reproduced both runs exactly; the rule source (internal/engine/toxicflow) showed a whole-file regex pair; probes removing either signal cleared it. Fixed in orama 9bc42f47.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T15:20:02.590046+00:00"
+      ],
+      "lessons_sha": "62acdaa6b055"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T15:20:02.818651+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama #540, 2026-12-12: the aguara job failed at c293fff6 with one High TOXIC_002. A report blamed an unpinned upstream release; the pass and fail logs showed the same pin (2ad546a9 = v0.27.0), cache key, 193 rules and 158 Low/Medium new findings. Rebuilding the pinned binary reproduced both runs exactly; the rule source (internal/engine/toxicflow) showed a whole-file regex pair; probes removing either signal cleared it. Fixed in orama 9bc42f47.",
+  "supersedes": null
+}

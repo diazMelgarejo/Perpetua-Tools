@@ -1,0 +1,44 @@
+{
+  "id": "39f4de1cf7ae",
+  "key": "manual_39f4de",
+  "name": "manual_39f4de",
+  "claim": "To load sibling modules without ever running cached bytecode, use a SourceFileLoader subclass whose get_code returns source_to_code(get_data(path), path), with spec_from_file_location and module_from_spec, loading from Path(__file__).absolute().parent (symlinks unresolved) and not registering in sys.modules. The -B flag only stops writing bytecode; Python still reads a timestamp-and-size-matching pyc and trusts an unchecked-hash pyc outright. Test both pyc kinds for every sibling.",
+  "conditions": [
+    "bytecode",
+    "hook",
+    "import",
+    "loader",
+    "pyc",
+    "python"
+  ],
+  "evidence_ids": [
+    "2026-12-12T15:20:02.883359+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T15:20:02.883359+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T15:20:02.883359+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T15:20:03.108060+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama #540, 2026-12-12: the shell-gotchas hook loaded its siblings by compiling and executing source text to avoid stale .pyc, which tripped TOXIC_002. A Sonnet subagent measured five designs on 3.11-3.13: plain spec_from_file_location ran stale timestamp-valid and unchecked-hash pycs; a pycache_prefix trick worked but changed global import state; a SourceFileLoader subclass overriding get_code passed every case. Mutation: the default loader fails the stale and unchecked-hash tests.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T15:20:02.883359+00:00"
+      ],
+      "lessons_sha": "12edb6a8a697"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T15:20:03.108042+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama #540, 2026-12-12: the shell-gotchas hook loaded its siblings by compiling and executing source text to avoid stale .pyc, which tripped TOXIC_002. A Sonnet subagent measured five designs on 3.11-3.13: plain spec_from_file_location ran stale timestamp-valid and unchecked-hash pycs; a pycache_prefix trick worked but changed global import state; a SourceFileLoader subclass overriding get_code passed every case. Mutation: the default loader fails the stale and unchecked-hash tests.",
+  "supersedes": null
+}

@@ -1,0 +1,74 @@
+{
+  "id": "4cce6d627d46",
+  "key": "manual_4cce6d",
+  "name": "manual_4cce6d",
+  "claim": "A failure that occurs only on one platform is not harmless until its root cause is known. Classify each local-only failure by cause before carrying it as 'environmental': of 16 macOS-only failures carried across rounds, nine were a real product bug (install-skills.sh --check reported clean over drifted skills under openrsync). Extends lesson_38ddcd5909fc.",
+  "conditions": [
+    "across",
+    "before",
+    "bug",
+    "carried",
+    "carrying",
+    "cause",
+    "check",
+    "classify",
+    "clean",
+    "drifted",
+    "each",
+    "environmental",
+    "extends",
+    "failure",
+    "failures",
+    "harmless",
+    "install-skills",
+    "known",
+    "lesson_38ddcd5909fc",
+    "local-only",
+    "macos-only",
+    "nine",
+    "occurs",
+    "one",
+    "only",
+    "openrsync",
+    "over",
+    "platform",
+    "product",
+    "real",
+    "reported",
+    "root",
+    "rounds",
+    "skills",
+    "under",
+    "until"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:19.668317+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:19.668317+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:19.668317+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:19.849735+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: the 16 failures were dismissed as environmental for two rounds.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:19.668317+00:00"
+      ],
+      "lessons_sha": "3a06854f419f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:19.849716+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: the 16 failures were dismissed as environmental for two rounds.",
+  "supersedes": null
+}

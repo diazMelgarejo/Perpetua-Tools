@@ -1,0 +1,67 @@
+{
+  "id": "5d9482b5e286",
+  "key": "manual_5d9482",
+  "name": "manual_5d9482",
+  "claim": "A privacy redaction contract covers every message that prints a path, not only the finding class it was written for: load one registry snapshot per run, build one redactor from it, and thread it through every scanner, status line and read-error message; standalone callers build their own from one snapshot.",
+  "conditions": [
+    "build",
+    "callers",
+    "class",
+    "contract",
+    "covers",
+    "every",
+    "finding",
+    "line",
+    "load",
+    "message",
+    "one",
+    "only",
+    "own",
+    "path",
+    "per",
+    "prints",
+    "privacy",
+    "read-error",
+    "redaction",
+    "redactor",
+    "registry",
+    "run",
+    "scanner",
+    "snapshot",
+    "standalone",
+    "status",
+    "thread",
+    "through",
+    "written"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:31.188357+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:31.188357+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:31.188357+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:31.348325+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Rounds 4-5: private-literal findings were redacted while personal-path, mojibake, secret, status and read-error messages still printed raw tracked paths.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:31.188357+00:00"
+      ],
+      "lessons_sha": "c42935b7bdec"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:31.348301+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Rounds 4-5: private-literal findings were redacted while personal-path, mojibake, secret, status and read-error messages still printed raw tracked paths.",
+  "supersedes": null
+}

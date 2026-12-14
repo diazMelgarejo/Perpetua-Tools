@@ -128,3 +128,42 @@ def test_provisional_supersession_does_not_retire_old_lesson(monkeypatch, tmp_pa
 
     assert old_id in ids
     assert provisional_id not in ids
+
+
+def test_two_level_supersession_chain_excludes_both_ancestors(monkeypatch, tmp_path):
+    """A successor of a successor retires the original and the middle lesson."""
+    lessons_path = _write_lessons(
+        tmp_path,
+        [
+            {
+                "id": "lesson_chain_a",
+                "claim": "Original push guidance",
+                "conditions": ["push", "credential"],
+                "status": "accepted",
+                "supersedes": None,
+            },
+            {
+                "id": "lesson_chain_b",
+                "claim": "Corrected push guidance",
+                "conditions": ["push"],
+                "status": "accepted",
+                "supersedes": "lesson_chain_a",
+            },
+            {
+                "id": "lesson_chain_c",
+                "claim": "Final push guidance with credential triggers",
+                "conditions": ["push", "credential"],
+                "status": "accepted",
+                "supersedes": "lesson_chain_b",
+            },
+        ],
+    )
+    monkeypatch.setattr(recall, "LESSONS_JSONL", str(lessons_path))
+    monkeypatch.setattr(recall, "LESSONS_MD", str(tmp_path / "missing.md"))
+
+    ids = [row["id"] for row in recall._load_structured()]
+    result, _ = recall.recall("push credential", top_k=5, min_score=0.01)
+    returned = [row["id"] for row in result if row.get("id")]
+
+    assert ids == ["lesson_chain_c"]
+    assert returned == ["lesson_chain_c"]

@@ -7,6 +7,8 @@ start script. This gate reads the index (what the next commit would store),
 not the working-tree chmod bits.
 
 Exit 1 lists every failing path.
+
+Canonical rule: this docstring; no separate skill or reference owns it yet.
 """
 from __future__ import annotations
 
@@ -35,6 +37,7 @@ INVOKE_RE = re.compile(
 
 
 def index_mode(path: str) -> str | None:
+    """Return the git index mode of ``path`` (for example 100755), or None if not tracked."""
     out = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files", "-s", "--", path],
         capture_output=True,
@@ -47,6 +50,7 @@ def index_mode(path: str) -> str | None:
 
 
 def tracked_cursor_shell_scripts() -> list[str]:
+    """Return the sorted tracked ``.sh`` files under scripts/cursor."""
     out = subprocess.check_output(
         ["git", "-C", str(ROOT), "ls-files", "-z", "--", "scripts/cursor"],
         text=True,
@@ -57,6 +61,7 @@ def tracked_cursor_shell_scripts() -> list[str]:
 
 
 def invoked_from_cloud_bootstrap() -> list[str]:
+    """Return the sorted scripts that cloud-bootstrap.sh tests with ``[[ -x ... ]]`` or ``-f``."""
     text = (ROOT / "scripts" / "cursor" / "cloud-bootstrap.sh").read_text(
         encoding="utf-8"
     )
@@ -64,6 +69,7 @@ def invoked_from_cloud_bootstrap() -> list[str]:
 
 
 def required_executable_paths() -> list[str]:
+    """Return every script that must be mode 100755, deduplicated and sorted."""
     paths = set(tracked_cursor_shell_scripts())
     paths.update(BOOTSTRAP_GIT_SCRIPTS)
     paths.update(invoked_from_cloud_bootstrap())
@@ -71,6 +77,7 @@ def required_executable_paths() -> list[str]:
 
 
 def main() -> int:
+    """Print one SCRIPT-MODE line per script that is missing or not 100755; return 1 on any."""
     problems: list[str] = []
     for path in required_executable_paths():
         mode = index_mode(path)

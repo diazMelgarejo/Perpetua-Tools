@@ -1,0 +1,45 @@
+{
+  "id": "828d4ddbf842",
+  "key": "manual_828d4d",
+  "name": "manual_828d4d",
+  "claim": "Fixture shims that forward to host tools must avoid selecting the shim itself: resolve the host tool with shutil.which before prepending the shim directory to PATH, or search a path list that excludes the shim directory. Restricting lookup to os.defpath alone misses verified tools installed only outside system directories.",
+  "conditions": [
+    "PATH",
+    "PATH-mutation",
+    "defpath",
+    "fixture",
+    "host-tool",
+    "shim",
+    "shutil.which"
+  ],
+  "evidence_ids": [
+    "2026-12-13T10:31:51.672950+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-13T10:31:51.672950+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-13T10:31:51.672950+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-13T10:31:54.644715+00:00",
+      "action": "graduated",
+      "reviewer": "cursor-agent",
+      "notes": "PR #535 CodeRabbit residual r4903557633/r4903557637: lesson_6c05ac752070 required path=os.defpath and a Python 3.9.25 probe returned None for a host tool outside defpath; capture the host path before PATH mutation or exclude the shim directory instead.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-13T10:31:51.672950+00:00"
+      ],
+      "lessons_sha": "f217993cde27"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-13T10:31:54.644703+00:00",
+  "reviewer": "cursor-agent",
+  "rationale": "PR #535 CodeRabbit residual r4903557633/r4903557637: lesson_6c05ac752070 required path=os.defpath and a Python 3.9.25 probe returned None for a host tool outside defpath; capture the host path before PATH mutation or exclude the shim directory instead.",
+  "supersedes": "lesson_6c05ac752070"
+}

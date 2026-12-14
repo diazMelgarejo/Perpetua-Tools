@@ -5,6 +5,10 @@ The full scanner implementation is retained in ``repo_hygiene_core.py``,
 including the staged prohibited-address gate (RFC1918, loopback, ULA, CGNAT).
 This entrypoint owns the identity boundary because CI cannot depend on
 operator-local ``.verboten-literals.local`` state. Pre-commit execs this file.
+
+Canonical rules: orama bin/orama-system/cidf/SKILL.md (LINT-006, LINT-007),
+orama docs/v2/47-portable-memory-local-topology-invariant.md, and the private-literal
+runbook docs/coordination/private-literal-gate.md.
 """
 from __future__ import annotations
 
@@ -42,11 +46,16 @@ AUTHORIZED_PRIVATE_IDENTITIES_FILE = ".github/authorized-private-identities.sha2
 
 
 def identity_fingerprint(name: str, email: str) -> str:
+    """Return the SHA-256 hex digest of the casefolded ``name <email>`` pair."""
     canonical = f"{name.strip().casefold()} <{email.strip().casefold()}>"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def authorized_private_identity_hashes(root: Path) -> set[str]:
+    """Read the authorized private-identity fingerprints (64 hex chars per line).
+
+    Comments are stripped; a missing or unreadable file yields an empty set.
+    """
     path = root / AUTHORIZED_PRIVATE_IDENTITIES_FILE
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -60,7 +69,13 @@ def authorized_private_identity_hashes(root: Path) -> set[str]:
     return hashes
 
 
-def check_identity(root: Path) -> list[str]:
+def check_identity(root: Path, registry: _core.private_literal_gate.Registry | None = None) -> list[str]:
+    """Check the git identity against the shared policy, fingerprint list, or private registry.
+
+    Replaces the core check. ``registry`` is the caller's single snapshot (loaded once here when
+    omitted). Returns an empty list when approved, else one error line.
+    """
+    snapshot = registry or _core.private_literal_gate.load_registry(root)
     name = _core.run_git(root, "config", "user.name").stdout.strip()
     email = _core.run_git(root, "config", "user.email").stdout.strip()
     if os.getenv("GITHUB_ACTIONS") == "true" and not name and not email:
@@ -71,7 +86,7 @@ def check_identity(root: Path) -> list[str]:
             email,
             root=root,
             repo_name=root.name,
-            private_literal_values_fn=_core.private_literal_values,
+            private_literal_values_fn=lambda _root, key: list(snapshot.get(key)),
             profile="configured",
         )
     except audit_engine.IdentityPolicyError as exc:
@@ -82,10 +97,10 @@ def check_identity(root: Path) -> list[str]:
         return []
 
     private_emails = {
-        value.casefold() for value in _core.private_literal_values(root, "owner_gmail")
+        value.casefold() for value in snapshot.get("owner_gmail")
     }
     private_names = [
-        value.casefold() for value in _core.private_literal_values(root, "owner_name")
+        value.casefold() for value in snapshot.get("owner_name")
     ]
     name_tokens = private_names or ["cyre"]
     if email.casefold() in private_emails and any(
@@ -105,6 +120,7 @@ _core.check_identity = check_identity
 
 
 def main() -> int:
+    """Run the core hygiene scanner and return its exit code."""
     return _core.main()
 
 

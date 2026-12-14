@@ -452,6 +452,7 @@ def test_search_ranks_superseded_and_retracted_below_live_rows(monkeypatch, tmp_
 
 
 def _topup_module(monkeypatch, tmp_path, docs):
+    """Load the search module with controlled top-up fixtures."""
     mod, memory = _load_module(monkeypatch, tmp_path)
     if not mod.check_fts5():
         pytest.skip("SQLite FTS5 unavailable")
@@ -465,6 +466,7 @@ def _topup_module(monkeypatch, tmp_path, docs):
 
 @pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_short_and_result_is_topped_up_with_or_rows_after_and_rows(monkeypatch, tmp_path):
+    """Verify short and result is topped up with or rows after and rows."""
     docs = {"both.md": "zebra mango together", "z1.md": "zebra zebra zebra only",
             "z2.md": "zebra again", "m1.md": "mango alone", "m2.md": "mango mango more",
             "m3.md": "mango third", "z3.md": "zebra last"}
@@ -477,12 +479,14 @@ def test_short_and_result_is_topped_up_with_or_rows_after_and_rows(monkeypatch, 
 
 @pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_no_and_match_is_not_topped_up(monkeypatch, tmp_path):
+    """Verify no and match is not topped up."""
     mod = _topup_module(monkeypatch, tmp_path, {"z.md": "zebra", "m.md": "mango"})
     assert mod.search_fts5("zebra mango") == []
 
 
 @pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_full_and_result_is_unchanged(monkeypatch, tmp_path):
+    """Verify full and result is unchanged."""
     docs = {f"b{i}.md": "zebra mango" for i in range(6)}
     docs["z.md"] = "zebra only"
     mod = _topup_module(monkeypatch, tmp_path, docs)
@@ -635,6 +639,7 @@ def test_bare_near_does_not_block_like_fallback(monkeypatch, tmp_path):
 
 @pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_bare_near_does_not_block_top_up(monkeypatch, tmp_path):
+    """Verify bare near does not block top up."""
     docs = {"both.md": "zebra near", "z1.md": "zebra one", "z2.md": "zebra two",
             "n1.md": "near one", "n2.md": "near two", "n3.md": "near three"}
     mod = _topup_module(monkeypatch, tmp_path, docs)
@@ -656,6 +661,7 @@ def test_punctuation_retry_keeps_parens_outside_quotes(monkeypatch, tmp_path):
 
 
 def test_quote_tokens_never_emits_empty_string_for_paren_only_tokens(monkeypatch, tmp_path):
+    """Verify quote tokens never emits empty string for paren only tokens."""
     mod, _memory = _load_module(monkeypatch, tmp_path)
     assert mod._quote_tokens("( alpha )") == '( "alpha" )'
     assert '""' not in mod._quote_tokens("(( alpha ))")

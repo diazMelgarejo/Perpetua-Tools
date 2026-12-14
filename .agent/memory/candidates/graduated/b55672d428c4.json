@@ -1,0 +1,45 @@
+{
+  "id": "b55672d428c4",
+  "key": "manual_b55672",
+  "name": "manual_b55672",
+  "claim": "A SQLite emit contention budget must cover lazy schema initialization and the event transaction. Retry only busy errors under one deadline and UUID. Return acknowledgment and schedule embedding only after commit.",
+  "conditions": [
+    "SQLite",
+    "UUID",
+    "WAL",
+    "contention",
+    "gossip",
+    "initialization",
+    "retry"
+  ],
+  "evidence_ids": [
+    "2026-12-14T10:37:54.987245+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T10:37:54.987245+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T10:37:54.987245+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T10:37:55.245013+00:00",
+      "action": "graduated",
+      "reviewer": "codex",
+      "notes": "PT #535: a cold bus with a held writer exhausted SQLite default waiting before reaching the warm emit deadline.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T10:37:54.987245+00:00"
+      ],
+      "lessons_sha": "b30ff4c4bfbf"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T10:37:55.244996+00:00",
+  "reviewer": "codex",
+  "rationale": "PT #535: a cold bus with a held writer exhausted SQLite default waiting before reaching the warm emit deadline.",
+  "supersedes": null
+}

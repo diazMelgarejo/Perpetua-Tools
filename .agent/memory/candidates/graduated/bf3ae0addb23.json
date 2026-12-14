@@ -1,0 +1,72 @@
+{
+  "id": "bf3ae0addb23",
+  "key": "manual_bf3ae0",
+  "name": "manual_bf3ae0",
+  "claim": "When a parser change would reinterpret existing entries of a local configuration or registry, make the ambiguous form a content-free syntax error (line number and fix only) instead of silently choosing a meaning. Before it lands, count affected entries in every copy (other machines, CI secrets) without printing values.",
+  "conditions": [
+    "affected",
+    "ambiguous",
+    "before",
+    "change",
+    "choosing",
+    "configuration",
+    "content-free",
+    "copy",
+    "count",
+    "entries",
+    "error",
+    "every",
+    "existing",
+    "fix",
+    "form",
+    "instead",
+    "lands",
+    "line",
+    "local",
+    "machines",
+    "make",
+    "meaning",
+    "number",
+    "only",
+    "other",
+    "parser",
+    "printing",
+    "registry",
+    "reinterpret",
+    "secrets",
+    "silently",
+    "syntax",
+    "values",
+    "without"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:21.590855+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:21.590855+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:21.590855+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:21.767196+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: key=word#note was read whole, which would silently stop protecting word.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:21.590855+00:00"
+      ],
+      "lessons_sha": "e00fbefe9474"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:21.767186+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: key=word#note was read whole, which would silently stop protecting word.",
+  "supersedes": null
+}

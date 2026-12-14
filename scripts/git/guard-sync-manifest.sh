@@ -19,6 +19,8 @@ GUARD_SYNC_EXECUTABLES=(
   check_commit_message_claims.py
   find_stranded_work.sh
   ensure_hooks_installed.sh
+  install-local-hooks.sh
+  ensure_shell_hooks.sh
   check_tdd_commit.sh
   cursor-hooks-id.sh
   hooks/commit-msg.strip-coauthor
@@ -26,6 +28,13 @@ GUARD_SYNC_EXECUTABLES=(
   commit-clean.sh
   verify-staged-for-commit.sh
   commit_clean_test.sh
+  commit_clean_harness_test.sh
+  commit_clean_core_test.sh
+  commit_clean_modes_test.sh
+  commit_clean_gates_test.sh
+  commit_clean_index_test.sh
+  commit_clean_mergestate_test.sh
+  commit_clean_concurrency_test.sh
   apply-attribution-guard-all-repos.sh
   sync-attribution-guard-scripts.sh
   guard-sync-manifest.sh
@@ -49,11 +58,16 @@ GUARD_SYNC_EXECUTABLES=(
   verify-pr-body-not-clobbered.sh
   scrub_dsstore.sh
   check_markdown_lint.sh
+  markdown_lint_snapshot.py
+  private_literal_gate.py
+  check_bash32_compat.py
 )
 
 # Non-executable policy/data files (mode 0644 when synced).
 GUARD_SYNC_DATA_FILES=(
   audit_engine.py
+  markdown_lint_config.py
+  commit_clean_test_lib.sh
   identity-policy.json
   identity-policy.schema.json
 )
@@ -99,6 +113,11 @@ GUARD_SYNC_CURSOR_RULES=(
 # itself where its subject is absent, so syncing it never adds a failing test to a repo.
 GUARD_SYNC_TESTS=(
   test_verify_before_claiming_conflict_scan.py
+  test_commit_clean_bash32.py
+  test_check_bash32_compat.py
+  test_check_bash32_compat_lexer.py
+  test_ensure_shell_hooks.py
+  test_legacy_bash32_scripts.py
 )
 
 # Compatibility view for callers that address the legacy scripts/git-relative

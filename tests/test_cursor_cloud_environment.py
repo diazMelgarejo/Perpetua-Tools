@@ -46,6 +46,7 @@ def test_cloud_install_provisions_the_locked_dev_test_environment() -> None:
 
 
 def _functions(names: tuple[str, ...]) -> str:
+    """Extract shell function definitions for isolated execution."""
     text = (ROOT / "scripts" / "cursor" / "cloud-install.sh").read_text(encoding="utf-8")
     chunks: list[str] = []
     for name in names:
@@ -56,6 +57,7 @@ def _functions(names: tuple[str, ...]) -> str:
 
 
 def test_publish_on_default_path_links_each_name(tmp_path: Path) -> None:
+    """Verify publish on default path links each name."""
     bind = tmp_path / "bin"
     targets = {}
     for name in ("uv", "uvx", "gbrain"):
@@ -94,6 +96,7 @@ def test_publish_on_default_path_links_each_name(tmp_path: Path) -> None:
 
 
 def _stub(directory: Path, name: str, body: str) -> None:
+    """Create a stub executable for the shell test."""
     directory.mkdir(exist_ok=True)
     path = directory / name
     path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
@@ -101,6 +104,7 @@ def _stub(directory: Path, name: str, body: str) -> None:
 
 
 def test_failed_gbrain_download_leaves_no_temp_file(tmp_path: Path) -> None:
+    """Verify failed gbrain download leaves no temp file."""
     stubs = tmp_path / "stubs"
     _stub(stubs, "curl", "exit 22")
     scratch = tmp_path / "scratch"
@@ -135,6 +139,7 @@ def test_failed_gbrain_download_leaves_no_temp_file(tmp_path: Path) -> None:
 def test_unwritable_publish_dir_without_sudo_names_the_directory(
     tmp_path: Path,
 ) -> None:
+    """Verify unwritable publish dir without sudo names the directory."""
     stubs = tmp_path / "stubs"
     _stub(stubs, "sudo", "exit 1")
     missing = tmp_path / "unwritable-bin"

@@ -25,6 +25,7 @@ TOP_K = 5
 
 
 def load_search():
+    """Load and return the repository memory search function."""
     path = ROOT / ".agent" / "memory" / "memory_search.py"
     spec = importlib.util.spec_from_file_location("memory_search", path)
     if spec is None or spec.loader is None:
@@ -35,6 +36,7 @@ def load_search():
 
 
 def parse_expected(text: str) -> dict[str, str]:
+    """Parse colon-separated expected criteria from text."""
     fields: dict[str, str] = {}
     for line in text.splitlines():
         if ":" not in line:
@@ -51,6 +53,7 @@ def load_expected(case_dir: Path) -> tuple[dict[str, str], str]:
 
 
 def read_expected(path: Path) -> dict[str, str]:
+    """Read and parse expected criteria from a UTF-8 file."""
     return parse_expected(path.read_bytes().decode("utf-8"))
 
 
@@ -106,6 +109,7 @@ def judge(hits: list[tuple[str, str]], expected: dict[str, str], top_k: int = TO
 
 
 def grade_case(search, case_dir: Path) -> dict:
+    """Search one case and return its verdict, criteria digest, and latency."""
     expected, digest = load_expected(case_dir)
     query = (case_dir / "input.md").read_text(encoding="utf-8").strip()
     started = time.perf_counter()
@@ -128,6 +132,7 @@ def grade_case(search, case_dir: Path) -> dict:
 def summarize(rows: list[dict]) -> str:
     """One-line reading: tuned and held-out pass, stale metrics, median latency."""
     def tally(held: bool) -> str:
+        """Format passed and total counts for the selected case group."""
         group = [r for r in rows if r.get("held_out") is held]
         return f"{sum(1 for r in group if r['pass'])}/{len(group)}"
 
@@ -201,6 +206,7 @@ def publish_receipt(rows: list[dict], name: str, stem: str, replaceable: bool = 
 
 
 def main(argv: list[str]) -> int:
+    """Run the requested grading mode and return its exit status."""
     search = load_search()
     RESULTS.mkdir(parents=True, exist_ok=True)
     if "--utilization" in argv:

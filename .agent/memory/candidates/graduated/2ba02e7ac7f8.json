@@ -1,0 +1,64 @@
+{
+  "id": "2ba02e7ac7f8",
+  "key": "manual_2ba02e",
+  "name": "manual_2ba02e",
+  "claim": "Per-stream red-on-base and green-on-branch checks do not cover cross-stream effects: after integrating all streams, run the full suites and the aggregate harness before pushing, because one stream's contract change can break tests that no stream owns.",
+  "conditions": [
+    "after",
+    "aggregate",
+    "all",
+    "because",
+    "before",
+    "break",
+    "change",
+    "checks",
+    "contract",
+    "cover",
+    "cross-stream",
+    "effects",
+    "full",
+    "green-on-branch",
+    "harness",
+    "integrating",
+    "one",
+    "owns",
+    "per-stream",
+    "pushing",
+    "red-on-base",
+    "run",
+    "stream",
+    "streams",
+    "suites",
+    "tests"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:58:30.228488+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:58:30.228488+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:58:30.228488+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:58:30.423086+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 5: all seven streams passed red-on-base and green-on-branch, yet the markdown gate's contract change broke every commit-clean suite stub and an unrelated test_guard_sync_manifest case outside any stream's file set.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:58:30.228488+00:00"
+      ],
+      "lessons_sha": "aaea0a45fb4f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:58:30.423067+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 5: all seven streams passed red-on-base and green-on-branch, yet the markdown gate's contract change broke every commit-clean suite stub and an unrelated test_guard_sync_manifest case outside any stream's file set.",
+  "supersedes": null
+}

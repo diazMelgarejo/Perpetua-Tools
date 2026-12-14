@@ -31,7 +31,7 @@ BASE = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(BASE, "harness"))
 sys.path.insert(0, os.path.join(BASE, "memory"))
 from text import word_set  # noqa: E402
-from render_lessons import superseded_by_map  # noqa: E402
+from render_lessons import md_unescape, superseded_by_map  # noqa: E402
 
 LESSONS_JSONL = os.path.join(BASE, "memory/semantic/lessons.jsonl")
 LESSONS_MD = os.path.join(BASE, "memory/semantic/LESSONS.md")
@@ -126,6 +126,8 @@ def _load_markdown_fallback():
             continue
         if claim.startswith("~~") and claim.endswith("~~"):
             continue
+        raw_claim = claim
+        claim = md_unescape(claim)
         if claim:
             out.append({
                 "id": None,
@@ -133,6 +135,7 @@ def _load_markdown_fallback():
                 "conditions": [],
                 "status": "accepted",
                 "_source": "LESSONS.md",
+                "_raw_claim": raw_claim,
             })
     return out
 
@@ -179,18 +182,21 @@ def _merge_sources():
     md_only = _load_markdown_fallback()
 
     def _norm(s):
+        """Normalize a claim for duplicate matching."""
         t = _re.sub(r"[^\w\s]", " ", (s or "").lower())
         return _re.sub(r"\s+", " ", t).strip()
 
     seen = {_norm(l.get("claim", "")) for l in structured}
     merged = list(structured)
     for l in md_only:
-        if _norm(l.get("claim", "")) not in seen:
+        if (_norm(l.get("claim", "")) not in seen
+                and _norm(l.get("_raw_claim", "")) not in seen):
             merged.append(l)
     return merged, (not structured)
 
 
 def recall(intent, top_k=3, min_score=0.01):
+    """Rank stored lessons by lexical overlap with the intent."""
     lessons, only_md = _merge_sources()
 
     qwords = word_set(intent)
@@ -251,6 +257,7 @@ def log_recall(intent, result, meta):
 
 
 def format_pretty(intent, result, meta):
+    """Format recall results for human-readable output."""
     lines = [f"Consulted lessons for intent: {intent!r}"]
     lines.append(f"  ({meta['considered']} accepted lessons available in corpus)")
     returned = meta.get("source_counts", {})
@@ -275,6 +282,7 @@ def format_pretty(intent, result, meta):
 
 
 def main():
+    """Run the recall command-line interface."""
     p = argparse.ArgumentParser(description="Surface relevant lessons for an intent.")
     p.add_argument("intent", help="Free-text description of what you're about to do.")
     p.add_argument("--top", type=int, default=3)
