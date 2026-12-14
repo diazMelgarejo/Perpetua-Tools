@@ -1,0 +1,52 @@
+{
+  "id": "86e1647a2ac1",
+  "key": "manual_86e164",
+  "name": "manual_86e164",
+  "claim": "For PT V1-3, record bounded clock tolerance with reconciliation and same-authenticated-caller claim replay as design decisions. Keep strict clock refusal until the bound and reconciliation are specified. Bind replay identity to the principal and canonical arguments and recheck the live fence before returning a usable handle.",
+  "conditions": [
+    "bounded",
+    "claim",
+    "clock",
+    "fence",
+    "idempotent",
+    "live",
+    "lost",
+    "manual",
+    "principal",
+    "reconciliation",
+    "recovery",
+    "replay",
+    "tolerance",
+    "v1-3"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:56.554026+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:56.554026+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:56.554026+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:56.794675+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The operator selected these directions in the December 14 handoff. The current boolean verifier lacks principal identity and claim writes lack request identity. Retention, error mapping, host gates and activation remain open. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:56.554026+00:00"
+      ],
+      "lessons_sha": "e2f470968bc8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:56.794658+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The operator selected these directions in the December 14 handoff. The current boolean verifier lacks principal identity and claim writes lack request identity. Retention, error mapping, host gates and activation remain open. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538",
+  "supersedes": null
+}

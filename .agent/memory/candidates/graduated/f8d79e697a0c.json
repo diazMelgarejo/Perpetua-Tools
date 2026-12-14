@@ -1,0 +1,57 @@
+{
+  "id": "f8d79e697a0c",
+  "key": "manual_f8d79e",
+  "name": "manual_f8d79e",
+  "claim": "PT V1-3 selected bounded clock tolerance with reconciliation and same-authenticated-caller claim replay. Keep strict backward-clock refusal and durable quarantine until the replacement contract is tested. Authenticate and authorize before any lookup or replay. Bind replay to the stable principal, original request key and canonical arguments, and recheck the live acquisition fence before returning a usable handle.",
+  "conditions": [
+    "authenticate",
+    "authorize",
+    "bounded",
+    "claim",
+    "clock",
+    "fence",
+    "idempotent",
+    "live",
+    "lookup",
+    "lost",
+    "manual",
+    "principal",
+    "quarantine",
+    "reconciliation",
+    "recovery",
+    "replay",
+    "strict",
+    "tolerance",
+    "v1-3"
+  ],
+  "evidence_ids": [
+    "2026-12-14T18:01:24.179496+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T18:01:24.179496+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T18:01:24.179496+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T18:01:24.496789+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The operator choices select a design direction. The V1-3 recovery design keeps strict clock refusal through testing and requires authentication and authorization before lookup. These two scoped corrections preserve the remaining design and activation gates. Review evidence: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#discussion_r4917619657 and https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#discussion_r4917619697",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T18:01:24.179496+00:00"
+      ],
+      "lessons_sha": "2391d4173b9a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T18:01:24.496769+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The operator choices select a design direction. The V1-3 recovery design keeps strict clock refusal through testing and requires authentication and authorization before lookup. These two scoped corrections preserve the remaining design and activation gates. Review evidence: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#discussion_r4917619657 and https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#discussion_r4917619697",
+  "supersedes": "lesson_86e1647a2ac1"
+}

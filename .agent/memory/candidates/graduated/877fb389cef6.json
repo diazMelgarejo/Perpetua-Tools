@@ -1,0 +1,50 @@
+{
+  "id": "877fb389cef6",
+  "key": "manual_877fb3",
+  "name": "manual_877fb3",
+  "claim": "Preserve quote-masked command slots as opaque when evaluating Bash group reachability. Distinguish masked command characters from layout so a quoted command cannot become an empty successful group. Check ordinary edits and writing heredocs against isolated Bash markers.",
+  "conditions": [
+    "bash",
+    "brace",
+    "command",
+    "edit",
+    "group",
+    "heredoc",
+    "opaque",
+    "quoted",
+    "reachability",
+    "slot",
+    "status",
+    "test"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:53.948969+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:53.948969+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:53.948969+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:54.158402+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "In Orama #540, quoted false alone or after a literal command activated the fallback in Bash while the old evaluator pruned it. The regression preserves valid literal-only success controls. Source: https://github.com/diazMelgarejo/orama-system/commit/29a6e1bf0176a5b29b1363e3ea26de30fba0d047",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:53.948969+00:00"
+      ],
+      "lessons_sha": "114c9c94f4d3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:54.158386+00:00",
+  "reviewer": "host-agent",
+  "rationale": "In Orama #540, quoted false alone or after a literal command activated the fallback in Bash while the old evaluator pruned it. The regression preserves valid literal-only success controls. Source: https://github.com/diazMelgarejo/orama-system/commit/29a6e1bf0176a5b29b1363e3ea26de30fba0d047",
+  "supersedes": null
+}

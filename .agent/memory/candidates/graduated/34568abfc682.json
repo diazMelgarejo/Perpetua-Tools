@@ -1,0 +1,54 @@
+{
+  "id": "34568abfc682",
+  "key": "manual_34568a",
+  "name": "manual_34568a",
+  "claim": "Keep each generation immutable with its pins and evidence, validate the reviewed active pointer and append-only transitions, and require declared consumer behavior. Every generation claim states its fidelity: declared, verified-installed, or reproduced. Every rollback requires a reviewed pointer-transition receipt, including under Option A. Option A checks production pins. Option B install-time selection requires a separate decision.",
+  "conditions": [
+    "a",
+    "active",
+    "b",
+    "fidelity",
+    "g0",
+    "g1",
+    "generation",
+    "immutable",
+    "installed",
+    "option",
+    "pointer",
+    "pointer-transition",
+    "reviewed",
+    "rollback",
+    "versioning",
+    "virtual"
+  ],
+  "evidence_ids": [
+    "2026-12-14T18:01:24.550303+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T18:01:24.550303+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T18:01:24.550303+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T18:01:24.765854+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The virtual-versioning design requires fidelity labels and a reviewed rollback transition under Option A as well as Option B. The optional install-time selector does not determine either requirement. Review evidence: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#discussion_r4917619676",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T18:01:24.550303+00:00"
+      ],
+      "lessons_sha": "924c174d21d4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T18:01:24.765835+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The virtual-versioning design requires fidelity labels and a reviewed rollback transition under Option A as well as Option B. The optional install-time selector does not determine either requirement. Review evidence: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#discussion_r4917619676",
+  "supersedes": "lesson_9de39bd23e90"
+}

@@ -1,0 +1,50 @@
+{
+  "id": "29b604d06520",
+  "key": "manual_29b604",
+  "name": "manual_29b604",
+  "claim": "Before closing a GitHub stack merge, verify the actual parent merge, descendant base and head, and the descendant's net file delta. When GitHub requires the asynchronous merge endpoint, use an expected head SHA, poll until the result is merged, and check any automatic retarget or server restack.",
+  "conditions": [
+    "async",
+    "asynchronous",
+    "descendant",
+    "github",
+    "head",
+    "merge",
+    "pull",
+    "request",
+    "restack",
+    "retarget",
+    "server",
+    "stacked"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:52.894240+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:52.894240+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:52.894240+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:53.110980+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The synchronous merge rejected stacked PT #531. The asynchronous operation landed it, retargeted #532 to main and changed its head. The three reviewed utilization blobs were reverified byte-for-byte. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/531",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:52.894240+00:00"
+      ],
+      "lessons_sha": "fd1dee1055b8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:53.110961+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The synchronous merge rejected stacked PT #531. The asynchronous operation landed it, retargeted #532 to main and changed its head. The three reviewed utilization blobs were reverified byte-for-byte. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/531",
+  "supersedes": null
+}

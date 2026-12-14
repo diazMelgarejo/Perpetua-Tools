@@ -1,0 +1,48 @@
+{
+  "id": "ea465304acf9",
+  "key": "manual_ea4653",
+  "name": "manual_ea4653",
+  "claim": "Merge append-only PT memory from the pinned destination byte prefix plus verified source-only suffix rows after the common ancestor. Preserve existing duplicates and lifecycle revisions. Generate event-date views independently and re-render LESSONS.md. Stay in an isolated worktree and stop for review if the common prefix, source disposition, or private data cannot be verified.",
+  "conditions": [
+    "append-only",
+    "byte",
+    "chronology",
+    "conflict",
+    "dedup",
+    "episodic",
+    "jsonl",
+    "ledger",
+    "merge",
+    "prefix"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:52.587221+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:52.587221+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:52.587221+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:52.840699+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PT #531 and #534 verified exact source and destination histories and then regenerated the derived view. Chronological sorting or deduplication of the ledger would invalidate the prefix and could drop status transitions. The episodic preservation reference governs historical bytes. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/531",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:52.587221+00:00"
+      ],
+      "lessons_sha": "44d4563500a6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:52.840679+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PT #531 and #534 verified exact source and destination histories and then regenerated the derived view. Chronological sorting or deduplication of the ledger would invalidate the prefix and could drop status transitions. The episodic preservation reference governs historical bytes. Source: https://github.com/diazMelgarejo/Perpetua-Tools/pull/531",
+  "supersedes": "lesson_35d278d8d1e4"
+}

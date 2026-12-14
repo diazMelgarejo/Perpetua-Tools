@@ -1,0 +1,49 @@
+{
+  "id": "67a01566745a",
+  "key": "manual_67a015",
+  "name": "manual_67a015",
+  "claim": "When a merge gate computes its ledger base from pre-merge HEAD, construct the same candidate tree with the verified destination as first parent and the old PR head in ancestry if the original parent order selects a stale baseline. Compare the trees and rerun the exact base-to-head checks before a normal push.",
+  "conditions": [
+    "append-only",
+    "baseline",
+    "byte",
+    "commit-clean",
+    "fast-forward",
+    "first",
+    "guard",
+    "merge",
+    "parent",
+    "parent",
+    "prefix"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:53.160840+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:53.160840+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:53.160840+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:53.371099+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "PT #534 had a validated candidate rejected against the pre-merge overlap at line 1884. Workspace reconstruction with the retargeted #532 base as first parent preserved the tested tree and both histories, and the append-only gate passed. Source: https://github.com/diazMelgarejo/Perpetua-Tools/commit/6604074eec1b49009fd08e826adfe7df6a5b66b8",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:53.160840+00:00"
+      ],
+      "lessons_sha": "07764cfac176"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:53.371082+00:00",
+  "reviewer": "host-agent",
+  "rationale": "PT #534 had a validated candidate rejected against the pre-merge overlap at line 1884. Workspace reconstruction with the retargeted #532 base as first parent preserved the tested tree and both histories, and the append-only gate passed. Source: https://github.com/diazMelgarejo/Perpetua-Tools/commit/6604074eec1b49009fd08e826adfe7df6a5b66b8",
+  "supersedes": null
+}

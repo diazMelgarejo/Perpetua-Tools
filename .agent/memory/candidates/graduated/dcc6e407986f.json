@@ -1,0 +1,48 @@
+{
+  "id": "dcc6e407986f",
+  "key": "manual_dcc6e4",
+  "name": "manual_dcc6e4",
+  "claim": "Preserve original qualification ZIPs by matching their byte digests and sealed-file inventories to the immutable generation, keeping allowlisted provenance summaries separate. Resolve the prerelease tag to the harness commit and verify the manifest and every asset both before and after publication.",
+  "conditions": [
+    "artifacts",
+    "evidence",
+    "gen2",
+    "prerelease",
+    "provenance",
+    "readback",
+    "redownload",
+    "release",
+    "sealed",
+    "sha256"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:55.477497+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:55.477497+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:55.477497+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:55.692654+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The M1 Gen-2 release read back both original archives, six provenance summaries and their checksum manifest byte-for-byte. The source Actions artifacts still have an independent expiry. Source: https://github.com/oramasys/oramasys/releases/tag/m1-gen2-evidence-2026-10-17",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:55.477497+00:00"
+      ],
+      "lessons_sha": "94ee048738ca"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:55.692638+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The M1 Gen-2 release read back both original archives, six provenance summaries and their checksum manifest byte-for-byte. The source Actions artifacts still have an independent expiry. Source: https://github.com/oramasys/oramasys/releases/tag/m1-gen2-evidence-2026-10-17",
+  "supersedes": null
+}

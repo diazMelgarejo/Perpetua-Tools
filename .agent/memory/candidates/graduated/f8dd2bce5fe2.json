@@ -1,0 +1,53 @@
+{
+  "id": "f8dd2bce5fe2",
+  "key": "manual_f8dd2b",
+  "name": "manual_f8dd2b",
+  "claim": "Treat hosted M1 installed-set acceptance, evidence preservation, real-host evidence, independent review, pin promotion and serving authorization as distinct scopes. Follow C8 R4/R5 on both hosts, then C9/R6, C10/R7 and the separate C11/R8 activation decision.",
+  "conditions": [
+    "activation",
+    "authorization",
+    "c10",
+    "c11",
+    "c8",
+    "c9",
+    "host",
+    "m1",
+    "qualification",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "serving"
+  ],
+  "evidence_ids": [
+    "2026-12-14T17:24:56.275616+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T17:24:56.275616+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T17:24:56.275616+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T17:24:56.499537+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "The master closure register puts host evidence before independent review and promotion. Green component CI, an immutable active pointer and the published Gen-2 archive qualify their own boundaries only. Source: https://github.com/diazMelgarejo/orama-system/pull/539",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T17:24:56.275616+00:00"
+      ],
+      "lessons_sha": "bdc42b1b5511"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T17:24:56.499520+00:00",
+  "reviewer": "host-agent",
+  "rationale": "The master closure register puts host evidence before independent review and promotion. Green component CI, an immutable active pointer and the published Gen-2 archive qualify their own boundaries only. Source: https://github.com/diazMelgarejo/orama-system/pull/539",
+  "supersedes": null
+}

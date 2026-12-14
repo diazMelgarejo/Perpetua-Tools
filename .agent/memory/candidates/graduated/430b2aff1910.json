@@ -1,0 +1,60 @@
+{
+  "id": "430b2aff1910",
+  "key": "manual_430b2a",
+  "name": "manual_430b2a",
+  "claim": "PT V1-3 selected bounded clock tolerance with reconciliation and same-authenticated-caller claim replay. Keep strict backward-clock refusal and durable quarantine active until both replacement-contract testing and dark qualification are complete. Authenticate and authorize before any lookup or replay. Bind replay to the stable principal, original request key and canonical arguments, and recheck the live acquisition fence under the write lock before returning a usable handle.",
+  "conditions": [
+    "authenticate",
+    "authorize",
+    "bounded",
+    "claim",
+    "clock",
+    "clock refusal",
+    "dark qualification",
+    "fence",
+    "idempotent",
+    "live",
+    "lookup",
+    "lost",
+    "manual",
+    "principal",
+    "quarantine",
+    "reconciliation",
+    "recovery",
+    "replay",
+    "strict",
+    "testing",
+    "tolerance",
+    "v1-3"
+  ],
+  "evidence_ids": [
+    "2026-12-14T22:20:42.089848+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T22:20:42.089848+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T22:20:42.089848+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T22:20:42.371128+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Both PT 538 review comments require strict clock refusal through testing and dark qualification. Testing may finish first. Preserve the selected design, durable quarantine and replay safeguards. Serving authorization remains separate. Evidence: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#pullrequestreview-6340522805",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T22:20:42.089848+00:00"
+      ],
+      "lessons_sha": "4f54a94b572e"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T22:20:42.371108+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Both PT 538 review comments require strict clock refusal through testing and dark qualification. Testing may finish first. Preserve the selected design, durable quarantine and replay safeguards. Serving authorization remains separate. Evidence: https://github.com/diazMelgarejo/Perpetua-Tools/pull/538#pullrequestreview-6340522805",
+  "supersedes": "lesson_f8d79e697a0c"
+}
