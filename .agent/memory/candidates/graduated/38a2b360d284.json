@@ -1,0 +1,68 @@
+{
+  "id": "38a2b360d284",
+  "key": "manual_38a2b3",
+  "name": "manual_38a2b3",
+  "claim": "On macOS /usr/bin/rsync is openrsync (protocol 29): its --itemize-changes codes are 9 characters (YXcstpogu), not GNU rsync's 11, so a parser that demands 11 silently reports no drift. Accept both widths (the c, s, t and p flags sit at the same offsets) and cover the 9-character form with a stub rsync so Linux CI tests it too.",
+  "conditions": [
+    "accept",
+    "bin",
+    "both",
+    "character",
+    "characters",
+    "codes",
+    "cover",
+    "demands",
+    "drift",
+    "flags",
+    "form",
+    "gnu",
+    "itemize-changes",
+    "linux",
+    "macos",
+    "offsets",
+    "openrsync",
+    "parser",
+    "protocol",
+    "reports",
+    "rsync",
+    "same",
+    "silently",
+    "sit",
+    "stub",
+    "tests",
+    "too",
+    "usr",
+    "widths",
+    "yxcstpogu"
+  ],
+  "evidence_ids": [
+    "2026-12-11T08:52:44.691037+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T08:52:44.691037+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T08:52:44.691037+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T08:52:44.870569+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: install-skills.sh --check reported clean over drifted skills on macOS; 9 tests failed there; reproduced with /usr/bin/rsync output >fc...... and .f...p...",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T08:52:44.691037+00:00"
+      ],
+      "lessons_sha": "9444a20ddcc0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T08:52:44.870552+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: install-skills.sh --check reported clean over drifted skills on macOS; 9 tests failed there; reproduced with /usr/bin/rsync output >fc...... and .f...p...",
+  "supersedes": null
+}

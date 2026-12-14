@@ -1,0 +1,60 @@
+{
+  "id": "8a566373c83a",
+  "key": "manual_8a5663",
+  "name": "manual_8a5663",
+  "claim": "On macOS TMPDIR lives under /var/folders, reached through the /var -> /private/var symlink, so a logical path and the physical path Git or realpath reports differ; compare physical paths (cd \"$d\" && pwd -P, or os.path.realpath) in tests and scripts.",
+  "conditions": [
+    "compare",
+    "differ",
+    "folders",
+    "git",
+    "lives",
+    "logical",
+    "macos",
+    "path",
+    "paths",
+    "physical",
+    "private",
+    "pwd",
+    "reached",
+    "realpath",
+    "reports",
+    "scripts",
+    "symlink",
+    "tests",
+    "through",
+    "tmpdir",
+    "under",
+    "var"
+  ],
+  "evidence_ids": [
+    "2026-12-11T08:52:45.714017+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T08:52:45.714017+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T08:52:45.714017+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T08:52:45.889692+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 7: commit_clean_index_test compared a logical TMPDIR path with the physical path Git reported and failed on macOS only.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T08:52:45.714017+00:00"
+      ],
+      "lessons_sha": "422a15cafb95"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T08:52:45.889679+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 7: commit_clean_index_test compared a logical TMPDIR path with the physical path Git reported and failed on macOS only.",
+  "supersedes": null
+}

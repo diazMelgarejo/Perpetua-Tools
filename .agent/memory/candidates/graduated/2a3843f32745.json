@@ -1,0 +1,68 @@
+{
+  "id": "2a3843f32745",
+  "key": "manual_2a3843",
+  "name": "manual_2a3843",
+  "claim": "A review audit is not done when every thread root has a reply from us. Read every thread where the bot spoke last: a residual or 'not marking as addressed yet' needs a fix SHA, a measured fact or an evidence-backed decline. A bot reply saying 'Rate Limit Exceeded ... won't process' needs no re-post; our reply is recorded.",
+  "conditions": [
+    "addressed",
+    "audit",
+    "bot",
+    "decline",
+    "done",
+    "every",
+    "evidence-backed",
+    "exceeded",
+    "fact",
+    "fix",
+    "last",
+    "limit",
+    "marking",
+    "measured",
+    "needs",
+    "process",
+    "rate",
+    "re-post",
+    "read",
+    "recorded",
+    "reply",
+    "residual",
+    "review",
+    "root",
+    "saying",
+    "sha",
+    "spoke",
+    "thread",
+    "won",
+    "yet"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:20.329145+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:20.329145+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:20.329145+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:20.510564+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: 69 roots all had replies, yet six threads ended with open CodeRabbit follow-ups.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:20.329145+00:00"
+      ],
+      "lessons_sha": "9d45a8e1cf6b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:20.510552+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: 69 roots all had replies, yet six threads ended with open CodeRabbit follow-ups.",
+  "supersedes": null
+}

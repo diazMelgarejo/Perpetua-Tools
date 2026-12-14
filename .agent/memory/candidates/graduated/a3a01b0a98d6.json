@@ -1,0 +1,58 @@
+{
+  "id": "a3a01b0a98d6",
+  "key": "manual_a3a01b",
+  "name": "manual_a3a01b",
+  "claim": "When learn.py or auto_dream rewrites REVIEW_QUEUE.md and the only change is the order of equal-priority entries, restore the file instead of committing churn; commit it only when its set of candidates or their priorities actually changed.",
+  "conditions": [
+    "actually",
+    "auto_dream",
+    "candidates",
+    "change",
+    "changed",
+    "churn",
+    "commit",
+    "committing",
+    "entries",
+    "equal-priority",
+    "file",
+    "instead",
+    "learn",
+    "only",
+    "order",
+    "priorities",
+    "restore",
+    "review_queue",
+    "rewrites",
+    "set"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:58:30.502843+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:58:30.502843+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:58:30.502843+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:58:30.678022+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "learn.py regenerated REVIEW_QUEUE.md's top-ten list in every run of rounds 4-5; every entry tied at priority 16.00, so only the order changed.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:58:30.502843+00:00"
+      ],
+      "lessons_sha": "6fea719b3d30"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:58:30.678002+00:00",
+  "reviewer": "learn.py",
+  "rationale": "learn.py regenerated REVIEW_QUEUE.md's top-ten list in every run of rounds 4-5; every entry tied at priority 16.00, so only the order changed.",
+  "supersedes": null
+}

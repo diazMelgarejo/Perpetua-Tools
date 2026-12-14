@@ -1,0 +1,48 @@
+{
+  "id": "76a3e82918f4",
+  "key": "manual_76a3e8",
+  "name": "manual_76a3e8",
+  "claim": "Fixture shims forwarding to host tools should capture the intended tool before prepending the shim to PATH, or search a verified path that excludes the shim directory; host tools may be outside os.defpath. An absolute host target may itself be a wrapper that searches PATH again: use a verified direct executable or invoke the wrapper with an explicit child PATH excluding the shim and equivalent directory entries. Compare directory identity rather than substrings and account for platform path separators.",
+  "conditions": [
+    "PATH",
+    "PATH-mutation",
+    "defpath",
+    "fixture",
+    "host",
+    "host-tool",
+    "shim",
+    "shims",
+    "shutil.which",
+    "tools"
+  ],
+  "evidence_ids": [
+    "2026-12-13T22:24:45.823082+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-13T22:24:45.823082+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-13T22:24:45.823082+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-13T22:24:50.748085+00:00",
+      "action": "graduated",
+      "reviewer": "codex",
+      "notes": "PT #535 review r4906475712 identifies that an absolute host target can delegate through PATH; a disposable wrapper, shim and real stub reproduced shim re-entry and reached the stub exactly once with the shim removed from the child PATH. Prior PR #535 residuals establish that host tools can lie outside os.defpath.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-13T22:24:45.823082+00:00"
+      ],
+      "lessons_sha": "c62d3c2e05ee"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-13T22:24:50.748036+00:00",
+  "reviewer": "codex",
+  "rationale": "PT #535 review r4906475712 identifies that an absolute host target can delegate through PATH; a disposable wrapper, shim and real stub reproduced shim re-entry and reached the stub exactly once with the shim removed from the child PATH. Prior PR #535 residuals establish that host tools can lie outside os.defpath.",
+  "supersedes": "lesson_828d4ddbf842"
+}

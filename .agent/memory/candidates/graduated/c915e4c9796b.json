@@ -1,0 +1,43 @@
+{
+  "id": "c915e4c9796b",
+  "key": "manual_c915e4",
+  "name": "manual_c915e4",
+  "claim": "A document must not mention what it must not mention: prose under a security-scan root is scanned like code, so a card that explains a rule names trigger categories and points to the file that owns exact commands or patterns, never quoting them. Exit 0 is not the bar: scan a clean export of the committed tree (git archive HEAD <root>, because working trees hold untracked __pycache__) with the pinned binary and require that changed files add zero findings.",
+  "conditions": [
+    "aguara",
+    "docs",
+    "reference-card",
+    "scan-root",
+    "wording"
+  ],
+  "evidence_ids": [
+    "2026-12-12T15:20:03.170227+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T15:20:03.170227+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T15:20:03.170227+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T15:20:03.402679+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama #540, 2026-12-12: the first draft of the Aguara reference card under bin/orama-system/skills spelled the pinned install command and drew a new EXTDL_010 finding (158 to 159 new). The operator's rule: it must not mention what it must not mention. Rewritten to point at the script that owns the command; a scan of a clean git archive of HEAD then showed zero added findings. Complements lesson_61e28f748e08 and lesson_0f75262a1392.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T15:20:03.170227+00:00"
+      ],
+      "lessons_sha": "df33252a0cc0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T15:20:03.402661+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama #540, 2026-12-12: the first draft of the Aguara reference card under bin/orama-system/skills spelled the pinned install command and drew a new EXTDL_010 finding (158 to 159 new). The operator's rule: it must not mention what it must not mention. Rewritten to point at the script that owns the command; a scan of a clean git archive of HEAD then showed zero added findings. Complements lesson_61e28f748e08 and lesson_0f75262a1392.",
+  "supersedes": null
+}

@@ -1,0 +1,63 @@
+{
+  "id": "cb65e0857392",
+  "key": "manual_cb65e0",
+  "name": "manual_cb65e0",
+  "claim": "When a gate's external contract changes, replace every ad-hoc test double with one shared stub that emulates the new contract, then run the full suite and fix tests that still encode the old contract rather than weakening the gate.",
+  "conditions": [
+    "ad-hoc",
+    "changes",
+    "contract",
+    "double",
+    "emulates",
+    "encode",
+    "every",
+    "external",
+    "fix",
+    "full",
+    "gate",
+    "new",
+    "old",
+    "one",
+    "rather",
+    "replace",
+    "run",
+    "shared",
+    "still",
+    "stub",
+    "suite",
+    "test",
+    "tests",
+    "than",
+    "weakening"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:48:30.708767+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:48:30.708767+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:48:30.708767+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:48:30.877654+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The staged-universe markdown gate changed the linter contract; 38 harness checks failed until one shared contract-faithful stub replaced every ad-hoc stub, and one older test still encoded the old argv.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:48:30.708767+00:00"
+      ],
+      "lessons_sha": "720c3ba05f87"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:48:30.877632+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The staged-universe markdown gate changed the linter contract; 38 harness checks failed until one shared contract-faithful stub replaced every ad-hoc stub, and one older test still encoded the old argv.",
+  "supersedes": null
+}

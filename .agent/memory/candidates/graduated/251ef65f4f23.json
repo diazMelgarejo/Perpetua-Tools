@@ -1,0 +1,66 @@
+{
+  "id": "251ef65f4f23",
+  "key": "manual_251ef6",
+  "name": "manual_251ef6",
+  "claim": "NEVER change the canonical vendor/agentic-stack submodule pin (9424c58e1cfc17a709d1adfa13678e876edfe409) in any v1 diazMelgarejo branch or repo; upstream codejunkie99/agentic-stack rewrote git history, so altering the pin breaks packages. Keep experimental v0.20.1 work isolated to new v2 oramasys repos only.",
+  "conditions": [
+    "agentic-stack",
+    "altering",
+    "any",
+    "branch",
+    "breaks",
+    "c58e1cfc17a709d1adfa13678e876edfe409",
+    "canonical",
+    "change",
+    "codejunkie99",
+    "diazmelgarejo",
+    "experimental",
+    "git",
+    "history",
+    "isolated",
+    "keep",
+    "never",
+    "new",
+    "only",
+    "oramasys",
+    "packages",
+    "pin",
+    "repo",
+    "repos",
+    "rewrote",
+    "submodule",
+    "upstream",
+    "vendor",
+    "work"
+  ],
+  "evidence_ids": [
+    "2026-12-12T00:59:11.271830+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T00:59:11.271830+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-12T00:59:11.271830+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T00:59:11.529071+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-12 operator ruling & fork consolidation: upstream history rewrite invalidates pin updates in v1 repos; upstreamable fixes go to fork 0.20 (PR #79) and experimental v0.20.1 stays isolated to v2 repos.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-12T00:59:11.271830+00:00"
+      ],
+      "lessons_sha": "fe8288ea924b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T00:59:11.529054+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-12 operator ruling & fork consolidation: upstream history rewrite invalidates pin updates in v1 repos; upstreamable fixes go to fork 0.20 (PR #79) and experimental v0.20.1 stays isolated to v2 repos.",
+  "supersedes": null
+}

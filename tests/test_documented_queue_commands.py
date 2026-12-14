@@ -35,7 +35,7 @@ TAKEOVER_HEADING = "## Taking over a claimed task"
 NO_EMBEDDINGS_URL = "http://embeddings.invalid"
 
 sys.path.insert(0, str(ROOT / ".agent" / "memory"))
-from render_lessons import render_lessons_as_text  # noqa: E402
+from render_lessons import md_unescape, render_lessons_as_text  # noqa: E402
 
 
 def _argv(line: str) -> list[str]:
@@ -58,10 +58,12 @@ COMMANDS = [
 
 @pytest.mark.parametrize("source,line", COMMANDS, ids=[f"{s}:{_argv(c)[1]}-{i}" for i, (s, c) in enumerate(COMMANDS)])
 def test_documented_queue_command_parses(source: str, line: str) -> None:
+    """Check that each documented queue command parses with the current CLI."""
     cli.build_parser().parse_args(_argv(line))
 
 
 def test_both_sources_document_fenced_completion_and_failure() -> None:
+    """Require the claim fence on completion and failure examples in both sources."""
     for source in SOURCES:
         for verb in ("complete", "fail"):
             lines = [c for s, c in COMMANDS if s == source and f" queue {verb} " in c]
@@ -70,18 +72,21 @@ def test_both_sources_document_fenced_completion_and_failure() -> None:
 
 
 def _takeover_section() -> str:
+    """Return the takeover instructions from the phase tracking guide."""
     text = SOURCES["PHASE_TRACKING.md"]
     assert TAKEOVER_HEADING in text, "PHASE_TRACKING.md documents no takeover procedure"
     return text.split(TAKEOVER_HEADING, 1)[1].split("\n## ", 1)[0]
 
 
 def _only_line(section: str, start: str) -> str:
+    """Select the single documented command with the requested prefix."""
     lines = [line.strip() for line in section.splitlines() if line.strip().startswith(start)]
     assert len(lines) == 1, f"expected one documented command starting {start!r}, found {len(lines)}"
     return lines[0]
 
 
 def _run(argv: list[str], db_path: str) -> subprocess.CompletedProcess[str]:
+    """Run a documented command against the isolated test database."""
     env = {**os.environ, "GOSSIP_DB_PATH": db_path, "GOSSIP_PEERS": "", "OLLAMA_BASE_URL": NO_EMBEDDINGS_URL}
     return subprocess.run(
         [sys.executable, *argv], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, check=False
@@ -89,6 +94,7 @@ def _run(argv: list[str], db_path: str) -> subprocess.CompletedProcess[str]:
 
 
 async def _stalled_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[GossipBus, str]:
+    """Create a claimed task in an isolated queue and return its ID."""
     monkeypatch.setattr(GossipBus, "schedule_embedding", lambda *_args: None)
     bus = GossipBus(tmp_path / "takeover.db")
     await bus.init_db()
@@ -99,6 +105,7 @@ async def _stalled_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
 
 
 def _read_stamp(bus: GossipBus, task_id: str) -> str:
+    """Read the active claim timestamp with the documented lookup command."""
     argv = shlex.split(_only_line(_takeover_section(), "python3 -c ").replace("<task_id>", task_id))
     result = _run(argv[1:], bus.db_path)
     assert result.returncode == 0, result.stderr
@@ -108,6 +115,7 @@ def _read_stamp(bus: GossipBus, task_id: str) -> str:
 
 
 def _complete_as_documented(bus: GossipBus, task_id: str, stamp: str) -> subprocess.CompletedProcess[str]:
+    """Invoke the documented completion command with the supplied claim timestamp."""
     line = _only_line(_takeover_section(), PREFIX + "queue complete ")
     for placeholder, value in {
         "<task_id>": task_id,
@@ -122,6 +130,7 @@ def _complete_as_documented(bus: GossipBus, task_id: str, stamp: str) -> subproc
 async def test_documented_takeover_completes_the_claim_it_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify that the documented command completes the claim identified by its fence."""
     bus, task_id = await _stalled_claim(tmp_path, monkeypatch)
 
     result = _complete_as_documented(bus, task_id, _read_stamp(bus, task_id))
@@ -134,6 +143,7 @@ async def test_documented_takeover_completes_the_claim_it_read(
 async def test_documented_takeover_cannot_complete_a_same_name_replacement_claim(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify that a stale fence cannot complete a replacement claim with the same claimant."""
     bus, task_id = await _stalled_claim(tmp_path, monkeypatch)
     stamp = _read_stamp(bus, task_id)
     await queue_fail(bus, task_id, "claimant", "released", expected_claimed_at=float(stamp))
@@ -147,6 +157,7 @@ async def test_documented_takeover_cannot_complete_a_same_name_replacement_claim
 
 
 def test_takeover_section_never_offers_the_unfenced_opt_out() -> None:
+    """Ensure the takeover instructions prohibit the unfenced completion option."""
     section = " ".join(_takeover_section().split())
     assert "Never use `--unverified-legacy` for a takeover" in section
     assert "Do not use `queue fail` for a takeover" in section
@@ -155,6 +166,7 @@ def test_takeover_section_never_offers_the_unfenced_opt_out() -> None:
 
 
 def test_every_active_takeover_lesson_keeps_the_claim_fence() -> None:
+    """Require every active takeover lesson to preserve the fence and actor guidance."""
     rendered = render_lessons_as_text(str(ROOT / ".agent" / "memory" / "semantic"))
     active = [
         line for line in rendered.splitlines()
@@ -172,6 +184,7 @@ def test_every_active_takeover_lesson_keeps_the_claim_fence() -> None:
 
     assert len(active) >= 4, "a takeover lesson dropped out of active guidance"
     for line in active:
-        missing = [phrase for phrase in required if phrase not in line]
+        plain = md_unescape(line)
+        missing = [phrase for phrase in required if phrase not in plain]
         assert not missing, f"{line[-60:]} is missing {missing}"
-        assert "or in a takeover" not in line
+        assert "or in a takeover" not in plain

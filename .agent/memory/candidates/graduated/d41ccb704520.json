@@ -1,0 +1,61 @@
+{
+  "id": "d41ccb704520",
+  "key": "manual_d41ccb",
+  "name": "manual_d41ccb",
+  "claim": "When a remote branch advances during work, inspect its new content and transplant only still-needed changes onto a fresh worktree based on that head; preserve append-only history and do not rewrite signed commits.",
+  "conditions": [
+    "advances",
+    "append-only",
+    "based",
+    "branch",
+    "changes",
+    "commits",
+    "content",
+    "during",
+    "fresh",
+    "head",
+    "history",
+    "inspect",
+    "new",
+    "only",
+    "onto",
+    "preserve",
+    "remote",
+    "rewrite",
+    "signed",
+    "still-needed",
+    "transplant",
+    "work",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:31:33.574763+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:31:33.574763+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:31:33.574763+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:31:34.078861+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The PT remote advanced while the prior local fix was in flight; the updated head already contained the independent rendering fix.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:31:33.574763+00:00"
+      ],
+      "lessons_sha": "e1afdba2b773"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:31:34.078847+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The PT remote advanced while the prior local fix was in flight; the updated head already contained the independent rendering fix.",
+  "supersedes": null
+}

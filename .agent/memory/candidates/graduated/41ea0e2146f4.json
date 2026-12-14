@@ -1,0 +1,74 @@
+{
+  "id": "41ea0e2146f4",
+  "key": "manual_41ea0e",
+  "name": "manual_41ea0e",
+  "claim": "When a shell guard outgrows the size limit because of embedded code in another language, move that code into canonical modules beside it, register them in the guard-sync manifest with the right executable or data mode, keep messages, exit codes, variables and argv identical, and prove it with an unchanged test inventory and the shared harness.",
+  "conditions": [
+    "another",
+    "argv",
+    "because",
+    "beside",
+    "canonical",
+    "code",
+    "codes",
+    "data",
+    "embedded",
+    "executable",
+    "exit",
+    "guard",
+    "guard-sync",
+    "harness",
+    "identical",
+    "into",
+    "inventory",
+    "keep",
+    "language",
+    "limit",
+    "manifest",
+    "messages",
+    "mode",
+    "modules",
+    "move",
+    "outgrows",
+    "prove",
+    "register",
+    "right",
+    "shared",
+    "shell",
+    "size",
+    "test",
+    "them",
+    "unchanged",
+    "variables"
+  ],
+  "evidence_ids": [
+    "2026-12-11T03:05:30.134545+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T03:05:30.134545+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-11T03:05:30.134545+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T03:05:30.321262+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 6: the markdown gate reached 841 lines; moving its embedded Python into two canonical modules registered in the guard-sync manifest left a 171-line wrapper with identical messages, exit codes and 312 identical test ids.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-11T03:05:30.134545+00:00"
+      ],
+      "lessons_sha": "c6c494d39a34"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T03:05:30.321246+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 6: the markdown gate reached 841 lines; moving its embedded Python into two canonical modules registered in the guard-sync manifest left a 171-line wrapper with identical messages, exit codes and 312 identical test ids.",
+  "supersedes": null
+}

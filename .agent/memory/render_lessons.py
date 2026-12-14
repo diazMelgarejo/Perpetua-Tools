@@ -18,7 +18,8 @@ is rewritten atomically (temp file + rename) so readers never see a
 half-written file. Windows (no fcntl) falls through without locking; safe
 for single-user, noted in a one-time warning.
 """
-import os, json, datetime, hashlib, warnings
+import os, json, datetime, hashlib, re, warnings
+from html.entities import html5 as _HTML5_ENTITIES
 from collections import defaultdict
 from contextlib import contextmanager
 
@@ -125,6 +126,136 @@ def load_lessons(semantic_dir):
     return out
 
 
+def _transform_outside_code_spans(text, fn):
+    """Apply fn to markdown text segments outside inline backtick code spans."""
+    parts = []
+    i = 0
+    n = len(text)
+    plain_start = 0
+    while i < n:
+        if text[i] != "`":
+            i += 1
+            continue
+        # A backtick preceded by an odd run of backslashes is escaped in
+        # Markdown and cannot start a code span. Inside a span, backslashes
+        # are literal, so the closing search below deliberately ignores them.
+        backslashes = 0
+        while i - backslashes - 1 >= 0 and text[i - backslashes - 1] == "\\":
+            backslashes += 1
+        if backslashes % 2:
+            i += 1
+            continue
+        tick_end = i
+        while tick_end < n and text[tick_end] == "`":
+            tick_end += 1
+        delim = text[i:tick_end]
+        close = text.find(delim, tick_end)
+        # Ensure exact delimiter length match (not a longer run of backticks)
+        while close != -1:
+            after = close + len(delim)
+            before_ok = close == 0 or text[close - 1] != "`"
+            after_ok = after == n or text[after] != "`"
+            if before_ok and after_ok:
+                break
+            close = text.find(delim, close + 1)
+        if close == -1:
+            i = tick_end
+            continue
+        if plain_start < i:
+            parts.append(fn(text[plain_start:i]))
+        parts.append(text[i:close + len(delim)])
+        i = close + len(delim)
+        plain_start = i
+    if plain_start < n:
+        parts.append(fn(text[plain_start:]))
+    return "".join(parts)
+
+
+def md_escape(text):
+    """Escape &, <, > outside inline backtick code spans for safe Markdown."""
+    def _esc(seg):
+        """Escape Markdown-sensitive characters in plain text."""
+        return seg.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return _transform_outside_code_spans(str(text), _esc)
+
+
+def md_unescape(text):
+    """Inverse of md_escape: restore &lt;, &gt;, &amp; outside code spans."""
+    def _unesc(seg):
+        """Restore characters escaped by the renderer."""
+        return seg.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    return _transform_outside_code_spans(str(text), _unesc)
+
+
+_NO_FENCE_LINE = object()
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]*);")
+LEGACY_REVIEWER = "render_lessons_migration"
+
+
+def _fence_step(line, fence):
+    """Advance the fenced-code scanner by one original (unstripped) line.
+
+    ``fence`` is None outside a fence, else a ``(char, length)`` tuple.
+    Returns the new fence state when the line is a valid opener or closer, or
+    ``_NO_FENCE_LINE`` when it is ordinary text (including every line inside
+    an open fence that is not its closer). CommonMark rules: delimiters are
+    indented at most three spaces; a backtick opener's info string may not
+    contain a backtick; a closer uses the same character, at least the
+    opening length, and only spaces or tabs after the run.
+    """
+    m = _FENCE_RE.match(line.rstrip("\r\n"))
+    if not m:
+        return _NO_FENCE_LINE
+    run, rest = m.group(1), m.group(2)
+    if fence is None:
+        if run[0] == "`" and "`" in rest:
+            return _NO_FENCE_LINE
+        return (run[0], len(run))
+    if run[0] == fence[0] and len(run) >= fence[1] and not rest.strip(" \t"):
+        return None
+    return _NO_FENCE_LINE
+
+
+def _is_legacy_migrated(lesson):
+    """True for rows written by migrate_legacy_bullets (raw Markdown claims).
+
+    Provenance is the migration reviewer plus the ``lesson_legacy_`` id prefix.
+    A later correction rewrites the reviewer, so corrected claims revert to
+    the structured (literal-text) display contract.
+    """
+    return (lesson.get("reviewer") == LEGACY_REVIEWER
+            and str(lesson.get("id", "")).startswith("lesson_legacy_"))
+
+
+def md_escape_legacy(text):
+    """Escape markup outside code spans but keep terminated entity references.
+
+    Legacy claims are raw Markdown, so ``&lt;`` already means a literal angle
+    bracket. Recognized named (HTML5) and numeric references pass through;
+    other ``&`` and all ``<``/``>`` are escaped. Display only: the stored
+    claim is never changed.
+    """
+    def _esc(seg):
+        """Escape one plain-text segment, sparing recognized entities."""
+        out, pos = [], 0
+        for m in _ENTITY_RE.finditer(seg):
+            ent = m.group(0)
+            if ent[1] != "#" and ent[1:] not in _HTML5_ENTITIES:
+                continue
+            out.append(_plain_esc(seg[pos:m.start()]))
+            out.append(ent)
+            pos = m.end()
+        out.append(_plain_esc(seg[pos:]))
+        return "".join(out)
+    return _transform_outside_code_spans(str(text), _esc)
+
+
+def _plain_esc(seg):
+    """Escape &, <, > in a plain segment."""
+    return seg.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _bullet_for(lesson, superseded_by):
     """Render one lesson with its lifecycle and supersession annotations."""
     # A JSON claim may carry paragraph breaks. Markdown bullets and the legacy
@@ -138,7 +269,8 @@ def _bullet_for(lesson, superseded_by):
     # itself. Strip unconditionally, before any status branch below -- not
     # just for status=="retracted" -- so no combination of status/supersession
     # can ever re-emit that fossil as an unpaired, malformed delimiter.
-    claim = claim.removeprefix("~~").removesuffix("~~").strip()
+    esc = md_escape_legacy if _is_legacy_migrated(lesson) else md_escape
+    claim = esc(claim.removeprefix("~~").removesuffix("~~").strip())
     conf = lesson.get("confidence", "?")
     status = lesson.get("status", "accepted")
     ev = lesson.get("evidence_ids", [])
@@ -215,9 +347,22 @@ def migrate_legacy_bullets(semantic_dir):
         return 0
 
     below = content.split(SENTINEL, 1)[1]
+    lessons = load_lessons(semantic_dir)
+    known_ids = {lesson["id"] for lesson in lessons if lesson.get("id")}
     bullets = []
+    fence = None
     for line in below.splitlines():
         s = line.strip()
+        state = _fence_step(line, fence)
+        if state is not _NO_FENCE_LINE:
+            fence = state
+            continue
+        if fence:
+            continue
+        # Only suppress generated bullets that refer to a retained ledger row.
+        annotation = re.search(r"  <!-- status=\S+ confidence=\S+ evidence=\d+ id=(\S+)(?: superseded_by=\S+)? -->$", s)
+        if annotation and annotation[1] in known_ids:
+            continue
         if not s.startswith("- ") or len(s) <= 2:
             continue
         text = s[2:].split("<!--")[0].strip()
@@ -234,7 +379,7 @@ def migrate_legacy_bullets(semantic_dir):
         return 0
 
     existing_claims = {(L.get("claim") or "").strip().lower()
-                       for L in load_lessons(semantic_dir)}
+                       for L in lessons}
     try:
         accepted_at = datetime.datetime.fromtimestamp(
             os.path.getmtime(md_path), tz=datetime.timezone.utc).isoformat()
@@ -242,12 +387,14 @@ def migrate_legacy_bullets(semantic_dir):
         accepted_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     migrated = 0
-    for claim in bullets:
-        if claim.strip().lower() in existing_claims:
+    for raw_claim in bullets:
+        raw_key = raw_claim.strip().lower()
+        # Unversioned bullets are raw Markdown: entity spelling is identity.
+        if raw_key in existing_claims:
             continue
-        lid = "lesson_legacy_" + hashlib.md5(claim.lower().encode()).hexdigest()[:12]
+        lid = "lesson_legacy_" + hashlib.md5(raw_key.encode()).hexdigest()[:12]
         lesson = {
-            "id": lid, "claim": claim,
+            "id": lid, "claim": raw_claim,
             "conditions": [], "evidence_ids": [],
             "status": "legacy", "accepted_at": accepted_at,
             "reviewer": "render_lessons_migration",
@@ -257,7 +404,7 @@ def migrate_legacy_bullets(semantic_dir):
             "supersedes": None, "source_candidate": None,
         }
         append_lesson(lesson, semantic_dir)
-        existing_claims.add(claim.strip().lower())
+        existing_claims.add(raw_key)
         migrated += 1
     return migrated
 

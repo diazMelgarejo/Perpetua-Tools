@@ -1,0 +1,57 @@
+{
+  "id": "9fdb95a0cd59",
+  "key": "manual_9fdb95",
+  "name": "manual_9fdb95",
+  "claim": "A test that needs a pinned external tool (a linter in node_modules, a CLI) must fail in CI and skip locally with the exact install command when the tool is missing, never crash or pass silently.",
+  "conditions": [
+    "cli",
+    "command",
+    "crash",
+    "exact",
+    "external",
+    "fail",
+    "install",
+    "linter",
+    "locally",
+    "missing",
+    "needs",
+    "never",
+    "node_modules",
+    "pass",
+    "pinned",
+    "silently",
+    "skip",
+    "test",
+    "tool"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:22.590316+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:22.590316+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:22.590316+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:22.772303+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: two Markdown gate tests crashed locally because CI's npm install had no local counterpart.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:22.590316+00:00"
+      ],
+      "lessons_sha": "30f0fbbc1703"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:22.772291+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: two Markdown gate tests crashed locally because CI's npm install had no local counterpart.",
+  "supersedes": null
+}

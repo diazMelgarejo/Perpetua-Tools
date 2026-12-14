@@ -1,0 +1,75 @@
+{
+  "id": "82c22f424fd2",
+  "key": "manual_82c22f",
+  "name": "manual_82c22f",
+  "claim": "When a gate adds a requirement to a tool's contract (a new marker file, environment variable or output line), grep every stand-in of that tool in all test suites and in each repo the gate syncs to, then run the full suite before pushing. Targeted runs passed while a stub linter in an unrelated test lacked the new marker, and CI failed after the push.",
+  "conditions": [
+    "adds",
+    "after",
+    "all",
+    "before",
+    "contract",
+    "each",
+    "environment",
+    "every",
+    "failed",
+    "file",
+    "full",
+    "gate",
+    "grep",
+    "lacked",
+    "line",
+    "linter",
+    "marker",
+    "new",
+    "output",
+    "passed",
+    "push",
+    "pushing",
+    "repo",
+    "requirement",
+    "run",
+    "runs",
+    "stand-in",
+    "stub",
+    "suite",
+    "suites",
+    "syncs",
+    "targeted",
+    "test",
+    "tool",
+    "unrelated",
+    "variable",
+    "while"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:19.319302+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:19.319302+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:19.319302+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:19.510099+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 7: the recorder load marker became mandatory; test_guard_sync_manifest's stub never wrote it; only the full CI run caught it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:19.319302+00:00"
+      ],
+      "lessons_sha": "a68fa9aaa57b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:19.510088+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 7: the recorder load marker became mandatory; test_guard_sync_manifest's stub never wrote it; only the full CI run caught it.",
+  "supersedes": null
+}

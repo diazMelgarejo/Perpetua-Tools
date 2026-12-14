@@ -1,0 +1,61 @@
+{
+  "id": "0278927beb06",
+  "key": "manual_027892",
+  "name": "manual_027892",
+  "claim": "Classify every full-suite failure before calling it new or pre-existing: rerun exactly those tests on the base commit and on the integration tip, and rerun a timing-sensitive test alone several times; report a failure as pre-existing only with that evidence.",
+  "conditions": [
+    "alone",
+    "base",
+    "before",
+    "calling",
+    "classify",
+    "commit",
+    "every",
+    "evidence",
+    "exactly",
+    "failure",
+    "full-suite",
+    "integration",
+    "new",
+    "only",
+    "pre-existing",
+    "report",
+    "rerun",
+    "several",
+    "test",
+    "tests",
+    "times",
+    "timing-sensitive",
+    "tip"
+  ],
+  "evidence_ids": [
+    "2026-12-10T20:58:30.744378+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-10T20:58:30.744378+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-10T20:58:30.744378+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-10T20:58:30.900806+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Round 5 PT full suite: four failures; three failed identically on the base, and the wandb timeout test passed 3 of 3 in isolation.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-10T20:58:30.744378+00:00"
+      ],
+      "lessons_sha": "fe17c005698f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-10T20:58:30.900785+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Round 5 PT full suite: four failures; three failed identically on the base, and the wandb timeout test passed 3 of 3 in isolation.",
+  "supersedes": null
+}

@@ -1,0 +1,62 @@
+{
+  "id": "a39c4ff387ca",
+  "key": "manual_a39c4f",
+  "name": "manual_a39c4f",
+  "claim": "State measured facts in review replies, not impressions. A reply called a test's growth 'about linear' while its bound allowed 8x per doubling; measuring (steps 98, 176, 332, 644 per doubling of depth) gave the true claim and a tighter bound.",
+  "conditions": [
+    "about",
+    "allowed",
+    "bound",
+    "called",
+    "claim",
+    "depth",
+    "doubling",
+    "facts",
+    "gave",
+    "growth",
+    "impressions",
+    "linear",
+    "measured",
+    "measuring",
+    "per",
+    "replies",
+    "reply",
+    "review",
+    "state",
+    "steps",
+    "test",
+    "tighter",
+    "true",
+    "while"
+  ],
+  "evidence_ids": [
+    "2026-12-11T09:00:20.651720+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-11T09:00:20.651720+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-11T09:00:20.651720+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-11T09:00:20.827219+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 540 round 8: CodeRabbit pointed out the overstatement; the bound went from 8x to 3x.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-11T09:00:20.651720+00:00"
+      ],
+      "lessons_sha": "e31456d22158"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-11T09:00:20.827207+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 540 round 8: CodeRabbit pointed out the overstatement; the bound went from 8x to 3x.",
+  "supersedes": null
+}

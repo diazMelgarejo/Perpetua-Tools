@@ -1,0 +1,55 @@
+{
+  "id": "f9871e000313",
+  "key": "manual_f9871e",
+  "name": "manual_f9871e",
+  "claim": "When diagnostics redact casefolded private values, verify the final output under the same casefold policy and withhold it if safe replacement cannot be assured.",
+  "conditions": [
+    "assured",
+    "cannot",
+    "casefold",
+    "casefolded",
+    "diagnostics",
+    "final",
+    "output",
+    "policy",
+    "private",
+    "redact",
+    "replacement",
+    "safe",
+    "same",
+    "under",
+    "values",
+    "verify",
+    "withhold"
+  ],
+  "evidence_ids": [
+    "2026-12-12T02:32:48.108764+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-12T02:32:48.108764+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-12T02:32:48.108764+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-12T02:32:48.598262+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Unicode casefold can change length, so a case-insensitive substitution can leave a sensitive value visible.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-12T02:32:48.108764+00:00"
+      ],
+      "lessons_sha": "bd33c3f81c8f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-12T02:32:48.598247+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Unicode casefold can change length, so a case-insensitive substitution can leave a sensitive value visible.",
+  "supersedes": null
+}
