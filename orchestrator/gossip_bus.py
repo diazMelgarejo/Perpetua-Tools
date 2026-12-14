@@ -67,7 +67,7 @@ _EMIT_BUSY_WAIT_S = 0.05
 _EMIT_BACKOFF_S = 0.025
 
 
-def _is_sqlite_busy(exc: BaseException) -> bool:
+def _is_sqlite_busy(exc: BaseException | None) -> bool:
     """Retry only SQLite busy errors, including extended SQLITE_BUSY codes."""
     if not isinstance(exc, sqlite3.OperationalError):
         return False
@@ -76,6 +76,13 @@ def _is_sqlite_busy(exc: BaseException) -> bool:
         return code & 0xff == sqlite3.SQLITE_BUSY
     # Manually constructed exceptions and older Python versions have no code.
     return str(exc).lower() in {"database is locked", "database is busy"}
+
+
+async def _configure_emit_busy_timeout(db: aiosqlite.Connection, deadline: float) -> None:
+    """Limit SQLite's own busy wait to the remaining emit budget."""
+    remaining = max(0.0, deadline - time.monotonic())
+    busy_ms = int(min(_EMIT_BUSY_WAIT_S, remaining) * 1000)
+    await db.execute(f"PRAGMA busy_timeout = {busy_ms}")
 
 
 _RETRY_MIN_AGE_S = 900  # longer than a first attempt can take, model load included
@@ -193,10 +200,12 @@ class GossipBus:
         """Return an aiosqlite connection context manager for this bus."""
         return aiosqlite.connect(self._db_path)
 
-    async def init_db(self) -> None:
+    async def init_db(self, *, deadline: float | None = None) -> None:
         """Create or migrate the event and search schema idempotently."""
         try:
             async with self.connect() as db:
+                if deadline is not None:
+                    await _configure_emit_busy_timeout(db, deadline)
                 await db.execute(_CREATE_TABLE)
                 # Schema migration: add event_uuid to existing tables (idempotent).
                 try:
@@ -356,24 +365,26 @@ class GossipBus:
         forwarded events (detected via INSERT OR IGNORE) skip embedding to
         avoid redundant work.
         """
-        await self._ensure_initialized()
+        deadline = time.monotonic() + _EMIT_DEADLINE_S
         payload, event_uuid = self._extract_forwarded_uuid(payload, event_uuid)
         stable_uuid = event_uuid or uuid.uuid4().hex
-        deadline = time.monotonic() + _EMIT_DEADLINE_S
         while True:
             try:
+                if not self._initialized:
+                    await self.init_db(deadline=deadline)
                 async with self.connect() as db:
                     # Bound each SQLite wait as well as the overall retry window.
-                    remaining = max(0.0, deadline - time.monotonic())
-                    busy_ms = int(min(_EMIT_BUSY_WAIT_S, remaining) * 1000)
-                    await db.execute(f"PRAGMA busy_timeout = {busy_ms}")
+                    await _configure_emit_busy_timeout(db, deadline)
                     row_id, stored_uuid, safe_payload, inserted = await self.insert_event(
                         db, event_type, payload, event_uuid=stable_uuid
                     )
                     await db.commit()
-            except (aiosqlite.Error, sqlite3.Error, OSError) as exc:
+            except (GossipBusError, aiosqlite.Error, sqlite3.Error, OSError) as exc:
                 remaining = deadline - time.monotonic()
-                if not _is_sqlite_busy(exc) or remaining <= 0:
+                cause = exc.__cause__ if isinstance(exc, GossipBusError) else exc
+                if not _is_sqlite_busy(cause) or remaining <= 0:
+                    if isinstance(exc, GossipBusError):
+                        raise
                     raise GossipBusError(
                         f"failed to write event to the coordination database: {exc}"
                     ) from exc
