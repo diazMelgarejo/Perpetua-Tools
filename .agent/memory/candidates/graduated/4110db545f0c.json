@@ -1,0 +1,44 @@
+{
+  "id": "4110db545f0c",
+  "key": "manual_4110db",
+  "name": "manual_4110db",
+  "claim": "Bash leaves an AND or OR list open across consecutive blank lines and comments. Normalize the whole continuation for shell reachability and compare both directions with a real Bash marker using an isolated startup environment.",
+  "conditions": [
+    "BASH_ENV",
+    "Bash",
+    "brace",
+    "continuation",
+    "reachability",
+    "shell"
+  ],
+  "evidence_ids": [
+    "2026-12-14T10:37:54.345825+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T10:37:54.345825+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T10:37:54.345825+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T10:37:54.604133+00:00",
+      "action": "graduated",
+      "reviewer": "codex",
+      "notes": "Orama #540: a three-newline brace group hid an actual edit, and inherited Bash startup could override the test marker.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T10:37:54.345825+00:00"
+      ],
+      "lessons_sha": "4e82255d72f3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T10:37:54.604114+00:00",
+  "reviewer": "codex",
+  "rationale": "Orama #540: a three-newline brace group hid an actual edit, and inherited Bash startup could override the test marker.",
+  "supersedes": null
+}

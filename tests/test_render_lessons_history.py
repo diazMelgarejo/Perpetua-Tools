@@ -153,3 +153,33 @@ def test_legacy_bullet_without_structured_twin_keeps_raw_spelling(tmp_path: Path
     assert len(lessons) == 1
     assert lessons[0]["claim"] == raw_claim
     assert lessons[0]["status"] == "legacy"
+
+
+@pytest.mark.parametrize("claims", [
+    ["Keep &lt;tag&gt; literal.", "Keep <tag> literal."],
+    ["Keep <tag> literal.", "Keep &lt;tag&gt; literal."],
+])
+def test_legacy_raw_entities_have_distinct_identity_and_stable_render(tmp_path: Path, claims: list[str]) -> None:
+    """Keep distinct literal spellings and avoid re-importing generated bullets."""
+    semantic = tmp_path / "semantic"
+    semantic.mkdir()
+    (semantic / "LESSONS.md").write_text(
+        render_lessons.SENTINEL + "\n\n" + "".join(f"- {c}\n" for c in claims),
+        encoding="utf-8",
+    )
+    first = render_lessons.render_lessons_as_text(str(semantic))
+    rows = render_lessons.load_lessons(str(semantic))
+    assert [r["claim"] for r in rows] == claims
+    assert len({r["id"] for r in rows}) == 2
+    assert all(f'id={r["id"]}' in first for r in rows)
+    assert render_lessons.render_lessons_as_text(str(semantic)) == first
+    assert render_lessons.load_lessons(str(semantic)) == rows
+
+def test_unbacked_render_annotation_cannot_discard_a_bullet(tmp_path: Path) -> None:
+    """An annotation without a corresponding ledger row does not prove the claim is stored."""
+    (tmp_path / "LESSONS.md").write_text(
+        render_lessons.SENTINEL + "\n\n- Retain this lesson.  <!-- status=accepted confidence=0.8 evidence=1 id=lesson_missing -->\n",
+        encoding="utf-8",
+    )
+    assert render_lessons.migrate_legacy_bullets(str(tmp_path)) == 1
+    assert render_lessons.load_lessons(str(tmp_path))[0]["claim"] == "Retain this lesson."

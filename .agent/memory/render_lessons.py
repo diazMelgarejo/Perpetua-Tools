@@ -18,7 +18,7 @@ is rewritten atomically (temp file + rename) so readers never see a
 half-written file. Windows (no fcntl) falls through without locking; safe
 for single-user, noted in a one-time warning.
 """
-import os, json, datetime, hashlib, warnings
+import os, json, datetime, hashlib, re, warnings
 from collections import defaultdict
 from contextlib import contextmanager
 
@@ -276,9 +276,28 @@ def migrate_legacy_bullets(semantic_dir):
         return 0
 
     below = content.split(SENTINEL, 1)[1]
+    lessons = load_lessons(semantic_dir)
+    known_ids = {lesson["id"] for lesson in lessons if lesson.get("id")}
     bullets = []
+    in_fence = False
+    fence_char = None
+    fence_len = 0
     for line in below.splitlines():
         s = line.strip()
+        if s.startswith(("```", "~~~")):
+            char = s[0]
+            length = len(s) - len(s.lstrip(char))
+            if not in_fence:
+                in_fence, fence_char, fence_len = True, char, length
+            elif char == fence_char and length >= fence_len:
+                in_fence = False
+            continue
+        if in_fence:
+            continue
+        # Only suppress generated bullets that refer to a retained ledger row.
+        annotation = re.search(r"  <!-- status=\S+ confidence=\S+ evidence=\d+ id=(\S+)(?: superseded_by=\S+)? -->$", s)
+        if annotation and annotation[1] in known_ids:
+            continue
         if not s.startswith("- ") or len(s) <= 2:
             continue
         text = s[2:].split("<!--")[0].strip()
@@ -289,13 +308,13 @@ def migrate_legacy_bullets(semantic_dir):
         if text.startswith("[PROVISIONAL]"):
             text = text[len("[PROVISIONAL]"):].strip()
         if text:
-            bullets.append((text, md_unescape(text).strip()))
+            bullets.append(text)
 
     if not bullets:
         return 0
 
     existing_claims = {(L.get("claim") or "").strip().lower()
-                       for L in load_lessons(semantic_dir)}
+                       for L in lessons}
     try:
         accepted_at = datetime.datetime.fromtimestamp(
             os.path.getmtime(md_path), tz=datetime.timezone.utc).isoformat()
@@ -303,15 +322,12 @@ def migrate_legacy_bullets(semantic_dir):
         accepted_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     migrated = 0
-    for raw_claim, decoded_claim in bullets:
+    for raw_claim in bullets:
         raw_key = raw_claim.strip().lower()
-        decoded_key = decoded_claim.lower()
-        # Keep decoding for matching against structured claims (and any
-        # already-decoded legacy imports). Preserve the original spelling
-        # when importing an unversioned bullet that has no twin.
-        if raw_key in existing_claims or decoded_key in existing_claims:
+        # Unversioned bullets are raw Markdown: entity spelling is identity.
+        if raw_key in existing_claims:
             continue
-        lid = "lesson_legacy_" + hashlib.md5(decoded_key.encode()).hexdigest()[:12]
+        lid = "lesson_legacy_" + hashlib.md5(raw_key.encode()).hexdigest()[:12]
         lesson = {
             "id": lid, "claim": raw_claim,
             "conditions": [], "evidence_ids": [],
@@ -324,7 +340,6 @@ def migrate_legacy_bullets(semantic_dir):
         }
         append_lesson(lesson, semantic_dir)
         existing_claims.add(raw_key)
-        existing_claims.add(decoded_key)
         migrated += 1
     return migrated
 

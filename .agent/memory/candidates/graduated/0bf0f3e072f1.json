@@ -1,0 +1,45 @@
+{
+  "id": "0bf0f3e072f1",
+  "key": "manual_0bf0f3",
+  "name": "manual_0bf0f3",
+  "claim": "A staged guard should scan the frozen index once and explicitly preserve the consumer policy for absent exemption files. Compare canonical and downstream manifest bytes after reconciling all later behavior before propagation.",
+  "conditions": [
+    "Git",
+    "guards",
+    "index",
+    "mirror",
+    "parity",
+    "private-literal",
+    "snapshot"
+  ],
+  "evidence_ids": [
+    "2026-12-14T10:37:55.295792+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T10:37:55.295792+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T10:37:55.295792+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T10:37:55.565973+00:00",
+      "action": "graduated",
+      "reviewer": "codex",
+      "notes": "Orama #540 and PT #535: duplicate scan had divergent absent-policy behavior.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T10:37:55.295792+00:00"
+      ],
+      "lessons_sha": "baec9f2ac37b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T10:37:55.565951+00:00",
+  "reviewer": "codex",
+  "rationale": "Orama #540 and PT #535: duplicate scan had divergent absent-policy behavior.",
+  "supersedes": null
+}

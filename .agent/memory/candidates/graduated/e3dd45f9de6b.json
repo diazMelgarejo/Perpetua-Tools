@@ -1,0 +1,45 @@
+{
+  "id": "e3dd45f9de6b",
+  "key": "manual_e3dd45",
+  "name": "manual_e3dd45",
+  "claim": "Unversioned memory bullets use their raw Markdown spelling for identity. Skip a generated annotation only when its ledger row exists. Test both orders of entity-looking spellings, missing rows and repeat rendering before regenerating the view.",
+  "conditions": [
+    "Markdown",
+    "entities",
+    "identity",
+    "memory",
+    "migration",
+    "renderer",
+    "supersession"
+  ],
+  "evidence_ids": [
+    "2026-12-14T10:37:54.677911+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-14T10:37:54.677911+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-14T10:37:54.677911+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-14T10:37:54.919635+00:00",
+      "action": "graduated",
+      "reviewer": "codex",
+      "notes": "PT #535: two distinct bullets collapsed through decoded matching and ID derivation.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-14T10:37:54.677911+00:00"
+      ],
+      "lessons_sha": "e78e67fdea0b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-14T10:37:54.919614+00:00",
+  "reviewer": "codex",
+  "rationale": "PT #535: two distinct bullets collapsed through decoded matching and ID derivation.",
+  "supersedes": null
+}
