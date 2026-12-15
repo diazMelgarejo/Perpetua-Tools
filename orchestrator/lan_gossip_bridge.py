@@ -40,6 +40,7 @@ class LanGossipBridge:
         peers: Optional[list[str]] = None,
         timeout: float = 5.0,
     ) -> None:
+        """Configure the local database path, peer URLs, and request timeout."""
         self.local = GossipBus(
             db_path=db_path if db_path is not None else resolve_gossip_db_path()
         )
@@ -83,11 +84,13 @@ class LanGossipBridge:
         timestamp: Optional[float] = None,
         event_uuid: Optional[str] = None,
     ) -> tuple[int, str, dict, bool]:
+        """Insert type and payload using db, optionally preserving timestamp and UUID."""
         return await self.local.insert_event(
             db, event_type, payload, timestamp=timestamp, event_uuid=event_uuid
         )
 
     def schedule_embedding(self, row_id: int, safe_payload: dict) -> None:
+        """Schedule an embedding for row_id using its sanitized payload."""
         self.local.schedule_embedding(row_id, safe_payload)
 
     # ------------------------------------------------------------------

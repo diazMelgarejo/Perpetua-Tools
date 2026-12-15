@@ -213,7 +213,10 @@ def sanitize_gossip_tail_event(event: Any) -> Optional[dict[str, Any]]:
         return None
     if isinstance(timestamp, float) and not math.isfinite(timestamp):
         return None
-    safe_payload = portable_payload(event.get("payload"))
+    try:
+        safe_payload = portable_payload(event.get("payload"))
+    except RecursionError:
+        return None
     if safe_payload is None:
         return None
     sanitized = {"uuid": uuid, "event_type": event_type, "payload": safe_payload}
