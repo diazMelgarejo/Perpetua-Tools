@@ -18,6 +18,8 @@
 | [`../references/coordination-consolidation-plan-review-2026-07-18.md`](../references/coordination-consolidation-plan-review-2026-07-18.md) | Codex review — **in-repo** evidence (supersedes off-repo handoffs) |
 | [`../next/2026-07-27-coordination-phase-0f-part2-autoplan.plan.md`](../next/2026-07-27-coordination-phase-0f-part2-autoplan.plan.md) | **Autoplan intake** — 0F completion + `liveness.py` |
 | [`offline-sandbox-agent-report.md`](offline-sandbox-agent-report.md) | **Offline/sandbox fallback** — Markdown report when there is no LAN / not on the same machine; validated JSON ([`agent-handoff-template.md`](agent-handoff-template.md)) stays preferred when the queue is reachable |
+| [`v1-3-manual-recovery-design.md`](v1-3-manual-recovery-design.md) | Lane 3 manual-recovery design receipt (no automatic recovery; cutover held) |
+| [`v1-3-manual-recovery-decisions.md`](v1-3-manual-recovery-decisions.md) | V1-3 frozen values, PENDING SETH items, and design-vs-code discrepancies |
 
 ---
 
