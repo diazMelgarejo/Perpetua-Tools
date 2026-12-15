@@ -457,9 +457,11 @@ async def test_raw_gossip_bus_tail_keeps_store_rows(tmp_path: Path) -> None:
 def test_gossip_tail_sanitizer_blocks_unclassified_and_scrubs_legacy() -> None:
     """Tail rows with unclassified topology are withheld; legacy labels redact."""
     events = [
-        {"uuid": "a", "payload": {"kind": "k", "worktree": _LEGACY_LABEL, "notes": "n"}},
-        {"uuid": "b", "payload": {"kind": "k", "worktree": _UNCLASSIFIED_LABEL}},
-        {"uuid": "c", "payload": {"kind": "task_enqueue", "task_id": "t1"}},
+        {"uuid": "a", "event_type": "heartbeat", "payload": {"kind": "k", "worktree": _LEGACY_LABEL, "notes": "n"}},
+        {"uuid": "b", "event_type": "heartbeat", "payload": {"kind": "k", "worktree": _UNCLASSIFIED_LABEL}},
+        {"uuid": "c", "event_type": "heartbeat", "payload": {"kind": "task_enqueue", "task_id": "t1"}},
+        {"uuid": "invalid-payload", "event_type": "heartbeat", "payload": []},
+        {"uuid": "invalid-time", "event_type": "heartbeat", "ts": "unknown", "payload": {}},
         "not-a-dict",
     ]
     kept = sanitize_gossip_tail_events(events)

@@ -175,9 +175,8 @@ class LanGossipBridge:
             except Exception as exc:
                 logger.debug("LAN gossip tail from peer %s failed: %r", peer, exc)
                 continue
-            peer_events.extend(
-                sanitize_gossip_tail_events(data.get("events", []))
-            )
+            if isinstance(data, dict):
+                peer_events.extend(sanitize_gossip_tail_events(data.get("events", [])))
 
         # Deduplicate by globally unique uuid (not local-only row_id).
         # Local events win on collision (authoritative durability).
@@ -188,13 +187,11 @@ class LanGossipBridge:
         for ev in local_events:
             if ev.get("uuid"):
                 merged[ev["uuid"]] = ev
-        return sanitize_gossip_tail_events(
-            sorted(
-                merged.values(),
-                key=lambda e: (e.get("ts", 0), e.get("row_id", 0)),
-                reverse=True,
-            )[:limit]
-        )
+        return sorted(
+            merged.values(),
+            key=lambda e: (e.get("ts", 0), e.get("row_id", 0)),
+            reverse=True,
+        )[:limit]
 
     async def search(
         self,

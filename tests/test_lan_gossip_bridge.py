@@ -306,7 +306,7 @@ def test_gossip_emit_endpoint(monkeypatch, tmp_path):
 
 
 def test_gossip_tail_endpoint(monkeypatch, tmp_path):
-    """GET /gossip/tail returns local events and configured peers."""
+    """GET /gossip/tail returns local events while keeping peer URLs local."""
     monkeypatch.delenv("GOSSIP_SHARED_SECRET", raising=False)
     monkeypatch.delenv("PT_BIND_LAN", raising=False)
     fake = _FakeBus()
@@ -321,7 +321,7 @@ def test_gossip_tail_endpoint(monkeypatch, tmp_path):
     data = response.json()
     assert len(data["events"]) == 1
     assert data["events"][0]["payload"]["task_id"] == "t1"
-    assert "http://peer-a:8000" in data["peers"]
+    assert data["peers"] == []
 
 
 def test_gossip_tail_endpoint_scrubs_legacy_and_drops_unclassified(monkeypatch):
@@ -351,6 +351,7 @@ def test_gossip_tail_endpoint_scrubs_legacy_and_drops_unclassified(monkeypatch):
             {
                 "uuid": "clean-uuid",
                 "event_type": "heartbeat",
+                "private_metadata": "must-stay-local",
                 "payload": {"kind": "task_enqueue", "task_id": "t1"},
             },
         ]
@@ -365,6 +366,7 @@ def test_gossip_tail_endpoint_scrubs_legacy_and_drops_unclassified(monkeypatch):
     assert "secret" not in dumped
     assert "unclassified-uuid" not in dumped
     uuids = {event["uuid"] for event in events}
+    assert "must-stay-local" not in dumped
     assert "clean-uuid" in uuids
     assert "legacy-uuid" in uuids
     legacy = next(event for event in events if event["uuid"] == "legacy-uuid")

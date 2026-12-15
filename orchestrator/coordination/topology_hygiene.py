@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import os
 import re
 import sqlite3
@@ -201,14 +202,24 @@ def sanitize_gossip_tail_event(event: Any) -> Optional[dict[str, Any]]:
     """
     if not isinstance(event, dict):
         return None
-    payload = event.get("payload")
-    if not isinstance(payload, dict):
-        payload = {}
-    safe_payload = portable_payload(payload)
+    uuid = event.get("uuid")
+    event_type = event.get("event_type")
+    if any(not isinstance(value, str) or re.fullmatch(r"[A-Za-z0-9_.-]+", value) is None
+           for value in (uuid, event_type)):
+        return None
+    row_id = event.get("row_id", 0)
+    timestamp = event.get("ts", 0)
+    if type(row_id) is not int or type(timestamp) not in (int, float):
+        return None
+    if isinstance(timestamp, float) and not math.isfinite(timestamp):
+        return None
+    safe_payload = portable_payload(event.get("payload"))
     if safe_payload is None:
         return None
-    sanitized = copy.deepcopy(event)
-    sanitized["payload"] = safe_payload
+    sanitized = {"uuid": uuid, "event_type": event_type, "payload": safe_payload}
+    for key in ("row_id", "ts"):
+        if key in event:
+            sanitized[key] = event[key]
     return sanitized
 
 

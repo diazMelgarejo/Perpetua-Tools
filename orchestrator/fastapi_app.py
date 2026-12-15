@@ -87,7 +87,6 @@ from orchestrator.tiered_pipeline import (
 )
 from orchestrator.coordination.topology_hygiene import sanitize_gossip_tail_events
 from orchestrator.gossip_bus import GossipBus
-from orchestrator.lan_gossip_bridge import _load_peers as _load_gossip_peers
 from orchestrator.tier5_budget import (
     BudgetConflictError,
     BudgetInsufficientError,
@@ -828,7 +827,8 @@ async def gossip_tail(
     events = sanitize_gossip_tail_events(
         await bus.tail(limit=limit, event_type=event_type)
     )
-    return {"events": events, "peers": _load_gossip_peers()}
+    # Keep the legacy response field while retaining configured peer URLs locally.
+    return {"events": events, "peers": []}
 
 
 @app.get("/budget", tags=["cost"])
