@@ -258,8 +258,10 @@ class ProvingRecoveryStore:
             raise ClockRegression("queue authority clock moved backward")
         if classified.kind == "in_bound":
             db.execute("INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1)")
+            # Persist the observation before later fence/business failures roll back.
+            db.commit()
+            db.execute("BEGIN IMMEDIATE")
             if not in_bound_mutation_allowed(action, self.policy):
-                db.commit()  # Persist the observation before refusing the acquisition.
                 raise ClockRegression("in-bound clock refuses new acquisitions until reconciled")
             return classified.effective_time
         if not in_bound_mutation_allowed(action, self.policy) and db.execute(

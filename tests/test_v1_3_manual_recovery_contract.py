@@ -460,6 +460,49 @@ def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
         )
 
 
+def test_in_bound_hold_survives_failed_recover_and_duplicate_add(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Clock observations stay recorded when later fence or insert work fails."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove-recover")
+    store.add("task")
+    handle = _claimed(store)
+    store.add("other")
+    clock[0] = 99.0
+    with pytest.raises(StaleHolder, match="stale holder"):
+        store.recover(
+            authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+            request_key="bad-rec", task_id="task", disposition="hold",
+            expected_generation=handle["generation"],
+            expected_version=handle["version"] + 1,
+            expected_reservation_version=1,
+        )
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove-recover")
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="claim-after-stale",
+            task_id="other", incarnation="worker-a",
+        )
+
+    clock[0] = 100.0
+    store = ProvingRecoveryStore(tmp_path / "prove-add")
+    store.add("task")
+    clock[0] = 99.0
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE constraint failed"):
+        store.add("task")
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove-add")
+    store.add("other")
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="claim-after-dup",
+            task_id="other", incarnation="worker-a",
+        )
+
+
 def test_operator_reconcile_clears_quarantine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
