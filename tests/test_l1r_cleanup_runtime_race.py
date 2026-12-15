@@ -13,12 +13,14 @@ Tests:
 4. Cleanup on an alive-but-silent worker HOLDS the claim without fabricating claimant pulses or resetting retries.
 5. Real-process schedule: a paused worker resumed after same-agent-name reclaim is refused and aborts external effects.
 6. Real-process schedule: a paused worker during cleanup hold is preserved and completes cleanly upon resume.
+7. POSIX SIGSTOP: pause past DEAD, manual cleanup, reclaim loses, SIGCONT resume (Windows pending).
 """
 from __future__ import annotations
 
 import asyncio
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -416,6 +418,99 @@ asyncio.run(main())
         assert snaps[task_id]["status"] == QueuedTaskState.COMPLETED.value
     finally:
         if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(os.name != "posix", reason="C5a SIGSTOP schedule; native Windows is pending")
+async def test_posix_sigstop_cleanup_reclaim_resume_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Expected before run: cleanup holds; reclaim loses; SIGCONT worker still completes.
+
+    Schedule: claim → SIGSTOP past DEAD → manual cleanup → same-name and
+    different-name reclaim → SIGCONT → complete + external effect.
+    The hold is not an execution fence (L-1r pre-generation).
+    """
+    db_path = tmp_path / "gossip_sigstop.db"
+    effect_file = tmp_path / "external_effect_sigstop.txt"
+    bus = GossipBus(str(db_path))
+    await bus.init_db()
+    await queue_add(bus, "sigstop task", "Phase-1", "NORMAL", "", None)
+    snaps = await latest_task_snapshots(bus)
+    task_id = next(iter(snaps))
+    worker_script = """
+import asyncio, sys
+from pathlib import Path
+from orchestrator.gossip_bus import GossipBus, cancel_pending_embeddings_for_current_loop
+from orchestrator.coordination.task_queue import queue_claim, queue_complete
+
+async def main():
+    db_path, task_id, effect_path = sys.argv[1], sys.argv[2], sys.argv[3]
+    bus = GossipBus(db_path)
+    await queue_claim(bus, task_id, "worker-stop")
+    async with bus.connect() as db:
+        cursor = await db.execute(
+            "SELECT claimed_at FROM task_claims WHERE task_id = ?", (task_id,)
+        )
+        (claimed_at,) = await cursor.fetchone()
+    # Drain post-claim embedding tasks so SIGSTOP cannot freeze an aiosqlite
+    # worker that still holds the database lock (stdin pause does not).
+    await cancel_pending_embeddings_for_current_loop()
+    print(f"READY:{claimed_at}", flush=True)
+    await asyncio.to_thread(sys.stdin.readline)
+    res = await queue_complete(
+        bus, task_id, "worker-stop", "resumed after sigcont",
+        expected_claimed_at=claimed_at,
+    )
+    if res is not False:
+        Path(effect_path).write_text("COMMITTED", encoding="utf-8")
+        sys.exit(0)
+    sys.exit(2)
+
+asyncio.run(main())
+"""
+    root = Path(__file__).resolve().parent.parent
+    env = {**os.environ, "PYTHONPATH": str(root)}
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", worker_script, str(db_path), task_id, str(effect_file),
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE, env=env, cwd=str(root),
+    )
+    assert proc.stdout is not None and proc.stdin is not None and proc.pid
+    try:
+        while True:
+            ready_line = await asyncio.wait_for(proc.stdout.readline(), timeout=10)
+            assert ready_line, "worker process exited unexpectedly"
+            if ready_line.startswith(b"READY:"):
+                break
+        claimed_at = float(ready_line.decode().strip().split(":")[1])
+        await asyncio.sleep(0.2)
+        os.kill(proc.pid, signal.SIGSTOP)
+        shifted_now = time.time() + LIVENESS_STALLED_SEC + 60.0
+        monkeypatch.setattr(time, "time", lambda: shifted_now)
+        agents = await find_agent_heartbeats(bus)
+        assert agents["worker-stop"]["status"] == "DEAD"
+        assert await cleanup_stale_claims(bus) == []
+        assert await try_atomic_claim(bus, task_id, "contender") is ClaimResult.LOST_RACE
+        assert await try_atomic_claim(bus, task_id, "worker-stop") is ClaimResult.LOST_RACE
+        assert await _claim_row(bus, task_id) == ("worker-stop", claimed_at)
+        os.kill(proc.pid, signal.SIGCONT)
+        proc.stdin.write(b"resume\n")
+        await proc.stdin.drain()
+        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=10)
+        assert proc.returncode == 0, stderr.decode()
+        assert effect_file.read_text(encoding="utf-8") == "COMMITTED"
+        assert await _claim_row(bus, task_id) is None
+        snaps = await latest_task_snapshots(bus)
+        assert snaps[task_id]["status"] == QueuedTaskState.COMPLETED.value
+    finally:
+        if proc.returncode is None:
+            try:
+                os.kill(proc.pid, signal.SIGCONT)
+            except OSError:
+                pass
             proc.kill()
             await proc.wait()
 
