@@ -4,7 +4,7 @@ This module is not connected to ``AuthorityService``, the legacy queue, or
 serving activation. It freezes the replacement-contract values and lets
 isolated tests prove replay, dispositions, fencing and crash atomicity. The
 live write path in ``private_authority`` stays strict (tolerance zero) until
-dark qualification. Perpetua-Tools v1 does not call product v2.
+both replacement-contract testing and dark qualification are complete. Perpetua-Tools v1 does not call product v2.
 
 Automatic recovery is not implemented.
 """
@@ -493,7 +493,7 @@ class ProvingRecoveryStore:
     ) -> tuple[str, str] | None:
         """Return stored private/public payloads or refuse a colliding identity."""
         row = db.execute(
-            "SELECT operation, args_digest, private_response, public_receipt, created_at "
+            "SELECT operation, args_digest, private_response, public_receipt "
             "FROM request_replay WHERE principal_id=? AND request_key=?",
             (principal_id, request_key),
         ).fetchone()

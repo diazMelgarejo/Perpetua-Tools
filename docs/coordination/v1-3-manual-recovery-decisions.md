@@ -1,6 +1,7 @@
 # V1-3 manual recovery — design-decision packet
 
-Status: **Seth freeze 2026-12-15**. V1-3 stays **manual**. Perpetua-Tools v1 is
+Status: **Manual design decisions and proving parameters**. V1-3 stays **manual**.
+Perpetua-Tools v1 is
 sovereign: it does not import, call, or cut over to oramasys/product v2. This
 packet does not authorize automatic recovery or serving activation. The live
 private-authority write path remains the strict backward-clock refusal plus
@@ -20,12 +21,12 @@ Operator selections already recorded (2026-12-14) and **not reopened** here:
 Until replacement-contract testing **and** dark qualification complete, the
 deployed write path keeps tolerance **zero**.
 
-## Frozen values (Seth 2026-12-15)
+## Recorded decisions and proving parameters
 
 | Decision | Frozen value | Rationale |
 | --- | --- | --- |
 | Live write-path clock tolerance | `0` seconds (`LIVE_WRITE_PATH_CLOCK_TOLERANCE_SECONDS`) | Matches `_advance_clock`. Last accepted high-water is preserved. |
-| Replacement bound | `5.0` seconds (`REPLACEMENT_CLOCK_TOLERANCE_SECONDS`) | Seth, 2026-12-15. Replacement contract only. Not applied to `Authority._advance_clock` until dark qualification. |
+| Replacement bound | `5.0` seconds (`REPLACEMENT_CLOCK_TOLERANCE_SECONDS`) | Dark-proving parameter from the December 15 handoff. The recorded operator decision specifies bounded tolerance with reconciliation. Confirm the numerical bound separately before wiring it live. Keep `Authority._advance_clock` strict through testing and dark qualification. |
 | Clock source | Timezone-aware UTC Unix seconds: `datetime.now(timezone.utc).timestamp()`, sampled **inside** `BEGIN IMMEDIATE` | Same source as `_utc_now`. |
 | Effective time | Nondecreasing persisted `high_water`. An in-bound sample does **not** lower it; fencing timestamps use `high_water`. | A behind reading cannot mint a fresher acquisition timestamp. |
 | In-bound operations | Fence-preserving only: complete, fail, release, recover may proceed using effective=`high_water`. **New claim or renew is refused** until reconcile. | Conservative set already defined in this packet (merged PT #539) and in the design receipt: prove which operations remain safe and whether they can issue or renew a usable acquisition before reconcile. Encoded as `fence_preserving_only` / `in_bound_mutation_allowed`. |
@@ -66,8 +67,9 @@ Quote from `.agent/memory/semantic/LESSONS.md` (`lesson_430b2aff1910`):
 > arguments, and recheck the live acquisition fence under the write lock
 > before returning a usable handle.
 
-That is the frozen retention rule. A 7-day proving default from #539 is
-withdrawn.
+That rule bounds replay eligibility. The proving store has no calendar cutoff.
+The production retention and purge policy for inactive request records remains
+open. The 7-day proving default from #539 is withdrawn.
 
 ## `stale_holder` mapping (explanation only; live routes unchanged)
 
@@ -89,19 +91,21 @@ changing live code.
 | Manual `recover` (proving path) | `stale_holder` | Expected generation, version, reservation recipient/version do not match | Operator recovery compared the wrong fence. |
 | Add / duplicate task | `conflict` (`task already exists`) | Stay `conflict` | Not a holder fence. |
 
-## PENDING (not Seth-closed)
+## Pending decisions and gates
 
 | Item | Status |
 | --- | --- |
 | Reconcile principal source beyond verifier + `authority:reconcile` | Open |
 | Switching live handle routes from `conflict` to `stale_holder` | Deferred; table above only |
-| Dark qualification of the 5s bound on the live write path | Held; live stays 0 |
+| Exact production clock bound | Open. The proving value is 5.0 seconds. |
+| Testing and dark qualification of the replacement clock | Held. Live tolerance remains zero until both are complete. |
+| Storage retention and purge for inactive request identities | Open. Preserve key reuse and privacy semantics in the eventual policy. |
 
 ## Discrepancies (design vs live ledger)
 
 | Topic | This packet | Live `Authority` |
 | --- | --- | --- |
-| Clock tolerance | Replacement 5s after qualification | `_advance_clock` has no tolerance; any backward sample quarantines |
+| Clock tolerance | Replacement proving value 5s | `_advance_clock` has no tolerance; any backward sample quarantines |
 | Reconciliation | Operator evidence | No reconcile operation |
 | Principal | Principal-bearing verifier | Boolean `True` |
 | Request identity | Fence-bound replay | `claim` does not persist request identity |
