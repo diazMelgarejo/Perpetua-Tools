@@ -102,3 +102,14 @@ owner-held. Run `inventory --db` against each operator's own store.
   Neither is done here.
 - Other `cwd` producers outside gossip (`orchestrator/periscope_adapter.py`
   session files, `scripts/cursor/topology_probe.py`) are not changed.
+
+## Follow-up — LAN tail response
+
+[PT #541](https://github.com/diazMelgarejo/Perpetua-Tools/pull/541) supersedes
+the historical LAN-tail observation above. The authenticated HTTP tail and
+the bridge's local and peer inputs share the same envelope validation and
+payload scrub. Malformed rows are withheld. Recognized historical topology is
+redacted on read, and the store stays intact. The wire response retains an
+empty `peers` field for clients that expect that key. Configured peer URLs
+remain local to the bridge. The policy for raw stores and the outbound emit
+path are outside this tail change.
