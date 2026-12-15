@@ -1463,3 +1463,20 @@ p95. This entry applies that wording to the scheduled p95 metric in the precedin
 decision lookup.
 
 [Decision chronology](../working/2026-11-15-qualification-enforcement-c6-and-synthesis-session.md#2026-12-15--operator-amendment)
+
+## 2026-12-15 — C6 native Windows successful-send p95 budget amendment
+
+**Decision.** For native Windows C6, including service-account runs, successful-send p95
+has a **150 ms target** and a **200 ms inclusive binding ceiling**. This supersedes the
+60 ms Windows successful-send limit in the preceding entry for subsequent assessments.
+Scheduled p95 and successful-send p95 are assessed separately, each with its own
+150 ms target and 200 ms ceiling. Scheduled p99 remains 250 ms, and both Mac/POSIX p95
+limits remain 60 ms.
+
+**Approval.** The human operator answered “Yes” to the explicit request to approve
+this second binding amendment in the December 15 conversation.
+
+**Evidence.** Successful-send latency runs from actual start to completion for
+successful sends. Preserve the November 28 receipt and its original verdict under
+the criteria used then. A latency-budget result contributes evidence to C6. Real-host
+qualification, independent review, and serving authorization are separate gates.

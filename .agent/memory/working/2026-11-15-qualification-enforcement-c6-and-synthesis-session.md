@@ -86,3 +86,10 @@ context. The dated decisions and receipts above retain their original criteria.
 Use the amended ceiling for subsequent assessments.
 
 [Binding decision](../semantic/DECISIONS.md#2026-12-15--c6-native-windows-scheduled-p95-budget-amendment)
+
+### Second operator amendment — successful-send p95
+
+The operator also approved a 150 ms target and a 200 ms inclusive ceiling for
+native Windows successful-send p95, including service-account runs.
+
+[Binding successful-send decision](../semantic/DECISIONS.md#2026-12-15--c6-native-windows-successful-send-p95-budget-amendment)
