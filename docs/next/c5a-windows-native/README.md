@@ -38,3 +38,10 @@ python docs/next/c5a-windows-native/run_c5a_cleanup_reclaim_resume.py --out <rec
 The script writes `receipt.json` with PASS/FAIL fields and no workstation
 account names, hostnames, or absolute home paths. Keep unsanitized logs off
 the git tree. This receipt is rehearsal evidence, not pin promotion.
+
+A POSIX smoke pass proves the fixture schedule on POSIX. A native Windows
+run must produce its own successful receipt before C5a can be credited there.
+C5a does not qualify C6. The retained Windows C6 service-context run passed
+the 150 ms scheduled p95 gate and missed the 60 ms successful-send p95 gate.
+Reuse that baseline for the next measured C6 design.
+[Retained assessment](../../../.agent/memory/working/WIN_MAC_AUTH_RESTORATION_AND_60_DAY_RENEWAL_2026-11-17.md#addendum-12-2026-11-28-c6-service-account-run-executed--assessed)

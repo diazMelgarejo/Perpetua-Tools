@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import ctypes
+from ctypes import wintypes
 import json
 import os
 import platform
@@ -18,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -35,7 +36,6 @@ from orchestrator.heartbeat_monitor import (  # noqa: E402
     cleanup_stale_claims,
     find_agent_heartbeats,
 )
-import orchestrator.heartbeat_monitor as heartbeat_monitor  # noqa: E402
 
 _WORKER = r'''
 import asyncio, sys
@@ -89,14 +89,20 @@ def _redact(value: str) -> str:
 def _suspend(pid: int, *, resume: bool = False) -> None:
     """Freeze or thaw ``pid`` with NtSuspendProcess or SIGSTOP."""
     if os.name == "nt":
-        process_all_access = 0x1F0FFF
+        process_suspend_resume = 0x0800
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
-        handle = kernel32.OpenProcess(process_all_access, False, pid)
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(process_suspend_resume, False, pid)
         if not handle:
             raise OSError(ctypes.get_last_error(), "OpenProcess")
         try:
             fn = ntdll.NtResumeProcess if resume else ntdll.NtSuspendProcess
+            fn.argtypes = (wintypes.HANDLE,)
+            fn.restype = wintypes.LONG
             status = fn(handle)
             if status != 0:
                 raise OSError(status, "NtResumeProcess" if resume else "NtSuspendProcess")
@@ -119,8 +125,9 @@ async def _claim_row(bus: GossipBus, task_id: str) -> tuple | None:
 
 def _write_receipt(path: Path, payload: dict) -> None:
     """Write a redacted JSON receipt exclusively."""
-    dumped = _redact(json.dumps(payload, indent=2, sort_keys=True))
-    path.write_text(dumped + "\n", encoding="utf-8")
+    dumped = json.dumps(payload, indent=2, sort_keys=True)
+    with path.open("x", encoding="utf-8") as receipt:
+        receipt.write(dumped + "\n")
 
 
 async def run(out_dir: Path) -> dict:
@@ -149,12 +156,12 @@ async def run(out_dir: Path) -> dict:
         stderr=asyncio.subprocess.PIPE, env=env, cwd=str(REPO_ROOT),
     )
     assert proc.stdout is not None and proc.stdin is not None and proc.pid
+    clock = time.time
     try:
         while True:
             ready_line = await asyncio.wait_for(proc.stdout.readline(), timeout=30)
             if not ready_line:
-                stderr = await proc.stderr.read() if proc.stderr else b""
-                raise RuntimeError(_redact(stderr.decode("utf-8", "replace")))
+                raise RuntimeError("worker exited before announcing its claim")
             if ready_line.startswith(b"READY:"):
                 break
         claimed_at = float(ready_line.decode().strip().split(":")[1])
@@ -163,11 +170,10 @@ async def run(out_dir: Path) -> dict:
         receipt["worker_suspended"] = True
         shifted_now = time.time() + LIVENESS_STALLED_SEC + 60.0
         time.time = lambda: shifted_now  # type: ignore[method-assign]
-        heartbeat_monitor.time.time = time.time  # type: ignore[method-assign]
         agents = await find_agent_heartbeats(bus)
         receipt["worker_status"] = agents.get("worker-stop", {}).get("status")
         released = await cleanup_stale_claims(bus)
-        receipt["cleanup_released"] = released
+        receipt["cleanup_released_count"] = len(released)
         receipt["cleanup_holds"] = released == []
         same = await try_atomic_claim(bus, task_id, "worker-stop")
         other = await try_atomic_claim(bus, task_id, "contender")
@@ -183,7 +189,7 @@ async def run(out_dir: Path) -> dict:
         await proc.stdin.drain()
         _, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
         receipt["worker_exit"] = proc.returncode
-        receipt["worker_stderr"] = _redact(stderr.decode("utf-8", "replace")[:500])
+        receipt["worker_stderr_present"] = bool(stderr)
         effect = ""
         if effect_file.is_file():
             effect = effect_file.read_text(encoding="utf-8")
@@ -201,6 +207,7 @@ async def run(out_dir: Path) -> dict:
         ):
             receipt["status"] = "PASS"
     finally:
+        time.time = clock
         if proc.returncode is None:
             try:
                 _suspend(proc.pid, resume=True)
@@ -224,7 +231,6 @@ def main() -> int:
         receipt = {
             "status": "FAIL",
             "error_type": type(exc).__name__,
-            "error": _redact(str(exc)),
         }
     _write_receipt(out_dir / "receipt.json", receipt)
     print(receipt["status"])
