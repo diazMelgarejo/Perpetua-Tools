@@ -93,3 +93,15 @@ The operator also approved a 150 ms target and a 200 ms inclusive ceiling for
 native Windows successful-send p95, including service-account runs.
 
 [Binding successful-send decision](../semantic/DECISIONS.md#2026-12-15--c6-native-windows-successful-send-p95-budget-amendment)
+
+### Operator-directed same-host baseline replay
+
+Reconstruct the native Windows C6 experiment from the original
+`tasks/c6_run/evidence-2026-11-15/` archive on the RTX 3080. Do not substitute
+current defaults for missing archived inputs or mix a new interpreter into
+the unchanged baseline. Preserve the historical criteria and verdicts.
+At readback, the human operator explicitly confirms, holds, or amends the
+approved native Windows scheduled-p95 **150 ms target and 200 ms inclusive
+allowance**. Execution scope and qualification need their own records.
+
+[Baseline replay and manual decision procedure](https://github.com/oramasys/oramasys/blob/f68fb01aaeabb11f5e381a7c0254e746f60ba514/docs/closure/c6-windows-baseline-replay.md)
