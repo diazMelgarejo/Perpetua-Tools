@@ -18,6 +18,7 @@ from typing import Any, Optional
 
 import httpx
 
+from orchestrator.coordination.topology_hygiene import sanitize_gossip_tail_events
 from orchestrator.gossip_bus import EventType, GossipBus, resolve_gossip_db_path
 
 logger = logging.getLogger(__name__)
@@ -136,8 +137,14 @@ class LanGossipBridge:
     async def tail(
         self, limit: int = 20, event_type: Optional[str] = None
     ) -> list[dict]:
-        """Merge newest events from local DB and all peers."""
-        local_events = await self.local.tail(limit=limit, event_type=event_type)
+        """Merge newest events from local DB and all peers.
+
+        Tail output is always scrubbed. Unclassified topology is withheld.
+        The local SQLite store is not rewritten.
+        """
+        local_events = sanitize_gossip_tail_events(
+            await self.local.tail(limit=limit, event_type=event_type)
+        )
         if not self.peers:
             return local_events
 
@@ -168,7 +175,9 @@ class LanGossipBridge:
             except Exception as exc:
                 logger.debug("LAN gossip tail from peer %s failed: %r", peer, exc)
                 continue
-            peer_events.extend(data.get("events", []))
+            peer_events.extend(
+                sanitize_gossip_tail_events(data.get("events", []))
+            )
 
         # Deduplicate by globally unique uuid (not local-only row_id).
         # Local events win on collision (authoritative durability).
@@ -179,11 +188,13 @@ class LanGossipBridge:
         for ev in local_events:
             if ev.get("uuid"):
                 merged[ev["uuid"]] = ev
-        return sorted(
-            merged.values(),
-            key=lambda e: (e.get("ts", 0), e.get("row_id", 0)),
-            reverse=True,
-        )[:limit]
+        return sanitize_gossip_tail_events(
+            sorted(
+                merged.values(),
+                key=lambda e: (e.get("ts", 0), e.get("row_id", 0)),
+                reverse=True,
+            )[:limit]
+        )
 
     async def search(
         self,

@@ -191,6 +191,39 @@ def sanitize_topology(payload: Any) -> Optional[dict[str, Any]]:
     return result
 
 
+def sanitize_gossip_tail_event(event: Any) -> Optional[dict[str, Any]]:
+    """Return a LAN-safe copy of one ``/gossip/tail`` event, or None to withhold it.
+
+    ``/gossip/tail`` is not a defined export boundary, but its output is always
+    scrubbed with ``portable_payload`` (legacy labels redacted; unclassified
+    topology and residual private-looking paths blocked). The raw store is not
+    rewritten.
+    """
+    if not isinstance(event, dict):
+        return None
+    payload = event.get("payload")
+    if not isinstance(payload, dict):
+        payload = {}
+    safe_payload = portable_payload(payload)
+    if safe_payload is None:
+        return None
+    sanitized = copy.deepcopy(event)
+    sanitized["payload"] = safe_payload
+    return sanitized
+
+
+def sanitize_gossip_tail_events(events: Any) -> list[dict[str, Any]]:
+    """Scrub a tail list; drop unclassified or unsanitizable rows (fail closed)."""
+    if not isinstance(events, list):
+        return []
+    kept: list[dict[str, Any]] = []
+    for event in events:
+        sanitized = sanitize_gossip_tail_event(event)
+        if sanitized is not None:
+            kept.append(sanitized)
+    return kept
+
+
 def portable_payload(payload: Any) -> Optional[dict[str, Any]]:
     """Return an export-safe copy of ``payload`` or None when it must be blocked.
 

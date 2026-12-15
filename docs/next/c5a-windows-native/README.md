@@ -1,0 +1,40 @@
+# Native Windows C5a rehearsal (cleanup / reclaim / resume)
+
+Operator-run only. This is not CI, not dark qualification, and not serving
+activation. Perpetua-Tools v1 runs this rehearsal against the v1 queue; it
+does not call product v2.
+
+An RTX 3080 Windows 11 host is the intended runner. The cloud agent cannot
+execute that host.
+
+## What it proves
+
+Same C5a schedule as the POSIX SIGSTOP test in
+`tests/test_l1r_cleanup_runtime_race.py`:
+
+1. Worker claims a queued task.
+2. Drain pending embeddings so a frozen process does not hold the SQLite lock.
+3. Suspend the worker (`NtSuspendProcess` on Windows, `SIGSTOP` on POSIX).
+4. Shift the parent clock past `DEAD`.
+5. Manual cleanup **HOLDS** (no release).
+6. Same-name and different-name reclaim both **LOST_RACE**.
+7. Resume (`NtResumeProcess` / `SIGCONT`).
+8. Worker completes and writes an external-effect marker.
+
+The hold is still not an execution fence (L-1r pre-generation).
+
+## Run
+
+From the repository root, using the serving Python that will be qualified:
+
+```text
+python docs/next/c5a-windows-native/run_c5a_cleanup_reclaim_resume.py --out <receipt-dir>
+```
+
+`--out` must be a new directory. The script refuses to reuse one.
+
+## Receipt
+
+The script writes `receipt.json` with PASS/FAIL fields and no workstation
+account names, hostnames, or absolute home paths. Keep unsanitized logs off
+the git tree. This receipt is rehearsal evidence, not pin promotion.

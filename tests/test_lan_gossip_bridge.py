@@ -322,3 +322,71 @@ def test_gossip_tail_endpoint(monkeypatch, tmp_path):
     assert len(data["events"]) == 1
     assert data["events"][0]["payload"]["task_id"] == "t1"
     assert "http://peer-a:8000" in data["peers"]
+
+
+def test_gossip_tail_endpoint_scrubs_legacy_and_drops_unclassified(monkeypatch):
+    """GET /gossip/tail is not an export boundary but still fails closed."""
+    monkeypatch.delenv("GOSSIP_SHARED_SECRET", raising=False)
+    monkeypatch.delenv("PT_BIND_LAN", raising=False)
+    fake = _FakeBus()
+    fake.events.extend(
+        [
+            {
+                "uuid": "legacy-uuid",
+                "event_type": "heartbeat",
+                "payload": {
+                    "kind": "agent_claim",
+                    "worktree": "feature/secret@/" + "/".join(["home", "alice", "wt"]),
+                    "notes": "ok",
+                },
+            },
+            {
+                "uuid": "unclassified-uuid",
+                "event_type": "heartbeat",
+                "payload": {
+                    "kind": "agent_register",
+                    "worktree": "alice-laptop:/" + "/".join(["Users", "alice", "repo"]),
+                },
+            },
+            {
+                "uuid": "clean-uuid",
+                "event_type": "heartbeat",
+                "payload": {"kind": "task_enqueue", "task_id": "t1"},
+            },
+        ]
+    )
+    monkeypatch.setattr(fastapi_app, "_gossip_bus", fake)
+    client = TestClient(fastapi_app.app)
+    response = client.get("/gossip/tail?limit=10")
+    assert response.status_code == 200
+    events = response.json()["events"]
+    dumped = json.dumps(events)
+    assert "alice" not in dumped
+    assert "secret" not in dumped
+    assert "unclassified-uuid" not in dumped
+    uuids = {event["uuid"] for event in events}
+    assert "clean-uuid" in uuids
+    assert "legacy-uuid" in uuids
+    legacy = next(event for event in events if event["uuid"] == "legacy-uuid")
+    assert legacy["payload"]["worktree"] == "legacy-redacted"
+
+
+@pytest.mark.asyncio
+async def test_bridge_tail_drops_unclassified_local_rows(tmp_db_path):
+    """LanGossipBridge.tail scrubs even when no peers are configured."""
+    bridge = LanGossipBridge(db_path=tmp_db_path)
+    await bridge.init_db()
+    await bridge.emit(
+        "heartbeat",
+        {
+            "kind": "agent_register",
+            "worktree": "alice-laptop:/" + "/".join(["Users", "alice", "repo"]),
+        },
+    )
+    await bridge.emit("heartbeat", {"kind": "task_enqueue", "task_id": "t9"})
+    events = await bridge.tail(limit=10, event_type="heartbeat")
+    dumped = json.dumps(events)
+    assert "alice" not in dumped
+    assert any(event["payload"].get("task_id") == "t9" for event in events)
+    leaked = "alice-laptop:/" + "/".join(["Users", "alice", "repo"])
+    assert all(event.get("payload", {}).get("worktree") != leaked for event in events)

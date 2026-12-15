@@ -1,10 +1,10 @@
 """Dark proving contract for V1-3 manual recovery.
 
 This module is not connected to ``AuthorityService``, the legacy queue, or
-cutover. It freezes the replacement-contract values and lets isolated tests
-prove replay, dispositions, fencing and crash atomicity. The live write path
-in ``private_authority`` stays strict (tolerance zero) until dark
-qualification.
+serving activation. It freezes the replacement-contract values and lets
+isolated tests prove replay, dispositions, fencing and crash atomicity. The
+live write path in ``private_authority`` stays strict (tolerance zero) until
+dark qualification. Perpetua-Tools v1 does not call product v2.
 
 Automatic recovery is not implemented.
 """
@@ -33,8 +33,10 @@ from perpetua.coordination.private_authority import (
 )
 
 LIVE_WRITE_PATH_CLOCK_TOLERANCE_SECONDS = 0.0
-PROPOSED_CLOCK_TOLERANCE_SECONDS = 2.0
-REPLAY_RETENTION_SECONDS = 7 * 24 * 60 * 60
+REPLACEMENT_CLOCK_TOLERANCE_SECONDS = 5.0
+# Back-compat alias for tests that still import the old name.
+PROPOSED_CLOCK_TOLERANCE_SECONDS = REPLACEMENT_CLOCK_TOLERANCE_SECONDS
+REPLAY_RETENTION_MODE = "live_fence"
 RECONCILE_SCOPE = "authority:reconcile"
 WRITE_SCOPE = "authority:write"
 READ_SCOPE = "authority:read"
@@ -48,10 +50,6 @@ PUBLIC_RECEIPT_FORBIDDEN = frozenset(
 )
 
 PENDING_SETH = {
-    "clock_tolerance_seconds": PROPOSED_CLOCK_TOLERANCE_SECONDS,
-    "in_bound_operations": "fence_preserving_only",
-    "replay_retention_seconds": REPLAY_RETENTION_SECONDS,
-    "expired_request_key": "refuse_invalid_request",
     "reconcile_principal_source": "verifier_principal_plus_reconcile_scope",
     "stale_holder_on_live_handle_routes": False,
 }
@@ -63,14 +61,6 @@ class StaleHolder(Conflict):
     code = STALE_HOLDER_CODE
     status = 409
     retryable = False
-
-
-class RequestIdentityExpired(InvalidRequest):
-    """A request key was presented after the frozen replay retention window."""
-
-    def __init__(self) -> None:
-        """Use the stable expired-identity message."""
-        super().__init__("request identity expired")
 
 
 @dataclass(frozen=True)
@@ -182,14 +172,16 @@ def in_bound_mutation_allowed(action: str, policy: ClockPolicy) -> bool:
 
 
 class ProvingRecoveryStore:
-    """Isolated SQLite proving ledger. Not a production schema-v2 migration."""
+    """Isolated SQLite proving ledger. Not a production ledger-family-2 migration."""
 
     def __init__(self, state_dir: Path | str, *, policy: ClockPolicy | None = None) -> None:
         """Open a private proving file. POSIX-only, same opener as the live core."""
         if os.name != "posix":
             raise RuntimeError("manual recovery proving store requires POSIX")
         self.state_dir = Path(state_dir)
-        self.policy = policy or ClockPolicy()
+        self.policy = policy or ClockPolicy(
+            tolerance_seconds=REPLACEMENT_CLOCK_TOLERANCE_SECONDS,
+        )
         self._filename = "recovery-proving.sqlite3"
         with self._transaction() as db:
             self._ensure_schema(db)
@@ -512,9 +504,6 @@ class ProvingRecoveryStore:
             if foreign is not None:
                 raise Forbidden("scope not permitted")
             return None
-        created_at = float(row[4])
-        if _utc_now() - created_at > REPLAY_RETENTION_SECONDS:
-            raise RequestIdentityExpired()
         if row[0] != operation or row[1] != digest:
             raise Conflict("request identity is bound to different arguments")
         return row[2], row[3]

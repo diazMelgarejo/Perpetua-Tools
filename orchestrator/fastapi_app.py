@@ -85,6 +85,7 @@ from orchestrator.tiered_pipeline import (
     TRACE_ID_MIN_LENGTH,
     TRACE_ID_PATTERN,
 )
+from orchestrator.coordination.topology_hygiene import sanitize_gossip_tail_events
 from orchestrator.gossip_bus import GossipBus
 from orchestrator.lan_gossip_bridge import _load_peers as _load_gossip_peers
 from orchestrator.tier5_budget import (
@@ -817,10 +818,16 @@ async def gossip_tail(
     limit: int = Query(20, ge=1, le=1000),
     event_type: Optional[str] = Query(None),
 ):
-    """Return newest local gossip events for LAN peer replication."""
+    """Return newest local gossip events for LAN peer replication.
+
+    ``/gossip/tail`` is not a defined export boundary. Rows are still
+    scrubbed with topology hygiene; unclassified payloads are withheld.
+    """
     _require_gossip_auth(request)
     bus = _gossip_bus if _gossip_bus is not None else GossipBus()
-    events = await bus.tail(limit=limit, event_type=event_type)
+    events = sanitize_gossip_tail_events(
+        await bus.tail(limit=limit, event_type=event_type)
+    )
     return {"events": events, "peers": _load_gossip_peers()}
 
 

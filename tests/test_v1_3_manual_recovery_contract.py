@@ -7,6 +7,7 @@ import os
 import signal
 import sqlite3
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -16,9 +17,9 @@ from perpetua.coordination import authority_service
 from perpetua.coordination import manual_recovery_contract as recovery
 from perpetua.coordination import private_authority
 from perpetua.coordination.manual_recovery_contract import (
-    PROPOSED_CLOCK_TOLERANCE_SECONDS,
+    REPLACEMENT_CLOCK_TOLERANCE_SECONDS,
     RECONCILE_SCOPE,
-    REPLAY_RETENTION_SECONDS,
+    REPLAY_RETENTION_MODE,
     WRITE_SCOPE,
     ClockPolicy,
     ProvingRecoveryStore,
@@ -74,8 +75,8 @@ def _worker() -> Any:
 def test_frozen_constants_match_the_decision_packet() -> None:
     """The proving module carries the packet's numeric and error freezes."""
     assert recovery.LIVE_WRITE_PATH_CLOCK_TOLERANCE_SECONDS == 0.0
-    assert PROPOSED_CLOCK_TOLERANCE_SECONDS == 2.0
-    assert REPLAY_RETENTION_SECONDS == 7 * 24 * 60 * 60
+    assert REPLACEMENT_CLOCK_TOLERANCE_SECONDS == 5.0
+    assert REPLAY_RETENTION_MODE == "live_fence"
     assert recovery.STALE_HOLDER_CODE == "stale_holder"
     assert StaleHolder("stale holder").to_dict() == {
         "status": 409,
@@ -84,7 +85,8 @@ def test_frozen_constants_match_the_decision_packet() -> None:
     assert recovery.DISPOSITIONS == {
         "hold", "requeue_same_reservation", "transfer_reservation", "abandon",
     }
-    assert recovery.PENDING_SETH["clock_tolerance_seconds"] == 2.0
+    assert "clock_tolerance_seconds" not in recovery.PENDING_SETH
+    assert recovery.PENDING_SETH["stale_holder_on_live_handle_routes"] is False
     receipt = public_receipt("t", "claim", 1, 2)
     assert receipt["authoritative"] is False
     assert recovery.PUBLIC_RECEIPT_FORBIDDEN.isdisjoint(receipt)
@@ -108,11 +110,11 @@ def test_live_clock_sample_with_zero_tolerance_is_beyond_bound() -> None:
     assert classify_clock_sample(10.0, 10.0, quarantined=False, policy=policy).kind == "equal"
     assert classify_clock_sample(11.0, 10.0, quarantined=False, policy=policy).kind == "forward"
     assert classify_clock_sample(9.0, 10.0, quarantined=False, policy=policy).kind == "beyond_bound"
-    proposed = ClockPolicy(tolerance_seconds=PROPOSED_CLOCK_TOLERANCE_SECONDS)
-    in_bound = classify_clock_sample(9.0, 10.0, quarantined=False, policy=proposed)
+    proposed = ClockPolicy(tolerance_seconds=REPLACEMENT_CLOCK_TOLERANCE_SECONDS)
+    in_bound = classify_clock_sample(5.0, 10.0, quarantined=False, policy=proposed)
     assert in_bound.kind == "in_bound"
     assert in_bound.effective_time == 10.0
-    assert classify_clock_sample(7.9, 10.0, quarantined=False, policy=proposed).kind == "beyond_bound"
+    assert classify_clock_sample(4.9, 10.0, quarantined=False, policy=proposed).kind == "beyond_bound"
 
 
 def test_live_authority_still_uses_strict_clock_and_durable_quarantine(
@@ -141,6 +143,23 @@ def test_live_authority_still_uses_strict_clock_and_durable_quarantine(
     assert restarted.get("task")["state"] == "claimed"
 
 
+def test_live_handle_routes_still_return_conflict_not_stale_holder(
+    tmp_path: Path,
+) -> None:
+    """Seth table only: live renew/complete/fail/release stay ``conflict``."""
+    authority = Authority(tmp_path / "live")
+    authority.add("task")
+    handle = authority.claim("task", "worker")
+    stale = replace(handle, generation=handle.generation + 1)
+    with pytest.raises(Conflict, match="stale acquisition") as caught:
+        authority.complete(stale)
+    assert caught.value.code == "conflict"
+    assert caught.value.code != recovery.STALE_HOLDER_CODE
+    source = Path(private_authority.__file__).read_text(encoding="utf-8")
+    assert "stale_holder" not in source
+    assert "StaleHolder" not in Path(authority_service.__file__).read_text(encoding="utf-8")
+
+
 def test_compat_shims_still_reexport_canonical_cli() -> None:
     """Caller-migration shims remain; V1-3 does not delete them."""
     from orchestrator.coordination import cli as core_cli
@@ -166,7 +185,7 @@ def test_compat_shims_still_reexport_canonical_cli() -> None:
 
 
 def test_authority_service_has_no_recovery_or_replay_route(tmp_path: Path) -> None:
-    """Cutover stays held: the live dispatcher has no recover route."""
+    """Serving activation stays held: the live dispatcher has no recover route."""
     authority = Authority(tmp_path / "live")
     service = authority_service.AuthorityService(authority, authenticate=lambda *_: True)
     service.start()
@@ -206,24 +225,24 @@ def test_atomic_claim_replay_same_principal(tmp_path: Path, monkeypatch: pytest.
         )
 
 
-def test_expired_request_key_refuses_replay_and_reuse(
+def test_replay_retention_is_fence_bound_not_calendar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """After the frozen retention window the key cannot replay or start a new mutation."""
+    """A calendar gap does not expire replay while the live fence still matches."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
     store = ProvingRecoveryStore(tmp_path / "prove")
     store.add("task")
-    store.claim(
+    first = store.claim(
         authenticate=_worker(), credential="tok", request_key="claim-1",
         task_id="task", incarnation="worker-a",
     )
-    clock[0] = 100.0 + REPLAY_RETENTION_SECONDS + 1
-    with pytest.raises(recovery.RequestIdentityExpired):
-        store.claim(
-            authenticate=_worker(), credential="tok", request_key="claim-1",
-            task_id="task", incarnation="worker-a",
-        )
+    clock[0] = 100.0 + 8 * 24 * 60 * 60
+    replayed = store.claim(
+        authenticate=_worker(), credential="tok", request_key="claim-1",
+        task_id="task", incarnation="worker-a",
+    )
+    assert replayed == first
 
 
 def _claimed(store: ProvingRecoveryStore) -> dict[str, Any]:
@@ -389,13 +408,10 @@ def test_stale_holder_fencing_after_renew_or_recovery(
 def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """PENDING SETH default: in-bound samples do not issue acquisitions."""
+    """Seth freeze: in-bound samples do not issue or renew acquisitions."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
-    store = ProvingRecoveryStore(
-        tmp_path / "prove",
-        policy=ClockPolicy(tolerance_seconds=PROPOSED_CLOCK_TOLERANCE_SECONDS),
-    )
+    store = ProvingRecoveryStore(tmp_path / "prove")
     store.add("task")
     handle = _claimed(store)
     clock[0] = 99.0
