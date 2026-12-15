@@ -414,12 +414,35 @@ def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
     store = ProvingRecoveryStore(tmp_path / "prove")
     store.add("task")
     handle = _claimed(store)
+    store.add("other")
     clock[0] = 99.0
     with pytest.raises(ClockRegression, match="in-bound"):
         store.claim(
             authenticate=_worker(), credential="tok", request_key="claim-new",
             task_id="other", incarnation="worker-a",
         )
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="claim-new",
+            task_id="other", incarnation="worker-a",
+        )
+    store.reconcile_clock(
+        authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+        accepted_high_water=101.0, evidence_kind="trusted-ntp",
+    )
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    with store._transaction() as db:
+        assert db.execute(
+            "SELECT previous_high_water, accepted_high_water, evidence_kind FROM clock_reconciliations"
+        ).fetchall() == [(100.0, 101.0, "trusted-ntp")]
+    resumed = store.claim(
+        authenticate=_worker(), credential="tok", request_key="claim-new",
+        task_id="other", incarnation="worker-a",
+    )
+    assert resumed["claimed_at"] == 101.0
+    clock[0] = 99.0
     receipt = store.recover(
         authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
         request_key="rec-hold", task_id="task", disposition="hold",

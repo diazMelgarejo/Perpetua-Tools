@@ -52,6 +52,8 @@ Quoted from [`v1-3-manual-recovery-design.md`](v1-3-manual-recovery-design.md)
 
 The conservative answer already recorded in the #539 packet (now on `main`):
 fence-preserving mutations only; refuse new/renewed acquisitions.
+The proving store keeps the hold across restart and wall-clock catch-up until
+a reconcile-scoped principal records evidence.
 
 ## Replay retention search
 

@@ -15,6 +15,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -204,6 +205,16 @@ class ProvingRecoveryStore:
             "unresolved_effect INTEGER NOT NULL CHECK (unresolved_effect IN (0, 1)))"
         )
         db.execute(
+            "CREATE TABLE IF NOT EXISTS clock_reconciliation_pending "
+            "(id INTEGER PRIMARY KEY CHECK (id=1))"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS clock_reconciliations ("
+            "id INTEGER PRIMARY KEY, principal_id TEXT NOT NULL, "
+            "previous_high_water REAL NOT NULL, accepted_high_water REAL NOT NULL, "
+            "evidence_kind TEXT NOT NULL)"
+        )
+        db.execute(
             "CREATE TABLE IF NOT EXISTS request_replay ("
             "request_key TEXT NOT NULL, principal_id TEXT NOT NULL, "
             "operation TEXT NOT NULL, args_digest TEXT NOT NULL, "
@@ -246,9 +257,15 @@ class ProvingRecoveryStore:
             db.commit()
             raise ClockRegression("queue authority clock moved backward")
         if classified.kind == "in_bound":
+            db.execute("INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1)")
             if not in_bound_mutation_allowed(action, self.policy):
+                db.commit()  # Persist the observation before refusing the acquisition.
                 raise ClockRegression("in-bound clock refuses new acquisitions until reconciled")
             return classified.effective_time
+        if not in_bound_mutation_allowed(action, self.policy) and db.execute(
+            "SELECT 1 FROM clock_reconciliation_pending WHERE id=1"
+        ).fetchone():
+            raise ClockRegression("clock requires reconciliation after in-bound regression")
         if classified.kind == "forward":
             db.execute("UPDATE clock_high_water SET high_water=? WHERE id=1", (sampled,))
         return classified.effective_time
@@ -462,12 +479,12 @@ class ProvingRecoveryStore:
         accepted_high_water: float,
         evidence_kind: str,
     ) -> dict[str, Any]:
-        """Clear quarantine only for a reconcile-scoped principal with evidence."""
-        verify_principal(authenticate, credential, RECONCILE_SCOPE)
+        """Clear quarantine and the pending clock hold with scoped evidence."""
+        principal = verify_principal(authenticate, credential, RECONCILE_SCOPE)
         if not isinstance(evidence_kind, str) or not evidence_kind.strip():
             raise InvalidRequest("reconciliation requires evidence")
-        if accepted_high_water < 0:
-            raise InvalidRequest("accepted_high_water must be nonnegative")
+        if not math.isfinite(accepted_high_water) or accepted_high_water < 0:
+            raise InvalidRequest("accepted_high_water must be finite and nonnegative")
         with self._transaction() as db:
             row = db.execute("SELECT high_water, quarantined FROM clock_high_water WHERE id=1").fetchone()
             previous = float(row[0])
@@ -477,6 +494,13 @@ class ProvingRecoveryStore:
                 "UPDATE clock_high_water SET high_water=?, quarantined=0 WHERE id=1",
                 (accepted_high_water,),
             )
+            db.execute(
+                "INSERT INTO clock_reconciliations "
+                "(principal_id, previous_high_water, accepted_high_water, evidence_kind) "
+                "VALUES (?, ?, ?, ?)",
+                (principal.principal_id, previous, accepted_high_water, evidence_kind),
+            )
+            db.execute("DELETE FROM clock_reconciliation_pending WHERE id=1")
             return {
                 "previous_high_water": previous,
                 "accepted_high_water": accepted_high_water,
