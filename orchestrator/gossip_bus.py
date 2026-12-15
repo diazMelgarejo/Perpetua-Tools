@@ -186,10 +186,11 @@ class GossipBus:
     touch an uninitialized SQLite file.
     """
 
-    def __init__(self, db_path: str | None = None):
-        """Bind the selected database path for lazy initialization."""
+    def __init__(self, db_path: str | None = None, *, embeddings_enabled: bool = True):
+        """Bind the database path and configure optional embedding scheduling."""
         self._db_path = db_path if db_path is not None else resolve_gossip_db_path()
         self._initialized = False
+        self._embeddings_enabled = embeddings_enabled
 
     @property
     def db_path(self) -> str:
@@ -320,7 +321,7 @@ class GossipBus:
 
     def schedule_embedding(self, row_id: int, safe_payload: dict) -> None:
         """Schedule optional embedding after the containing transaction commits."""
-        if len(_pending_embeds) >= _MAX_PENDING:
+        if not self._embeddings_enabled or len(_pending_embeds) >= _MAX_PENDING:
             return
         try:
             loop = asyncio.get_running_loop()

@@ -38,14 +38,16 @@ from orchestrator.heartbeat_monitor import (  # noqa: E402
 )
 
 _WORKER = r'''
+"""Run the suspended rehearsal worker."""
 import asyncio, sys
 from pathlib import Path
 from orchestrator.gossip_bus import GossipBus, cancel_pending_embeddings_for_current_loop
 from orchestrator.coordination.task_queue import queue_claim, queue_complete
 
-async def main():
+async def main() -> None:
+    """Claim, pause, and attempt to complete the rehearsal task."""
     db_path, task_id, effect_path = sys.argv[1], sys.argv[2], sys.argv[3]
-    bus = GossipBus(db_path)
+    bus = GossipBus(db_path, embeddings_enabled=False)
     await queue_claim(bus, task_id, "worker-stop")
     async with bus.connect() as db:
         cursor = await db.execute(
@@ -144,12 +146,13 @@ async def run(out_dir: Path) -> dict:
     }
     db_path = out_dir / "c5a.db"
     effect_file = out_dir / "external_effect.txt"
-    bus = GossipBus(str(db_path))
+    bus = GossipBus(str(db_path), embeddings_enabled=False)
     await bus.init_db()
     await queue_add(bus, "c5a native task", "Phase-1", "NORMAL", "", None)
     snaps = await latest_task_snapshots(bus)
     task_id = next(iter(snaps))
-    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT)}
+    import_paths = (str(REPO_ROOT), os.environ.get("PYTHONPATH", ""))
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, import_paths))}
     proc = await asyncio.create_subprocess_exec(
         sys.executable, "-c", _WORKER, str(db_path), task_id, str(effect_file),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
