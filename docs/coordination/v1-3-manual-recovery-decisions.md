@@ -26,7 +26,7 @@ deployed write path keeps tolerance **zero**.
 | Decision | Frozen value | Rationale |
 | --- | --- | --- |
 | Live write-path clock tolerance | `0` seconds (`LIVE_WRITE_PATH_CLOCK_TOLERANCE_SECONDS`) | Matches `_advance_clock`. Last accepted high-water is preserved. |
-| Replacement bound | `5.0` seconds (`REPLACEMENT_CLOCK_TOLERANCE_SECONDS`) | Dark-proving parameter from the December 15 handoff. The recorded operator decision specifies bounded tolerance with reconciliation. Confirm the numerical bound separately before wiring it live. Keep `Authority._advance_clock` strict through testing and dark qualification. |
+| Replacement bound | `5.0` seconds (`REPLACEMENT_CLOCK_TOLERANCE_SECONDS`) | Seth, 2026-12-15: replacement contract is 5 seconds, not 2.0. Not applied to `Authority._advance_clock` until dark qualification. Live writes stay at zero. |
 | Clock source | Timezone-aware UTC Unix seconds: `datetime.now(timezone.utc).timestamp()`, sampled **inside** `BEGIN IMMEDIATE` | Same source as `_utc_now`. |
 | Effective time | Nondecreasing persisted `high_water`. An in-bound sample does **not** lower it; fencing timestamps use `high_water`. | A behind reading cannot mint a fresher acquisition timestamp. |
 | In-bound operations | Fence-preserving only: complete, fail, release, recover may proceed using effective=`high_water`. **New claim or renew is refused** until reconcile. | Conservative set already defined in this packet (merged PT #539) and in the design receipt: prove which operations remain safe and whether they can issue or renew a usable acquisition before reconcile. Encoded as `fence_preserving_only` / `in_bound_mutation_allowed`. |
@@ -97,15 +97,14 @@ changing live code.
 | --- | --- |
 | Reconcile principal source beyond verifier + `authority:reconcile` | Open |
 | Switching live handle routes from `conflict` to `stale_holder` | Deferred; table above only |
-| Exact production clock bound | Open. The proving value is 5.0 seconds. |
-| Testing and dark qualification of the replacement clock | Held. Live tolerance remains zero until both are complete. |
-| Storage retention and purge for inactive request identities | Open. Preserve key reuse and privacy semantics in the eventual policy. |
+| Testing and dark qualification of the 5s replacement bound | Held. Live tolerance remains zero until both are complete. |
+| Storage retention and purge for inactive request identities | Open. Replay *eligibility* is fence-bound; a calendar purge policy was not found in memory. |
 
 ## Discrepancies (design vs live ledger)
 
 | Topic | This packet | Live `Authority` |
 | --- | --- | --- |
-| Clock tolerance | Replacement proving value 5s | `_advance_clock` has no tolerance; any backward sample quarantines |
+| Clock tolerance | Replacement bound 5s after qualification | `_advance_clock` has no tolerance; any backward sample quarantines |
 | Reconciliation | Operator evidence | No reconcile operation |
 | Principal | Principal-bearing verifier | Boolean `True` |
 | Request identity | Fence-bound replay | `claim` does not persist request identity |
