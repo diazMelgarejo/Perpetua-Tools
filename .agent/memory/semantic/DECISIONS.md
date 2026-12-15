@@ -1480,3 +1480,10 @@ this second binding amendment in the December 15 conversation.
 successful sends. Preserve the November 28 receipt and its original verdict under
 the criteria used then. A latency-budget result contributes evidence to C6. Real-host
 qualification, independent review, and serving authorization are separate gates.
+
+### Decision gate closed — native Windows C6 p95
+
+The operator explicitly closed the scheduled-p95 decision gate. Apply the
+existing 150 ms target and 200 ms inclusive ceiling to the requested RTX 3080
+replay. Record the receipt and any technical blocker. The replay needs no
+renewed authorization or ratification of this policy.

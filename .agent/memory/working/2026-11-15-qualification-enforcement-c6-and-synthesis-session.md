@@ -105,3 +105,15 @@ approved native Windows scheduled-p95 **150 ms target and 200 ms inclusive
 allowance**. Execution scope and qualification need their own records.
 
 [Baseline replay and manual decision procedure](https://github.com/oramasys/oramasys/blob/f68fb01aaeabb11f5e381a7c0254e746f60ba514/docs/closure/c6-windows-baseline-replay.md)
+
+### Closure correction — apply the existing operator decision
+
+The same-host replay remains directed by the operator. This correction
+supersedes the request above for the human operator to act at readback.
+The native Windows scheduled-p95 decision is final. Antigravity checks
+the archived inputs, runs the replay in scope, and reports the receipt
+against the 150 ms target and 200 ms inclusive allowance. Report any
+technical blocker without reopening the policy gate or asking for the
+same replay authorization.
+
+[Current replay and receipt procedure](https://github.com/oramasys/oramasys/blob/972ae8d3fc063e47de68f13c7145a93fd9780b1e/docs/closure/c6-windows-baseline-replay.md)

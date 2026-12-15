@@ -51,5 +51,5 @@ scheduled p95 and successful-send p95, assessed separately.
 [Retained assessment](../../../.agent/memory/working/WIN_MAC_AUTH_RESTORATION_AND_60_DAY_RENEWAL_2026-11-17.md#addendum-12-2026-11-28-c6-service-account-run-executed--assessed)
 
 The same-host C6 replay has its own v2 workload, manifest and operator
-decision record. Run it separately from this v1 C5a rehearsal.
-[Native Windows C6 baseline replay](https://github.com/oramasys/oramasys/blob/f68fb01aaeabb11f5e381a7c0254e746f60ba514/docs/closure/c6-windows-baseline-replay.md)
+final operator decision. Run it separately from this v1 C5a rehearsal.
+[Native Windows C6 baseline replay](https://github.com/oramasys/oramasys/blob/972ae8d3fc063e47de68f13c7145a93fd9780b1e/docs/closure/c6-windows-baseline-replay.md)
