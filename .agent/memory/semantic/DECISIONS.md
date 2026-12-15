@@ -1442,3 +1442,24 @@ key where only an administrator can write it, then move the credential and the s
 The provider-side cap stays the only hard limit.
 
 **Approved by:** operator, 2026-11-29 (signed approvals; older files stop working; password fallback kept).
+
+## 2026-12-15 — C6 native Windows scheduled p95 budget amendment
+
+**Decision.** For native Windows C6, including the service-account context, aim for a
+scheduled p95 of **150 ms or less**. The binding upper limit is **200 ms inclusive**.
+Values above 150 ms and up to 200 ms meet the ceiling and miss the target. This
+amends the November 16 provisional 150 ms scheduled-p95 budget.
+
+**Scope.** Scheduled p95 measures time from scheduled start to completion. The separate
+successful-send p95 gate is 60 ms, the scheduled p99 gate is 250 ms, and the
+Mac/POSIX scheduled p95 budget is 60 ms. Apply the amended ceiling to subsequent
+native Windows C6 assessments. Preserve prior receipts with the criteria used on
+their dates. Real-host evidence, independent review, and serving authorization
+remain separate gates.
+
+**Approval.** The human operator explicitly designated this amendment binding
+in the December 15 conversation, using the wording “150 ms up to 200 ms” for Windows
+p95. This entry applies that wording to the scheduled p95 metric in the preceding
+decision lookup.
+
+[Decision chronology](../working/2026-11-15-qualification-enforcement-c6-and-synthesis-session.md#2026-12-15--operator-amendment)

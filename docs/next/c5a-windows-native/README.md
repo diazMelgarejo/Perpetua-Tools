@@ -43,5 +43,8 @@ A POSIX smoke pass proves the fixture schedule on POSIX. A native Windows
 run must produce its own successful receipt before C5a can be credited there.
 C5a does not qualify C6. The retained Windows C6 service-context run passed
 the 150 ms scheduled p95 gate and missed the 60 ms successful-send p95 gate.
-Reuse that baseline for the next measured C6 design.
+Reuse that baseline for the next measured C6 design. For future runs, use
+the operator-approved 150 ms target and 200 ms ceiling for native Windows
+scheduled p95.
+[Binding C6 decision](../../../.agent/memory/semantic/DECISIONS.md#2026-12-15--c6-native-windows-scheduled-p95-budget-amendment)
 [Retained assessment](../../../.agent/memory/working/WIN_MAC_AUTH_RESTORATION_AND_60_DAY_RENEWAL_2026-11-17.md#addendum-12-2026-11-28-c6-service-account-run-executed--assessed)

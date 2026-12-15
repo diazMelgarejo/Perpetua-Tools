@@ -77,3 +77,12 @@ service-account runs included. The handoff is a dated record and stays unedited;
 still the figure for Mac and POSIX (ratified 2026-11-07). Successful-send p95 (60 ms) and
 scheduled p99 (250 ms) are the same in both. The 150 ms value stays provisional until it is
 re-measured in the service-account context, and it qualifies no run.
+
+## 2026-12-15 — Operator amendment
+
+The operator approved **150 ms as the native Windows scheduled p95 target and
+200 ms inclusive as the binding ceiling**, including the C6 service-account
+context. The dated decisions and receipts above retain their original criteria.
+Use the amended ceiling for subsequent assessments.
+
+[Binding decision](../semantic/DECISIONS.md#2026-12-15--c6-native-windows-scheduled-p95-budget-amendment)
