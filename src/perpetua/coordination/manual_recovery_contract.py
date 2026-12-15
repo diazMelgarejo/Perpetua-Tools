@@ -232,13 +232,22 @@ class ProvingRecoveryStore:
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
-        """Hold the write lock in DELETE journal mode."""
+        """Hold one DELETE-mode write transaction and roll back failed business work."""
         try:
             with closing(self._connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 if db.execute("PRAGMA journal_mode").fetchone()[0].lower() != "delete":
                     raise Unavailable("unsupported proving journal mode")
-                yield db
+                db.execute("SAVEPOINT proving_mutation")
+                try:
+                    yield db
+                except Exception:
+                    if db.in_transaction:
+                        # The newest checkpoint preserves any clock hold or
+                        # quarantine recorded before the failed business writes.
+                        db.execute("ROLLBACK TO proving_mutation")
+                        db.commit()
+                    raise
         except sqlite3.OperationalError as exc:
             if "locked" in str(exc).lower() or "busy" in str(exc).lower():
                 raise Unavailable("proving store is busy") from exc
@@ -254,13 +263,13 @@ class ProvingRecoveryStore:
         )
         if classified.kind == "beyond_bound":
             db.execute("UPDATE clock_high_water SET quarantined=1 WHERE id=1")
-            db.commit()
+            db.execute("SAVEPOINT proving_mutation")
             raise ClockRegression("queue authority clock moved backward")
         if classified.kind == "in_bound":
             db.execute("INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1)")
-            # Persist the observation before later fence/business failures roll back.
-            db.commit()
-            db.execute("BEGIN IMMEDIATE")
+            # A same-named savepoint moves the rollback target without releasing
+            # the outer transaction's write lock.
+            db.execute("SAVEPOINT proving_mutation")
             if not in_bound_mutation_allowed(action, self.policy):
                 raise ClockRegression("in-bound clock refuses new acquisitions until reconciled")
             return classified.effective_time

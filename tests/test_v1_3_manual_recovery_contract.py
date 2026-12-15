@@ -7,6 +7,7 @@ import os
 import signal
 import sqlite3
 import sys
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -501,6 +502,73 @@ def test_in_bound_hold_survives_failed_recover_and_duplicate_add(
             authenticate=_worker(), credential="tok", request_key="claim-after-dup",
             task_id="other", incarnation="worker-a",
         )
+
+
+def test_in_bound_clock_hold_survives_rollback_of_partial_business_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A later write failure preserves the hold and rolls back the partial task."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+
+    def fail_audit(*_args: object) -> None:
+        """Interrupt the mutation after its task and recovery rows were inserted."""
+        raise RuntimeError("synthetic audit failure")
+
+    monkeypatch.setattr(store, "_audit", fail_audit)
+    clock[0] = 99.0
+    with pytest.raises(RuntimeError, match="synthetic audit failure"):
+        store.add("task")
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM recovery_meta").fetchone() == (0,)
+        assert db.execute("SELECT id FROM clock_reconciliation_pending").fetchall() == [(1,)]
+
+
+def test_in_bound_recover_keeps_one_delete_mode_write_transaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Clock classification, the hold, and recovery writes share one guarded lock."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    store.add("task")
+    handle = _claimed(store)
+    original_connect = store._connect
+    statements: list[str] = []
+
+    def connect() -> sqlite3.Connection:
+        """Trace transaction boundaries on the proving connection."""
+        db = original_connect()
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(store, "_connect", connect)
+    clock[0] = 99.0
+    result = store.recover(
+        authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+        request_key="rec-hold", task_id="task", disposition="hold",
+        expected_generation=handle["generation"], expected_version=handle["version"],
+        expected_reservation_version=1,
+    )
+    assert result["disposition"] == "hold"
+    assert statements[:2] == ["BEGIN IMMEDIATE", "PRAGMA journal_mode"]
+    assert [sql for sql in statements if sql.startswith(("BEGIN", "COMMIT"))] == [
+        "BEGIN IMMEDIATE", "COMMIT",
+    ]
+    assert statements[-1] == "COMMIT"
+
+
+def test_proving_mutation_refuses_non_delete_journal_mode(tmp_path: Path) -> None:
+    """The proving write transaction refuses an unsupported journal mode."""
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    with closing(store._connect()) as db:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    with pytest.raises(private_authority.Unavailable, match="unsupported proving journal mode"):
+        store.add("task")
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
 
 
 def test_operator_reconcile_clears_quarantine(
