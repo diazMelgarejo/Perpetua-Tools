@@ -1,5 +1,9 @@
 # Lane 3 design receipt for manual recovery
 
+Frozen numeric and error values live in the sibling
+[design-decision packet](v1-3-manual-recovery-decisions.md). That packet does
+not change this receipt's operator selections or authorize cutover.
+
 PT owns V1-3 under master rows C2/C5. This draft describes the next private-authority change
 for review. Lane 1's service and ledger are present on PT main at `86144db1`. The Lane 1
 stack merged through #528 into #527. The next implementation starts with the merged
