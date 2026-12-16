@@ -41,6 +41,8 @@ the git tree. This receipt is rehearsal evidence, not pin promotion.
 
 A POSIX smoke pass proves the fixture schedule on POSIX. A native Windows
 run must produce its own successful receipt before C5a can be credited there.
+The 2026-12-16 native Windows receipt and its review are in
+[evidence/2026-12-16](evidence/2026-12-16/README.md).
 C5a does not qualify C6. The retained Windows C6 service-context run passed
 the 150 ms scheduled p95 gate and missed the 60 ms successful-send p95 gate.
 Reuse that baseline for the next measured C6 design. For future runs, use
