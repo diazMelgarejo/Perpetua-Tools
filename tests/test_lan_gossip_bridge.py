@@ -424,3 +424,37 @@ async def test_bridge_tail_withholds_recursion_failure_and_keeps_neighbors(
     ]
     events = await bridge.tail(limit=10)
     assert {event["uuid"] for event in events} == {"before", "after"}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_bridge_withheld_local_uuid_blocks_peer_copy_before_limit(tmp_db_path: str) -> None:
+    """Local identity wins even when its row cannot be included in the timeline."""
+    bridge = LanGossipBridge(db_path=tmp_db_path, peers=["http://peer-a.example:8000"])
+    await bridge.init_db()
+    blocked = await bridge.local.emit(
+        "heartbeat", {"kind": "agent_register", "worktree": "unclassified-topology"},
+    )
+    safe = await bridge.local.emit(
+        "heartbeat", {"kind": "task_enqueue", "task_id": "local"},
+    )
+
+    def event(uuid: str, timestamp: int, task: str) -> dict:
+        """Make a portable peer event with a stable logical identity."""
+        return {
+            "row_id": 99, "uuid": uuid, "ts": timestamp, "event_type": "heartbeat",
+            "payload": {"kind": "task_enqueue", "task_id": task},
+        }
+
+    respx.get("http://peer-a.example:8000/gossip/tail").mock(return_value=Response(200, json={
+        "events": [
+            event(blocked, 9999999999, "peer-copy"),
+            event(safe, 9999999998, "peer-local"),
+            event("peer", 9999999997, "peer-first"),
+            event("peer", 9999999996, "peer-last"),
+        ],
+    }))
+    events = await bridge.tail(limit=3, event_type="heartbeat")
+    assert {item["uuid"]: item["payload"]["task_id"] for item in events} == {
+        safe: "local", "peer": "peer-last",
+    }

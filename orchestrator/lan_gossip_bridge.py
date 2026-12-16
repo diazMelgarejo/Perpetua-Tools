@@ -145,12 +145,16 @@ class LanGossipBridge:
         Tail output is always scrubbed. Unclassified topology is withheld.
         The local SQLite store is not rewritten.
         """
-        local_events = sanitize_gossip_tail_events(
-            await self.local.tail(limit=limit, event_type=event_type)
-        )
+        raw_local_events = await self.local.tail(limit=limit, event_type=event_type)
+        local_events = sanitize_gossip_tail_events(raw_local_events)
         if not self.peers:
             return local_events
 
+        # A withheld local row still owns its UUID.
+        local_uuids = {
+            uuid for event in raw_local_events
+            if isinstance(event, dict) and isinstance(uuid := event.get("uuid"), str)
+        }
         peer_events: list[dict] = []
         params: dict[str, Any] = {"limit": limit}
         if event_type:
@@ -183,13 +187,8 @@ class LanGossipBridge:
 
         # Deduplicate by globally unique uuid (not local-only row_id).
         # Local events win on collision (authoritative durability).
-        merged: dict[str, dict] = {}
-        for ev in peer_events:
-            if ev.get("uuid"):
-                merged[ev["uuid"]] = ev
-        for ev in local_events:
-            if ev.get("uuid"):
-                merged[ev["uuid"]] = ev
+        merged = {event["uuid"]: event for event in peer_events if event["uuid"] not in local_uuids}
+        merged.update((event["uuid"], event) for event in local_events)
         return sorted(
             merged.values(),
             key=lambda e: (e.get("ts", 0), e.get("row_id", 0)),
