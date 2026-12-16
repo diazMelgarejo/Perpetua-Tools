@@ -230,31 +230,27 @@ class ProvingRecoveryStore:
             file_label="recovery proving ledger", timeout=30,
         )
 
+    @staticmethod
+    def _begin_write(db: sqlite3.Connection) -> None:
+        """Acquire the write lock and require DELETE journal mode."""
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("PRAGMA journal_mode").fetchone()[0].lower() != "delete":
+            raise Unavailable("unsupported proving journal mode")
+
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
-        """Hold one DELETE-mode write transaction and roll back failed business work."""
+        """Run business work in a checked write transaction."""
         try:
             with closing(self._connect()) as db, db:
-                db.execute("BEGIN IMMEDIATE")
-                if db.execute("PRAGMA journal_mode").fetchone()[0].lower() != "delete":
-                    raise Unavailable("unsupported proving journal mode")
-                db.execute("SAVEPOINT proving_mutation")
-                try:
-                    yield db
-                except Exception:
-                    if db.in_transaction:
-                        # The newest checkpoint preserves any clock hold or
-                        # quarantine recorded before the failed business writes.
-                        db.execute("ROLLBACK TO proving_mutation")
-                        db.commit()
-                    raise
+                self._begin_write(db)
+                yield db
         except sqlite3.OperationalError as exc:
             if "locked" in str(exc).lower() or "busy" in str(exc).lower():
                 raise Unavailable("proving store is busy") from exc
             raise
 
-    def _clock(self, db: sqlite3.Connection, action: str) -> float:
-        """Advance or classify the clock under the write lock without lowering high-water."""
+    def _clock(self, db: sqlite3.Connection, action: str) -> float | None:
+        """Return the effective time, or None when the caller must recheck its inputs."""
         sampled = _utc_now()
         row = db.execute("SELECT high_water, quarantined FROM clock_high_water WHERE id=1").fetchone()
         high_water, quarantined = float(row[0]), bool(row[1])
@@ -263,17 +259,25 @@ class ProvingRecoveryStore:
         )
         if classified.kind == "beyond_bound":
             db.execute("UPDATE clock_high_water SET quarantined=1 WHERE id=1")
-            db.execute("SAVEPOINT proving_mutation")
+            db.commit()
             raise ClockRegression("queue authority clock moved backward")
+
+        allowed = in_bound_mutation_allowed(action, self.policy)
         if classified.kind == "in_bound":
-            db.execute("INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1)")
-            # A same-named savepoint moves the rollback target without releasing
-            # the outer transaction's write lock.
-            db.execute("SAVEPOINT proving_mutation")
-            if not in_bound_mutation_allowed(action, self.policy):
+            inserted = db.execute(
+                "INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1)"
+            ).rowcount
+            if inserted:
+                # A whole-transaction rollback must leave the observation durable.
+                db.commit()
+            if not allowed:
                 raise ClockRegression("in-bound clock refuses new acquisitions until reconciled")
+            if inserted:
+                self._begin_write(db)
+                return None
             return classified.effective_time
-        if not in_bound_mutation_allowed(action, self.policy) and db.execute(
+
+        if not allowed and db.execute(
             "SELECT 1 FROM clock_reconciliation_pending WHERE id=1"
         ).fetchone():
             raise ClockRegression("clock requires reconciliation after in-bound regression")
@@ -286,7 +290,8 @@ class ProvingRecoveryStore:
         if not isinstance(task_id, str) or not task_id.strip():
             raise InvalidRequest("task_id must not be empty")
         with self._transaction() as db:
-            now = self._clock(db, "add")
+            while (now := self._clock(db, "add")) is None:
+                continue
             db.execute(
                 "INSERT INTO tasks (id, state, generation, version, claim_id, incarnation, claimed_at) "
                 "VALUES (?, 'queued', 0, 1, NULL, NULL, NULL)",
@@ -338,11 +343,14 @@ class ProvingRecoveryStore:
         args = {"task_id": task_id, "incarnation": incarnation}
         digest = canonical_args_digest(args)
         with self._transaction() as db:
-            replayed = self._replay(db, principal.principal_id, request_key, "claim", digest)
-            if replayed is not None:
-                self._recheck_claim_fence(db, replayed)
-                return json.loads(replayed[0])
-            now = self._clock(db, "claim")
+            while True:
+                replayed = self._replay(db, principal.principal_id, request_key, "claim", digest)
+                if replayed is not None:
+                    self._recheck_claim_fence(db, replayed)
+                    return json.loads(replayed[0])
+                now = self._clock(db, "claim")
+                if now is not None:
+                    break
             row = db.execute(
                 "SELECT state, generation, version FROM tasks WHERE id=?", (task_id,),
             ).fetchone()
@@ -410,10 +418,13 @@ class ProvingRecoveryStore:
         }
         digest = canonical_args_digest(args)
         with self._transaction() as db:
-            replayed = self._replay(db, principal.principal_id, request_key, "recover", digest)
-            if replayed is not None:
-                return json.loads(replayed[1])
-            now = self._clock(db, "recover")
+            while True:
+                replayed = self._replay(db, principal.principal_id, request_key, "recover", digest)
+                if replayed is not None:
+                    return json.loads(replayed[1])
+                now = self._clock(db, "recover")
+                if now is not None:
+                    break
             row = db.execute(
                 "SELECT t.state, t.generation, t.version, t.claim_id, m.reservation_recipient, "
                 "m.reservation_version, m.retry_budget, m.unresolved_effect "

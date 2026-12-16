@@ -526,10 +526,10 @@ def test_in_bound_clock_hold_survives_rollback_of_partial_business_write(
         assert db.execute("SELECT id FROM clock_reconciliation_pending").fetchall() == [(1,)]
 
 
-def test_in_bound_recover_keeps_one_delete_mode_write_transaction(
+def test_in_bound_recover_guards_and_rechecks_the_new_transaction(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Clock classification, the hold, and recovery writes share one guarded lock."""
+    """Each write transaction checks its journal mode and clock under lock."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
     store = ProvingRecoveryStore(tmp_path / "prove")
@@ -553,11 +553,43 @@ def test_in_bound_recover_keeps_one_delete_mode_write_transaction(
         expected_reservation_version=1,
     )
     assert result["disposition"] == "hold"
-    assert statements[:2] == ["BEGIN IMMEDIATE", "PRAGMA journal_mode"]
-    assert [sql for sql in statements if sql.startswith(("BEGIN", "COMMIT"))] == [
-        "BEGIN IMMEDIATE", "COMMIT",
+    assert [sql for sql in statements if sql in {"BEGIN IMMEDIATE", "PRAGMA journal_mode", "COMMIT"}] == [
+        "BEGIN IMMEDIATE", "PRAGMA journal_mode", "COMMIT",
+        "BEGIN IMMEDIATE", "PRAGMA journal_mode", "COMMIT",
     ]
-    assert statements[-1] == "COMMIT"
+    restart = statements.index("COMMIT")
+    assert any("SELECT high_water, quarantined" in sql for sql in statements[restart + 1:])
+    assert any("FROM request_replay" in sql for sql in statements[restart + 1:])
+
+
+def test_in_bound_hold_survives_sqlite_rolling_back_the_transaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A SQLite-aborted business transaction leaves the clock hold durable."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    state_dir = tmp_path / "prove"
+    store = ProvingRecoveryStore(state_dir)
+    store.add("queued")
+    with closing(store._connect()) as db, db:
+        db.execute(
+            "CREATE TRIGGER abort_task_insert BEFORE INSERT ON tasks "
+            "BEGIN SELECT RAISE(ROLLBACK, 'fixture business failure'); END"
+        )
+
+    clock[0] = 99.0
+    with pytest.raises(sqlite3.IntegrityError, match="fixture business failure"):
+        store.add("failed")
+
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(state_dir)
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT id FROM tasks").fetchall() == [("queued",)]
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="after-abort",
+            task_id="queued", incarnation="worker-a",
+        )
 
 
 def test_proving_mutation_refuses_non_delete_journal_mode(tmp_path: Path) -> None:
