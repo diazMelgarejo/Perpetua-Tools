@@ -1,0 +1,22 @@
+{
+  "cleanup_holds": true,
+  "cleanup_released_count": 0,
+  "external_effect": "COMMITTED",
+  "holder_unchanged": true,
+  "os_name": "nt",
+  "other_name_reclaim": "LOST_RACE",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "product_v2_called": false,
+  "python": "3.13.18",
+  "reclaim_lost_race": true,
+  "same_name_reclaim": "LOST_RACE",
+  "schedule": "claim-suspend-dead-cleanup-reclaim-resume-complete",
+  "sqlite_version": "3.55.0",
+  "status": "PASS",
+  "suspend_api": "NtSuspendProcess",
+  "task_status": "completed",
+  "worker_exit": 0,
+  "worker_status": "DEAD",
+  "worker_stderr_present": false,
+  "worker_suspended": true
+}

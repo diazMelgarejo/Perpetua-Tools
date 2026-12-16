@@ -7,6 +7,8 @@ import os
 import signal
 import sqlite3
 import sys
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -16,9 +18,9 @@ from perpetua.coordination import authority_service
 from perpetua.coordination import manual_recovery_contract as recovery
 from perpetua.coordination import private_authority
 from perpetua.coordination.manual_recovery_contract import (
-    PROPOSED_CLOCK_TOLERANCE_SECONDS,
+    REPLACEMENT_CLOCK_TOLERANCE_SECONDS,
     RECONCILE_SCOPE,
-    REPLAY_RETENTION_SECONDS,
+    REPLAY_RETENTION_MODE,
     WRITE_SCOPE,
     ClockPolicy,
     ProvingRecoveryStore,
@@ -74,8 +76,8 @@ def _worker() -> Any:
 def test_frozen_constants_match_the_decision_packet() -> None:
     """The proving module carries the packet's numeric and error freezes."""
     assert recovery.LIVE_WRITE_PATH_CLOCK_TOLERANCE_SECONDS == 0.0
-    assert PROPOSED_CLOCK_TOLERANCE_SECONDS == 2.0
-    assert REPLAY_RETENTION_SECONDS == 7 * 24 * 60 * 60
+    assert REPLACEMENT_CLOCK_TOLERANCE_SECONDS == 5.0
+    assert REPLAY_RETENTION_MODE == "live_fence"
     assert recovery.STALE_HOLDER_CODE == "stale_holder"
     assert StaleHolder("stale holder").to_dict() == {
         "status": 409,
@@ -84,7 +86,8 @@ def test_frozen_constants_match_the_decision_packet() -> None:
     assert recovery.DISPOSITIONS == {
         "hold", "requeue_same_reservation", "transfer_reservation", "abandon",
     }
-    assert recovery.PENDING_SETH["clock_tolerance_seconds"] == 2.0
+    assert "clock_tolerance_seconds" not in recovery.PENDING_SETH
+    assert recovery.PENDING_SETH["stale_holder_on_live_handle_routes"] is False
     receipt = public_receipt("t", "claim", 1, 2)
     assert receipt["authoritative"] is False
     assert recovery.PUBLIC_RECEIPT_FORBIDDEN.isdisjoint(receipt)
@@ -108,11 +111,11 @@ def test_live_clock_sample_with_zero_tolerance_is_beyond_bound() -> None:
     assert classify_clock_sample(10.0, 10.0, quarantined=False, policy=policy).kind == "equal"
     assert classify_clock_sample(11.0, 10.0, quarantined=False, policy=policy).kind == "forward"
     assert classify_clock_sample(9.0, 10.0, quarantined=False, policy=policy).kind == "beyond_bound"
-    proposed = ClockPolicy(tolerance_seconds=PROPOSED_CLOCK_TOLERANCE_SECONDS)
-    in_bound = classify_clock_sample(9.0, 10.0, quarantined=False, policy=proposed)
+    proposed = ClockPolicy(tolerance_seconds=REPLACEMENT_CLOCK_TOLERANCE_SECONDS)
+    in_bound = classify_clock_sample(5.0, 10.0, quarantined=False, policy=proposed)
     assert in_bound.kind == "in_bound"
     assert in_bound.effective_time == 10.0
-    assert classify_clock_sample(7.9, 10.0, quarantined=False, policy=proposed).kind == "beyond_bound"
+    assert classify_clock_sample(4.9, 10.0, quarantined=False, policy=proposed).kind == "beyond_bound"
 
 
 def test_live_authority_still_uses_strict_clock_and_durable_quarantine(
@@ -141,6 +144,23 @@ def test_live_authority_still_uses_strict_clock_and_durable_quarantine(
     assert restarted.get("task")["state"] == "claimed"
 
 
+def test_live_handle_routes_still_return_conflict_not_stale_holder(
+    tmp_path: Path,
+) -> None:
+    """Seth table only: live renew/complete/fail/release stay ``conflict``."""
+    authority = Authority(tmp_path / "live")
+    authority.add("task")
+    handle = authority.claim("task", "worker")
+    stale = replace(handle, generation=handle.generation + 1)
+    with pytest.raises(Conflict, match="stale acquisition") as caught:
+        authority.complete(stale)
+    assert caught.value.code == "conflict"
+    assert caught.value.code != recovery.STALE_HOLDER_CODE
+    source = Path(private_authority.__file__).read_text(encoding="utf-8")
+    assert "stale_holder" not in source
+    assert "StaleHolder" not in Path(authority_service.__file__).read_text(encoding="utf-8")
+
+
 def test_compat_shims_still_reexport_canonical_cli() -> None:
     """Caller-migration shims remain; V1-3 does not delete them."""
     from orchestrator.coordination import cli as core_cli
@@ -166,7 +186,7 @@ def test_compat_shims_still_reexport_canonical_cli() -> None:
 
 
 def test_authority_service_has_no_recovery_or_replay_route(tmp_path: Path) -> None:
-    """Cutover stays held: the live dispatcher has no recover route."""
+    """Serving activation stays held: the live dispatcher has no recover route."""
     authority = Authority(tmp_path / "live")
     service = authority_service.AuthorityService(authority, authenticate=lambda *_: True)
     service.start()
@@ -206,24 +226,24 @@ def test_atomic_claim_replay_same_principal(tmp_path: Path, monkeypatch: pytest.
         )
 
 
-def test_expired_request_key_refuses_replay_and_reuse(
+def test_replay_retention_is_fence_bound_not_calendar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """After the frozen retention window the key cannot replay or start a new mutation."""
+    """A calendar gap does not expire replay while the live fence still matches."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
     store = ProvingRecoveryStore(tmp_path / "prove")
     store.add("task")
-    store.claim(
+    first = store.claim(
         authenticate=_worker(), credential="tok", request_key="claim-1",
         task_id="task", incarnation="worker-a",
     )
-    clock[0] = 100.0 + REPLAY_RETENTION_SECONDS + 1
-    with pytest.raises(recovery.RequestIdentityExpired):
-        store.claim(
-            authenticate=_worker(), credential="tok", request_key="claim-1",
-            task_id="task", incarnation="worker-a",
-        )
+    clock[0] = 100.0 + 8 * 24 * 60 * 60
+    replayed = store.claim(
+        authenticate=_worker(), credential="tok", request_key="claim-1",
+        task_id="task", incarnation="worker-a",
+    )
+    assert replayed == first
 
 
 def _claimed(store: ProvingRecoveryStore) -> dict[str, Any]:
@@ -354,7 +374,7 @@ def test_worker_cannot_reconcile_or_recover(tmp_path: Path, monkeypatch: pytest.
     with pytest.raises(private_authority.Forbidden):
         store.reconcile_clock(
             authenticate=_worker(), credential="tok",
-            accepted_high_water=20.0, evidence_kind="trusted-ntp",
+            accepted_high_water=20.0, evidence_kind="trusted-ntp", incident_id="ignored",
         )
 
 
@@ -389,21 +409,42 @@ def test_stale_holder_fencing_after_renew_or_recovery(
 def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """PENDING SETH default: in-bound samples do not issue acquisitions."""
+    """Seth freeze: in-bound samples do not issue or renew acquisitions."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
-    store = ProvingRecoveryStore(
-        tmp_path / "prove",
-        policy=ClockPolicy(tolerance_seconds=PROPOSED_CLOCK_TOLERANCE_SECONDS),
-    )
+    store = ProvingRecoveryStore(tmp_path / "prove")
     store.add("task")
     handle = _claimed(store)
+    store.add("other")
     clock[0] = 99.0
     with pytest.raises(ClockRegression, match="in-bound"):
         store.claim(
             authenticate=_worker(), credential="tok", request_key="claim-new",
             task_id="other", incarnation="worker-a",
         )
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="claim-new",
+            task_id="other", incarnation="worker-a",
+        )
+    store.reconcile_clock(
+        authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+        accepted_high_water=101.0, evidence_kind="trusted-ntp",
+        incident_id=store.inspect_clock_incident(authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op")["incident_id"],
+    )
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    with store._transaction() as db:
+        assert db.execute(
+            "SELECT previous_high_water, accepted_high_water, evidence_kind FROM clock_reconciliations"
+        ).fetchall() == [(100.0, 101.0, "trusted-ntp")]
+    resumed = store.claim(
+        authenticate=_worker(), credential="tok", request_key="claim-new",
+        task_id="other", incarnation="worker-a",
+    )
+    assert resumed["claimed_at"] == 101.0
+    clock[0] = 99.0
     receipt = store.recover(
         authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
         request_key="rec-hold", task_id="task", disposition="hold",
@@ -421,6 +462,167 @@ def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
         )
 
 
+def test_in_bound_hold_survives_failed_recover_and_refuses_add(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hold survives a stale fence and blocks new queue entries through catch-up."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove-recover")
+    store.add("task")
+    handle = _claimed(store)
+    store.add("other")
+    clock[0] = 99.0
+    with pytest.raises(StaleHolder, match="stale holder"):
+        store.recover(
+            authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+            request_key="bad-rec", task_id="task", disposition="hold",
+            expected_generation=handle["generation"],
+            expected_version=handle["version"] + 1,
+            expected_reservation_version=1,
+        )
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove-recover")
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="claim-after-stale",
+            task_id="other", incarnation="worker-a",
+        )
+
+    clock[0] = 100.0
+    store = ProvingRecoveryStore(tmp_path / "prove-add")
+    store.add("task")
+    clock[0] = 97.0
+    with pytest.raises(ClockRegression, match="in-bound"):
+        store.add("other")
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove-add")
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT id FROM tasks").fetchall() == [("task",)]
+        assert db.execute("SELECT COUNT(*) FROM audit").fetchone() == (1,)
+        assert db.execute("SELECT COUNT(*) FROM outbox").fetchone() == (1,)
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.add("other")
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="claim-after-add-refusal",
+            task_id="other", incarnation="worker-a",
+        )
+
+
+def test_in_bound_clock_hold_survives_rollback_of_partial_business_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A later write failure preserves the hold and rolls back the task update."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+
+    store.add("task")
+    handle = _claimed(store)
+
+    def fail_audit(*_args: object) -> None:
+        """Interrupt the mutation after the unresolved effect flag was written."""
+        raise RuntimeError("synthetic audit failure")
+
+    monkeypatch.setattr(store, "_audit", fail_audit)
+    clock[0] = 99.0
+    with pytest.raises(RuntimeError, match="synthetic audit failure"):
+        store.recover(
+            authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+            request_key="rollback", task_id="task", disposition="hold",
+            expected_generation=handle["generation"], expected_version=handle["version"],
+            expected_reservation_version=1,
+        )
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (1,)
+        assert db.execute("SELECT unresolved_effect FROM proving_recovery_meta").fetchone() == (0,)
+        assert db.execute("SELECT id FROM clock_reconciliation_pending").fetchall() == [(1,)]
+
+
+def test_in_bound_recover_guards_and_rechecks_the_new_transaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each write transaction checks its journal mode and clock under lock."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    store.add("task")
+    handle = _claimed(store)
+    original_connect = store._connect
+    statements: list[str] = []
+
+    def connect() -> sqlite3.Connection:
+        """Trace transaction boundaries on the proving connection."""
+        db = original_connect()
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(store, "_connect", connect)
+    clock[0] = 99.0
+    result = store.recover(
+        authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+        request_key="rec-hold", task_id="task", disposition="hold",
+        expected_generation=handle["generation"], expected_version=handle["version"],
+        expected_reservation_version=1,
+    )
+    assert result["disposition"] == "hold"
+    assert [sql for sql in statements if sql in {"BEGIN IMMEDIATE", "PRAGMA journal_mode", "COMMIT"}] == [
+        "BEGIN IMMEDIATE", "PRAGMA journal_mode", "COMMIT",
+        "BEGIN IMMEDIATE", "PRAGMA journal_mode", "COMMIT",
+    ]
+    restart = statements.index("COMMIT")
+    assert any("SELECT high_water, quarantined" in sql for sql in statements[restart + 1:])
+    assert any("FROM request_replay" in sql for sql in statements[restart + 1:])
+
+
+def test_in_bound_hold_survives_sqlite_rolling_back_the_transaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A SQLite-aborted business transaction leaves the clock hold durable."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    state_dir = tmp_path / "prove"
+    store = ProvingRecoveryStore(state_dir)
+    store.add("task")
+    handle = _claimed(store)
+    with closing(store._connect()) as db, db:
+        db.execute(
+            "CREATE TRIGGER abort_task_insert BEFORE UPDATE ON proving_recovery_meta "
+            "BEGIN SELECT RAISE(ROLLBACK, 'fixture business failure'); END"
+        )
+
+    clock[0] = 99.0
+    with pytest.raises(sqlite3.IntegrityError, match="fixture business failure"):
+        store.recover(
+            authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+            request_key="rollback", task_id="task", disposition="hold",
+            expected_generation=handle["generation"], expected_version=handle["version"],
+            expected_reservation_version=1,
+        )
+
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(state_dir)
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT id FROM tasks").fetchall() == [("task",)]
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.claim(
+            authenticate=_worker(), credential="tok", request_key="after-abort",
+            task_id="task", incarnation="worker-a",
+        )
+
+
+def test_proving_mutation_refuses_non_delete_journal_mode(tmp_path: Path) -> None:
+    """The proving write transaction refuses an unsupported journal mode."""
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    with closing(store._connect()) as db:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    with pytest.raises(private_authority.Unavailable, match="unsupported proving journal mode"):
+        store.add("task")
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
+
+
 def test_operator_reconcile_clears_quarantine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -433,14 +635,15 @@ def test_operator_reconcile_clears_quarantine(
     with pytest.raises(ClockRegression):
         store.add("other")
     operator = _operator(WRITE_SCOPE, RECONCILE_SCOPE)
+    incident_id = store.inspect_clock_incident(authenticate=operator, credential="op")["incident_id"]
     with pytest.raises(private_authority.InvalidRequest, match="step backward"):
         store.reconcile_clock(
             authenticate=operator, credential="op", accepted_high_water=10.0,
-            evidence_kind="trusted-ntp",
+            evidence_kind="trusted-ntp", incident_id=incident_id,
         )
     store.reconcile_clock(
         authenticate=operator, credential="op", accepted_high_water=100.0,
-        evidence_kind="trusted-ntp",
+        evidence_kind="trusted-ntp", incident_id=incident_id,
     )
     clock[0] = 110.0
     store.add("other")
@@ -543,3 +746,85 @@ def test_public_receipt_and_outbox_omit_private_material(
     assert "secret-request-key" not in dumped
     assert "tok" not in dumped
     assert all(item["authoritative"] is False for item in payloads)
+
+
+def test_reconciliation_replays_old_receipt_and_preserves_new_incident(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A committed receipt is idempotent, including across a later quarantine."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    store.add("task")
+    operator = _operator(WRITE_SCOPE, RECONCILE_SCOPE)
+
+    def inspect() -> dict[str, Any]:
+        """Fetch the fixture incident as the scoped operator."""
+        incident = store.inspect_clock_incident(authenticate=operator, credential="op")
+        assert incident is not None
+        return incident
+
+    def reconcile(incident_id: str, evidence_kind: str = "ntp") -> dict[str, Any]:
+        """Submit matching fixture evidence for the specified incident."""
+        return store.reconcile_clock(
+            authenticate=operator, credential="op", incident_id=incident_id,
+            accepted_high_water=100.0, evidence_kind=evidence_kind,
+        )
+
+    clock[0] = 97.0
+    with pytest.raises(ClockRegression):
+        store.add("other")
+    first = inspect()
+    receipt = reconcile(first["incident_id"])
+
+    with pytest.raises(ClockRegression):
+        store.add("other")
+    second = inspect()
+    assert first["high_water"] == second["high_water"]
+    assert second["incident_id"] != first["incident_id"]
+    assert reconcile(first["incident_id"]) == receipt
+    with pytest.raises(Conflict, match="differs"):
+        reconcile(first["incident_id"], "other-evidence")
+    assert inspect() == second
+
+    clock[0] = 90.0
+    with pytest.raises(ClockRegression):
+        store.add("other")
+    third = inspect()
+    assert third["quarantined"]
+    assert third["incident_id"] != second["incident_id"]
+    with pytest.raises(Conflict, match="no longer current"):
+        reconcile(second["incident_id"])
+    assert inspect() == third
+
+
+def test_proving_ledger_upgrade_preserves_hold_and_excludes_old_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The upgraded ledger keeps its hold and requires the new proving writer."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    store.add("task")
+    clock[0] = 97.0
+    with pytest.raises(ClockRegression):
+        store.add("other")
+
+    with closing(store._connect()) as db, db:
+        db.execute("ALTER TABLE proving_recovery_meta RENAME TO recovery_meta")
+        db.execute("ALTER TABLE proving_clock_high_water RENAME TO clock_high_water")
+        db.execute("ALTER TABLE clock_reconciliation_pending DROP COLUMN incident_id")
+
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    assert store.get("task")["state"] == "queued"
+    operator = _operator(RECONCILE_SCOPE)
+    incident = store.inspect_clock_incident(authenticate=operator, credential="op")
+    assert incident and incident["incident_id"] and incident["high_water"] == 100.0
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        _claimed(store)
+    with store._transaction() as db:
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {"recovery_meta", "clock_high_water"}.isdisjoint(tables)
+        with pytest.raises(private_authority.SchemaUnavailable):
+            private_authority._initialize_schema(db, now=clock[0])

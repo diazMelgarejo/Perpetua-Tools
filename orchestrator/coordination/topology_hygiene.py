@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import os
 import re
 import sqlite3
@@ -189,6 +190,52 @@ def sanitize_topology(payload: Any) -> Optional[dict[str, Any]]:
     if _contains_pattern(result, _LEGACY_MENTION_RE):
         return None
     return result
+
+
+def sanitize_gossip_tail_event(event: Any) -> Optional[dict[str, Any]]:
+    """Return a LAN-safe copy of one ``/gossip/tail`` event, or None to withhold it.
+
+    ``/gossip/tail`` is not a defined export boundary, but its output is always
+    scrubbed with ``portable_payload`` (legacy labels redacted; unclassified
+    topology and residual private-looking paths blocked). The raw store is not
+    rewritten.
+    """
+    if not isinstance(event, dict):
+        return None
+    uuid = event.get("uuid")
+    event_type = event.get("event_type")
+    if any(not isinstance(value, str) or re.fullmatch(r"[A-Za-z0-9_.-]+", value) is None
+           for value in (uuid, event_type)):
+        return None
+    row_id = event.get("row_id", 0)
+    timestamp = event.get("ts", 0)
+    if type(row_id) is not int or type(timestamp) not in (int, float):
+        return None
+    if isinstance(timestamp, float) and not math.isfinite(timestamp):
+        return None
+    try:
+        safe_payload = portable_payload(event.get("payload"))
+    except RecursionError:
+        return None
+    if safe_payload is None:
+        return None
+    sanitized = {"uuid": uuid, "event_type": event_type, "payload": safe_payload}
+    for key in ("row_id", "ts"):
+        if key in event:
+            sanitized[key] = event[key]
+    return sanitized
+
+
+def sanitize_gossip_tail_events(events: Any) -> list[dict[str, Any]]:
+    """Scrub a tail list; drop unclassified or unsanitizable rows (fail closed)."""
+    if not isinstance(events, list):
+        return []
+    kept: list[dict[str, Any]] = []
+    for event in events:
+        sanitized = sanitize_gossip_tail_event(event)
+        if sanitized is not None:
+            kept.append(sanitized)
+    return kept
 
 
 def portable_payload(payload: Any) -> Optional[dict[str, Any]]:

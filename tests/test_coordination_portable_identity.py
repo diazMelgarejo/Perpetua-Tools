@@ -37,6 +37,7 @@ from orchestrator.coordination.topology_hygiene import (
     inventory_episodic,
     inventory_topology,
     portable_payload,
+    sanitize_gossip_tail_events,
 )
 from orchestrator.gossip_bus import GossipBus
 
@@ -440,6 +441,36 @@ def test_inventory_cli_prints_counts_only(tmp_path: Path) -> None:
     for forbidden in _FORBIDDEN:
         assert forbidden not in out
     assert json.loads(out)["private_path_rows"] == 1
+
+
+async def test_raw_gossip_bus_tail_keeps_store_rows(tmp_path: Path) -> None:
+    """Local GossipBus.tail is not the LAN path and does not rewrite the store."""
+    bus = GossipBus(str(tmp_path / "raw.db"))
+    await bus.init_db()
+    await bus.emit("heartbeat", {
+        "kind": "agent_register", "worktree": _UNCLASSIFIED_LABEL,
+    })
+    events = await bus.tail(limit=10, event_type="heartbeat")
+    assert events[0]["payload"]["worktree"] == _UNCLASSIFIED_LABEL
+
+
+def test_gossip_tail_sanitizer_blocks_unclassified_and_scrubs_legacy() -> None:
+    """Tail rows with unclassified topology are withheld; legacy labels redact."""
+    events = [
+        {"uuid": "a", "event_type": "heartbeat", "payload": {"kind": "k", "worktree": _LEGACY_LABEL, "notes": "n"}},
+        {"uuid": "b", "event_type": "heartbeat", "payload": {"kind": "k", "worktree": _UNCLASSIFIED_LABEL}},
+        {"uuid": "c", "event_type": "heartbeat", "payload": {"kind": "task_enqueue", "task_id": "t1"}},
+        {"uuid": "invalid-payload", "event_type": "heartbeat", "payload": []},
+        {"uuid": "invalid-time", "event_type": "heartbeat", "ts": "unknown", "payload": {}},
+        "not-a-dict",
+    ]
+    kept = sanitize_gossip_tail_events(events)
+    dumped = json.dumps(kept)
+    for forbidden in _FORBIDDEN:
+        assert forbidden not in dumped
+    uuids = [row["uuid"] for row in kept]
+    assert uuids == ["a", "c"]
+    assert kept[0]["payload"]["worktree"] == LEGACY_REDACTED
 
 
 def test_inventory_reads_the_store_without_writing(tmp_path: Path) -> None:

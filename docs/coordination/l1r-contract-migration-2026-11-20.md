@@ -20,8 +20,9 @@ schedule (pause past DEAD, manual cleanup, reclaim attempt, SIGCONT) is in
 `tests/test_l1r_cleanup_runtime_race.py`. That schedule drains pending
 embedding work first so the stopped process does not keep a SQLite lock;
 otherwise heartbeat cleanup surfaces `database is locked` instead of HOLDS.
-Native Windows qualification and the generation-backed schedule remain
-outstanding. The new
+Native Windows C5a rehearsal (operator-run, not CI) lives at
+[`docs/next/c5a-windows-native/README.md`](../next/c5a-windows-native/README.md).
+The generation-backed schedule remains outstanding. The new
 private authority, admission, protected-writer closure, deployment and rollback
 are outside this bounded change. Existing L-1a safety checks do not prove a
 silent process has stopped. No claim is made that the preliminary hold fences

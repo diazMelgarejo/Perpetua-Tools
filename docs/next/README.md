@@ -65,6 +65,7 @@ of open work across both repos"):
 | `2026-07-24-plan-windows-acl-alphaclaw-tls-proxy.md` | Windows ACL enforcement for the AlphaClaw TLS cert/key store | Historical implementation plan; code is merged, but real Windows validation remains an operator gate |
 | `2026-08-11-model-registry-provenance.md` | Provider model-ID evidence and update gate | Tier-5 configuration source record; publication remains blocked until its independent review gates close |
 | `2026-08-14-operational-work-disposition.md` | Current operational queue | **ACTIVE**; seven workstreams, exit gates, and explicit v2 deferrals |
+| `c5a-windows-native/README.md` | Native Windows C5a cleanup/reclaim/resume rehearsal | **Operator-run** v1 queue evidence; not CI and not product v2 |
 
 Related Phase 0 ontology (STM/swarm — **not** coordination Phase 0F):
 [`../phase-0-specifications/README.md`](../phase-0-specifications/README.md).

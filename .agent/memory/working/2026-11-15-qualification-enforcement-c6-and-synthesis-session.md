@@ -77,3 +77,72 @@ service-account runs included. The handoff is a dated record and stays unedited;
 still the figure for Mac and POSIX (ratified 2026-11-07). Successful-send p95 (60 ms) and
 scheduled p99 (250 ms) are the same in both. The 150 ms value stays provisional until it is
 re-measured in the service-account context, and it qualifies no run.
+
+## 2026-12-15 — Operator amendment
+
+The operator approved **150 ms as the native Windows scheduled p95 target and
+200 ms inclusive as the binding ceiling**, including the C6 service-account
+context. The dated decisions and receipts above retain their original criteria.
+Use the amended ceiling for subsequent assessments.
+
+[Binding decision](../semantic/DECISIONS.md#2026-12-15--c6-native-windows-scheduled-p95-budget-amendment)
+
+### Second operator amendment — successful-send p95
+
+The operator also approved a 150 ms target and a 200 ms inclusive ceiling for
+native Windows successful-send p95, including service-account runs.
+
+[Binding successful-send decision](../semantic/DECISIONS.md#2026-12-15--c6-native-windows-successful-send-p95-budget-amendment)
+
+### Operator-directed same-host baseline replay
+
+Reconstruct the native Windows C6 experiment from the original
+`tasks/c6_run/evidence-2026-11-15/` archive on the RTX 3080. Do not substitute
+current defaults for missing archived inputs or mix a new interpreter into
+the unchanged baseline. Preserve the historical criteria and verdicts.
+At readback, the human operator explicitly confirms, holds, or amends the
+approved native Windows scheduled-p95 **150 ms target and 200 ms inclusive
+allowance**. Execution scope and qualification need their own records.
+
+[Baseline replay and manual decision procedure](https://github.com/oramasys/oramasys/blob/f68fb01aaeabb11f5e381a7c0254e746f60ba514/docs/closure/c6-windows-baseline-replay.md)
+
+### Closure correction — apply the existing operator decision
+
+The same-host replay remains directed by the operator. This correction
+supersedes the request above for the human operator to act at readback.
+The native Windows scheduled-p95 decision is final. Antigravity checks
+the archived inputs, runs the replay in scope, and reports the receipt
+against the 150 ms target and 200 ms inclusive allowance. Report any
+technical blocker without reopening the policy gate or asking for the
+same replay authorization.
+
+[Current replay and receipt procedure](https://github.com/oramasys/oramasys/blob/972ae8d3fc063e47de68f13c7145a93fd9780b1e/docs/closure/c6-windows-baseline-replay.md)
+
+## 2026-12-16 — Native Windows C5a PASS and C6 same-host replay readback
+
+Antigravity seats (gemini-4-hydrogen-medium) ran both lanes on the RTX 3080
+host; Claude Code (Windows) re-checked the results independently.
+
+- **C5a: verified native rehearsal, PASS.** Perpetua-Tools `cf37408b`,
+  CPython 3.13.18 with SQLite 3.55.0, receipt SHA-256 `2a6f68df…e9e6`. All
+  sixteen fixed fields hold. Evidence:
+  [docs/next/c5a-windows-native/evidence/2026-12-16](../../../docs/next/c5a-windows-native/evidence/2026-12-16/README.md).
+- **C6 replay:** Oramasys `ff81c6dc` and Phylax `2c11d15` in clean isolated
+  checkouts, the retained PT venv (CPython 3.13.14, SQLite 3.53.1, executable
+  hash prefix `52b06c43`), serving off. Tier 1 runs 1–3 PASS. Tier 2 BLOCKED:
+  the archived import-check argv was never saved. The pre-fix DACL refusal
+  cells stay historical evidence.
+- **C6 Tier 3, scheduled / successful-send p95 against the 150 ms target
+  and 200 ms ceiling:** control A 146.43 / 144.63 ms (target met); candidate 1
+  154.97 / 152.36, candidate 2 155.68 / 152.40, candidate 3 153.75 / 151.06 ms
+  (target missed by 2–6 ms, within the ceiling). Scheduled p99 175–194 ms.
+  The checker returned 0 on every cell with `qualifies_run=false`. Values were
+  recomputed from the raw 2,400-sample files and match.
+- **Flags:** control A ended with 4 of 2,400 sends unavailable (0.17%), above
+  the handoff's 0.1% final-error line, which the latency checker does not test.
+  Its first launch aborted before Python exited and the empty files were kept.
+  The measured commit `ff81c6dc` is inferred from the OWNER RIGHTS fix, not
+  named by a receipt. Every cell is about 15 ms slower than on November 15.
+- **Not covered:** service-identity run, C6 host qualification, independent
+  formal review, promotion and serving. The readback detail is in Oramasys PR
+  #106, `docs/closure/c6-windows-baseline-replay.md`.

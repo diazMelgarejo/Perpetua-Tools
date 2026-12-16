@@ -18,6 +18,7 @@ from typing import Any, Optional
 
 import httpx
 
+from orchestrator.coordination.topology_hygiene import sanitize_gossip_tail_events
 from orchestrator.gossip_bus import EventType, GossipBus, resolve_gossip_db_path
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ class LanGossipBridge:
         peers: Optional[list[str]] = None,
         timeout: float = 5.0,
     ) -> None:
+        """Configure the local database path, peer URLs, and request timeout."""
         self.local = GossipBus(
             db_path=db_path if db_path is not None else resolve_gossip_db_path()
         )
@@ -82,11 +84,13 @@ class LanGossipBridge:
         timestamp: Optional[float] = None,
         event_uuid: Optional[str] = None,
     ) -> tuple[int, str, dict, bool]:
+        """Insert type and payload using db, optionally preserving timestamp and UUID."""
         return await self.local.insert_event(
             db, event_type, payload, timestamp=timestamp, event_uuid=event_uuid
         )
 
     def schedule_embedding(self, row_id: int, safe_payload: dict) -> None:
+        """Schedule an embedding for row_id using its sanitized payload."""
         self.local.schedule_embedding(row_id, safe_payload)
 
     # ------------------------------------------------------------------
@@ -136,11 +140,21 @@ class LanGossipBridge:
     async def tail(
         self, limit: int = 20, event_type: Optional[str] = None
     ) -> list[dict]:
-        """Merge newest events from local DB and all peers."""
-        local_events = await self.local.tail(limit=limit, event_type=event_type)
+        """Merge newest events from local DB and all peers.
+
+        Tail output is always scrubbed. Unclassified topology is withheld.
+        The local SQLite store is not rewritten.
+        """
+        raw_local_events = await self.local.tail(limit=limit, event_type=event_type)
+        local_events = sanitize_gossip_tail_events(raw_local_events)
         if not self.peers:
             return local_events
 
+        # A withheld local row still owns its UUID.
+        local_uuids = {
+            uuid for event in raw_local_events
+            if isinstance(event, dict) and isinstance(uuid := event.get("uuid"), str)
+        }
         peer_events: list[dict] = []
         params: dict[str, Any] = {"limit": limit}
         if event_type:
@@ -168,17 +182,13 @@ class LanGossipBridge:
             except Exception as exc:
                 logger.debug("LAN gossip tail from peer %s failed: %r", peer, exc)
                 continue
-            peer_events.extend(data.get("events", []))
+            if isinstance(data, dict):
+                peer_events.extend(sanitize_gossip_tail_events(data.get("events", [])))
 
         # Deduplicate by globally unique uuid (not local-only row_id).
         # Local events win on collision (authoritative durability).
-        merged: dict[str, dict] = {}
-        for ev in peer_events:
-            if ev.get("uuid"):
-                merged[ev["uuid"]] = ev
-        for ev in local_events:
-            if ev.get("uuid"):
-                merged[ev["uuid"]] = ev
+        merged = {event["uuid"]: event for event in peer_events if event["uuid"] not in local_uuids}
+        merged.update((event["uuid"], event) for event in local_events)
         return sorted(
             merged.values(),
             key=lambda e: (e.get("ts", 0), e.get("row_id", 0)),
