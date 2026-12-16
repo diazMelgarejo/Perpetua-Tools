@@ -29,9 +29,9 @@ deployed write path keeps tolerance **zero**.
 | Replacement bound | `5.0` seconds (`REPLACEMENT_CLOCK_TOLERANCE_SECONDS`) | Seth, 2026-12-15: replacement contract is 5 seconds, not 2.0. Not applied to `Authority._advance_clock` until dark qualification. Live writes stay at zero. |
 | Clock source | Timezone-aware UTC Unix seconds: `datetime.now(timezone.utc).timestamp()`, sampled **inside** `BEGIN IMMEDIATE` | Same source as `_utc_now`. |
 | Effective time | Nondecreasing persisted `high_water`. An in-bound sample does **not** lower it; fencing timestamps use `high_water`. | A behind reading cannot mint a fresher acquisition timestamp. |
-| In-bound operations | Fence-preserving only: complete, fail, release, recover may proceed using effective=`high_water`. **New claim or renew is refused** until reconcile. | Conservative set already defined in this packet (merged PT #539) and in the design receipt: prove which operations remain safe and whether they can issue or renew a usable acquisition before reconcile. Encoded as `fence_preserving_only` / `in_bound_mutation_allowed`. |
+| In-bound operations | Only complete, fail, release, and recover may proceed using effective=`high_water`. A held ledger refuses add, claim, renew, and every other mutation outside that set. | Conservative set already defined in this packet (merged PT #539) and in the design receipt: prove which operations remain safe and whether they can issue or renew a usable acquisition before reconcile. Encoded as `fence_preserving_only` / `in_bound_mutation_allowed`. |
 | Beyond-bound / quarantined | Durable quarantine; mutations remain refused after restart. | Live behavior; replacement must not weaken this until qualification. |
-| Reconciliation authority | Principal with scope `authority:reconcile` plus evidence. Workers cannot reconcile. | Authenticated operator evidence. |
+| Reconciliation authority | Principal with scope `authority:reconcile`, a reviewed incident ID, and matching evidence. | Authenticated operator evidence. |
 | Principal-bearing verifier | `VerifiedPrincipal`; `principal_id` must not equal the credential string. Boolean `True` is not a principal. | Live service still uses the boolean shim. |
 | Replay eligibility | **Live-fence bound** (no calendar cutoff in the proving store). Replay is valid only while the live acquisition fence still matches under the write lock. | Recorded in `.agent/memory/semantic/LESSONS.md` (`lesson_430b2aff1910`): bind principal, request key and canonical arguments, and recheck the live fence before returning a usable handle. No numeric days/hours found. The superseded `lesson_86e1647a2ac1` rationale still said retention was open; the superseding lesson replaces that with fence recheck. |
 | Replay identity | `(principal_id, request_key)` bound to operation + argument digest. | Argument mismatch does not mutate. Another principal cannot replay. |
@@ -51,13 +51,33 @@ Quoted from [`v1-3-manual-recovery-design.md`](v1-3-manual-recovery-design.md)
 > can issue or renew a usable acquisition before the clock is reconciled.
 
 The conservative answer already recorded in the #539 packet (now on `main`):
-fence-preserving mutations only; refuse new/renewed acquisitions.
+only complete, fail, release, and recover are eligible while the hold persists.
 The proving store keeps the hold across restart and wall-clock catch-up until
-a reconcile-scoped principal records evidence.
+a reconcile-scoped principal records evidence for the current incident.
+The operator reads that incident with `inspect_clock_incident` and passes its
+ID to `reconcile_clock`. A repeat of the same principal and evidence for an
+already committed incident returns that receipt. A later hold receives a new
+ID even at the same high-water mark. Escalation to quarantine also replaces
+the ID.
 The proving store commits a new clock hold before starting business writes.
 After reacquiring the DELETE-mode write lock, it rechecks replay identity,
 the clock state and the business preconditions. A full SQLite rollback of
 the business transaction preserves the committed hold.
+
+## Proving-ledger upgrade and rollback
+
+Drain existing proving writers before opening their ledger with the upgraded
+build. The upgrade renames the proving clock and recovery tables in one
+transaction and retains existing state and replay records. A pending marker
+from the old format gets an incident ID. The old writer's startup check and
+write queries require the original table names.
+
+For a rollback rehearsal, keep the upgraded ledger and its evidence sealed
+and use a separate disposable ledger with the older build. Reopen the original
+ledger with a compatible build to continue the current incident. A code
+rollback never authorizes copying a pre-upgrade ledger over the current one
+or restoring table aliases. Keep the receipt and record which build and
+ledger were used.
 
 ## Replay retention search
 

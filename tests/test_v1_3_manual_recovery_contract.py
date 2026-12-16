@@ -374,7 +374,7 @@ def test_worker_cannot_reconcile_or_recover(tmp_path: Path, monkeypatch: pytest.
     with pytest.raises(private_authority.Forbidden):
         store.reconcile_clock(
             authenticate=_worker(), credential="tok",
-            accepted_high_water=20.0, evidence_kind="trusted-ntp",
+            accepted_high_water=20.0, evidence_kind="trusted-ntp", incident_id="ignored",
         )
 
 
@@ -432,6 +432,7 @@ def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
     store.reconcile_clock(
         authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
         accepted_high_water=101.0, evidence_kind="trusted-ntp",
+        incident_id=store.inspect_clock_incident(authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op")["incident_id"],
     )
     store = ProvingRecoveryStore(tmp_path / "prove")
     with store._transaction() as db:
@@ -461,10 +462,10 @@ def test_proposed_tolerance_refuses_new_claim_but_allows_hold(
         )
 
 
-def test_in_bound_hold_survives_failed_recover_and_duplicate_add(
+def test_in_bound_hold_survives_failed_recover_and_refuses_add(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Clock observations stay recorded when later fence or insert work fails."""
+    """The hold survives a stale fence and blocks new queue entries through catch-up."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
     store = ProvingRecoveryStore(tmp_path / "prove-recover")
@@ -491,15 +492,20 @@ def test_in_bound_hold_survives_failed_recover_and_duplicate_add(
     clock[0] = 100.0
     store = ProvingRecoveryStore(tmp_path / "prove-add")
     store.add("task")
-    clock[0] = 99.0
-    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE constraint failed"):
-        store.add("task")
+    clock[0] = 97.0
+    with pytest.raises(ClockRegression, match="in-bound"):
+        store.add("other")
     clock[0] = 101.0
     store = ProvingRecoveryStore(tmp_path / "prove-add")
-    store.add("other")
+    with closing(store._connect()) as db:
+        assert db.execute("SELECT id FROM tasks").fetchall() == [("task",)]
+        assert db.execute("SELECT COUNT(*) FROM audit").fetchone() == (1,)
+        assert db.execute("SELECT COUNT(*) FROM outbox").fetchone() == (1,)
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        store.add("other")
     with pytest.raises(ClockRegression, match="requires reconciliation"):
         store.claim(
-            authenticate=_worker(), credential="tok", request_key="claim-after-dup",
+            authenticate=_worker(), credential="tok", request_key="claim-after-add-refusal",
             task_id="other", incarnation="worker-a",
         )
 
@@ -507,22 +513,30 @@ def test_in_bound_hold_survives_failed_recover_and_duplicate_add(
 def test_in_bound_clock_hold_survives_rollback_of_partial_business_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A later write failure preserves the hold and rolls back the partial task."""
+    """A later write failure preserves the hold and rolls back the task update."""
     clock = [100.0]
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
     store = ProvingRecoveryStore(tmp_path / "prove")
 
+    store.add("task")
+    handle = _claimed(store)
+
     def fail_audit(*_args: object) -> None:
-        """Interrupt the mutation after its task and recovery rows were inserted."""
+        """Interrupt the mutation after the unresolved effect flag was written."""
         raise RuntimeError("synthetic audit failure")
 
     monkeypatch.setattr(store, "_audit", fail_audit)
     clock[0] = 99.0
     with pytest.raises(RuntimeError, match="synthetic audit failure"):
-        store.add("task")
+        store.recover(
+            authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+            request_key="rollback", task_id="task", disposition="hold",
+            expected_generation=handle["generation"], expected_version=handle["version"],
+            expected_reservation_version=1,
+        )
     with closing(store._connect()) as db:
-        assert db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
-        assert db.execute("SELECT COUNT(*) FROM recovery_meta").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (1,)
+        assert db.execute("SELECT unresolved_effect FROM proving_recovery_meta").fetchone() == (0,)
         assert db.execute("SELECT id FROM clock_reconciliation_pending").fetchall() == [(1,)]
 
 
@@ -570,25 +584,31 @@ def test_in_bound_hold_survives_sqlite_rolling_back_the_transaction(
     monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
     state_dir = tmp_path / "prove"
     store = ProvingRecoveryStore(state_dir)
-    store.add("queued")
+    store.add("task")
+    handle = _claimed(store)
     with closing(store._connect()) as db, db:
         db.execute(
-            "CREATE TRIGGER abort_task_insert BEFORE INSERT ON tasks "
+            "CREATE TRIGGER abort_task_insert BEFORE UPDATE ON proving_recovery_meta "
             "BEGIN SELECT RAISE(ROLLBACK, 'fixture business failure'); END"
         )
 
     clock[0] = 99.0
     with pytest.raises(sqlite3.IntegrityError, match="fixture business failure"):
-        store.add("failed")
+        store.recover(
+            authenticate=_operator(WRITE_SCOPE, RECONCILE_SCOPE), credential="op",
+            request_key="rollback", task_id="task", disposition="hold",
+            expected_generation=handle["generation"], expected_version=handle["version"],
+            expected_reservation_version=1,
+        )
 
     clock[0] = 101.0
     store = ProvingRecoveryStore(state_dir)
     with closing(store._connect()) as db:
-        assert db.execute("SELECT id FROM tasks").fetchall() == [("queued",)]
+        assert db.execute("SELECT id FROM tasks").fetchall() == [("task",)]
     with pytest.raises(ClockRegression, match="requires reconciliation"):
         store.claim(
             authenticate=_worker(), credential="tok", request_key="after-abort",
-            task_id="queued", incarnation="worker-a",
+            task_id="task", incarnation="worker-a",
         )
 
 
@@ -615,14 +635,15 @@ def test_operator_reconcile_clears_quarantine(
     with pytest.raises(ClockRegression):
         store.add("other")
     operator = _operator(WRITE_SCOPE, RECONCILE_SCOPE)
+    incident_id = store.inspect_clock_incident(authenticate=operator, credential="op")["incident_id"]
     with pytest.raises(private_authority.InvalidRequest, match="step backward"):
         store.reconcile_clock(
             authenticate=operator, credential="op", accepted_high_water=10.0,
-            evidence_kind="trusted-ntp",
+            evidence_kind="trusted-ntp", incident_id=incident_id,
         )
     store.reconcile_clock(
         authenticate=operator, credential="op", accepted_high_water=100.0,
-        evidence_kind="trusted-ntp",
+        evidence_kind="trusted-ntp", incident_id=incident_id,
     )
     clock[0] = 110.0
     store.add("other")
@@ -725,3 +746,85 @@ def test_public_receipt_and_outbox_omit_private_material(
     assert "secret-request-key" not in dumped
     assert "tok" not in dumped
     assert all(item["authoritative"] is False for item in payloads)
+
+
+def test_reconciliation_replays_old_receipt_and_preserves_new_incident(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A committed receipt is idempotent, including across a later quarantine."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    store.add("task")
+    operator = _operator(WRITE_SCOPE, RECONCILE_SCOPE)
+
+    def inspect() -> dict[str, Any]:
+        """Fetch the fixture incident as the scoped operator."""
+        incident = store.inspect_clock_incident(authenticate=operator, credential="op")
+        assert incident is not None
+        return incident
+
+    def reconcile(incident_id: str, evidence_kind: str = "ntp") -> dict[str, Any]:
+        """Submit matching fixture evidence for the specified incident."""
+        return store.reconcile_clock(
+            authenticate=operator, credential="op", incident_id=incident_id,
+            accepted_high_water=100.0, evidence_kind=evidence_kind,
+        )
+
+    clock[0] = 97.0
+    with pytest.raises(ClockRegression):
+        store.add("other")
+    first = inspect()
+    receipt = reconcile(first["incident_id"])
+
+    with pytest.raises(ClockRegression):
+        store.add("other")
+    second = inspect()
+    assert first["high_water"] == second["high_water"]
+    assert second["incident_id"] != first["incident_id"]
+    assert reconcile(first["incident_id"]) == receipt
+    with pytest.raises(Conflict, match="differs"):
+        reconcile(first["incident_id"], "other-evidence")
+    assert inspect() == second
+
+    clock[0] = 90.0
+    with pytest.raises(ClockRegression):
+        store.add("other")
+    third = inspect()
+    assert third["quarantined"]
+    assert third["incident_id"] != second["incident_id"]
+    with pytest.raises(Conflict, match="no longer current"):
+        reconcile(second["incident_id"])
+    assert inspect() == third
+
+
+def test_proving_ledger_upgrade_preserves_hold_and_excludes_old_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The upgraded ledger keeps its hold and requires the new proving writer."""
+    clock = [100.0]
+    monkeypatch.setattr(recovery, "_utc_now", lambda: clock[0])
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    store.add("task")
+    clock[0] = 97.0
+    with pytest.raises(ClockRegression):
+        store.add("other")
+
+    with closing(store._connect()) as db, db:
+        db.execute("ALTER TABLE proving_recovery_meta RENAME TO recovery_meta")
+        db.execute("ALTER TABLE proving_clock_high_water RENAME TO clock_high_water")
+        db.execute("ALTER TABLE clock_reconciliation_pending DROP COLUMN incident_id")
+
+    clock[0] = 101.0
+    store = ProvingRecoveryStore(tmp_path / "prove")
+    assert store.get("task")["state"] == "queued"
+    operator = _operator(RECONCILE_SCOPE)
+    incident = store.inspect_clock_incident(authenticate=operator, credential="op")
+    assert incident and incident["incident_id"] and incident["high_water"] == 100.0
+    with pytest.raises(ClockRegression, match="requires reconciliation"):
+        _claimed(store)
+    with store._transaction() as db:
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {"recovery_meta", "clock_high_water"}.isdisjoint(tables)
+        with pytest.raises(private_authority.SchemaUnavailable):
+            private_authority._initialize_schema(db, now=clock[0])

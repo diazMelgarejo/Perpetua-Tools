@@ -19,6 +19,7 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import uuid
 from typing import Any
 
 from orchestrator.private_sqlite import open_private_sqlite
@@ -167,9 +168,9 @@ def classify_clock_sample(
 
 def in_bound_mutation_allowed(action: str, policy: ClockPolicy) -> bool:
     """Return whether an in-bound clock sample may still commit ``action``."""
-    if policy.in_bound_operations != "fence_preserving_only":
-        return True
-    return action not in {"claim", "renew"}
+    return policy.in_bound_operations == "fence_preserving_only" and action in {
+        "complete", "fail", "release", "recover",
+    }
 
 
 class ProvingRecoveryStore:
@@ -196,23 +197,44 @@ class ProvingRecoveryStore:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             )
         }
-        if "recovery_meta" not in tables:
-            _initialize_schema(db, now=_utc_now())
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS recovery_meta ("
-            "task_id TEXT PRIMARY KEY, reservation_recipient TEXT, "
-            "reservation_version INTEGER NOT NULL, retry_budget INTEGER NOT NULL, "
-            "unresolved_effect INTEGER NOT NULL CHECK (unresolved_effect IN (0, 1)))"
-        )
+        if "proving_recovery_meta" not in tables:
+            if "recovery_meta" in tables:
+                db.execute("ALTER TABLE recovery_meta RENAME TO proving_recovery_meta")
+            else:
+                _initialize_schema(db, now=_utc_now())
+                db.execute(
+                    "CREATE TABLE proving_recovery_meta ("
+                    "task_id TEXT PRIMARY KEY, reservation_recipient TEXT, "
+                    "reservation_version INTEGER NOT NULL, retry_budget INTEGER NOT NULL, "
+                    "unresolved_effect INTEGER NOT NULL CHECK (unresolved_effect IN (0, 1)))"
+                )
+            # Older binaries depend on these legacy names for startup and writes.
+            db.execute("ALTER TABLE clock_high_water RENAME TO proving_clock_high_water")
         db.execute(
             "CREATE TABLE IF NOT EXISTS clock_reconciliation_pending "
-            "(id INTEGER PRIMARY KEY CHECK (id=1))"
+            "(id INTEGER PRIMARY KEY CHECK (id=1), incident_id TEXT NOT NULL)"
         )
+        pending_columns = db.execute("PRAGMA table_info(clock_reconciliation_pending)")
+        if "incident_id" not in {row[1] for row in pending_columns}:
+            db.execute("ALTER TABLE clock_reconciliation_pending ADD COLUMN incident_id TEXT")
+            db.execute("UPDATE clock_reconciliation_pending SET incident_id=?", (uuid.uuid4().hex,))
+        if db.execute("SELECT quarantined FROM proving_clock_high_water WHERE id=1").fetchone()[0]:
+            db.execute(
+                "INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1, ?)",
+                (uuid.uuid4().hex,),
+            )
         db.execute(
             "CREATE TABLE IF NOT EXISTS clock_reconciliations ("
             "id INTEGER PRIMARY KEY, principal_id TEXT NOT NULL, "
             "previous_high_water REAL NOT NULL, accepted_high_water REAL NOT NULL, "
-            "evidence_kind TEXT NOT NULL)"
+            "evidence_kind TEXT NOT NULL, incident_id TEXT)"
+        )
+        reconciliation_columns = db.execute("PRAGMA table_info(clock_reconciliations)")
+        if "incident_id" not in {row[1] for row in reconciliation_columns}:
+            db.execute("ALTER TABLE clock_reconciliations ADD COLUMN incident_id TEXT")
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_clock_reconciliations_incident "
+            "ON clock_reconciliations(incident_id)"
         )
         db.execute(
             "CREATE TABLE IF NOT EXISTS request_replay ("
@@ -252,20 +274,21 @@ class ProvingRecoveryStore:
     def _clock(self, db: sqlite3.Connection, action: str) -> float | None:
         """Return the effective time, or None when the caller must recheck its inputs."""
         sampled = _utc_now()
-        row = db.execute("SELECT high_water, quarantined FROM clock_high_water WHERE id=1").fetchone()
+        row = db.execute("SELECT high_water, quarantined FROM proving_clock_high_water WHERE id=1").fetchone()
         high_water, quarantined = float(row[0]), bool(row[1])
         classified = classify_clock_sample(
             sampled, high_water, quarantined=quarantined, policy=self.policy,
         )
         if classified.kind == "beyond_bound":
-            db.execute("UPDATE clock_high_water SET quarantined=1 WHERE id=1")
+            db.execute("INSERT OR REPLACE INTO clock_reconciliation_pending VALUES (1, ?)", (uuid.uuid4().hex,))
+            db.execute("UPDATE proving_clock_high_water SET quarantined=1 WHERE id=1")
             db.commit()
             raise ClockRegression("queue authority clock moved backward")
 
         allowed = in_bound_mutation_allowed(action, self.policy)
         if classified.kind == "in_bound":
             inserted = db.execute(
-                "INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1)"
+                "INSERT OR IGNORE INTO clock_reconciliation_pending VALUES (1, ?)", (uuid.uuid4().hex,)
             ).rowcount
             if inserted:
                 # A whole-transaction rollback must leave the observation durable.
@@ -282,7 +305,7 @@ class ProvingRecoveryStore:
         ).fetchone():
             raise ClockRegression("clock requires reconciliation after in-bound regression")
         if classified.kind == "forward":
-            db.execute("UPDATE clock_high_water SET high_water=? WHERE id=1", (sampled,))
+            db.execute("UPDATE proving_clock_high_water SET high_water=? WHERE id=1", (sampled,))
         return classified.effective_time
 
     def add(self, task_id: str) -> None:
@@ -298,7 +321,7 @@ class ProvingRecoveryStore:
                 (task_id,),
             )
             db.execute(
-                "INSERT INTO recovery_meta (task_id, reservation_recipient, reservation_version, "
+                "INSERT INTO proving_recovery_meta (task_id, reservation_recipient, reservation_version, "
                 "retry_budget, unresolved_effect) VALUES (?, NULL, 1, 1, 0)",
                 (task_id,),
             )
@@ -310,7 +333,7 @@ class ProvingRecoveryStore:
             row = db.execute(
                 "SELECT t.state, t.generation, t.version, m.reservation_recipient, "
                 "m.reservation_version, m.retry_budget FROM tasks t "
-                "JOIN recovery_meta m ON m.task_id=t.id WHERE t.id=?",
+                "JOIN proving_recovery_meta m ON m.task_id=t.id WHERE t.id=?",
                 (task_id,),
             ).fetchone()
         if row is None:
@@ -364,7 +387,7 @@ class ProvingRecoveryStore:
                 (generation, version, claim_id, incarnation, now, task_id),
             )
             db.execute(
-                "UPDATE recovery_meta SET reservation_recipient=? WHERE task_id=?",
+                "UPDATE proving_recovery_meta SET reservation_recipient=? WHERE task_id=?",
                 (incarnation, task_id),
             )
             private = {
@@ -428,7 +451,7 @@ class ProvingRecoveryStore:
             row = db.execute(
                 "SELECT t.state, t.generation, t.version, t.claim_id, m.reservation_recipient, "
                 "m.reservation_version, m.retry_budget, m.unresolved_effect "
-                "FROM tasks t JOIN recovery_meta m ON m.task_id=t.id WHERE t.id=?",
+                "FROM tasks t JOIN proving_recovery_meta m ON m.task_id=t.id WHERE t.id=?",
                 (task_id,),
             ).fetchone()
             if row is None:
@@ -442,7 +465,7 @@ class ProvingRecoveryStore:
             ):
                 raise StaleHolder("stale holder")
             if disposition == "hold":
-                db.execute("UPDATE recovery_meta SET unresolved_effect=1 WHERE task_id=?", (task_id,))
+                db.execute("UPDATE proving_recovery_meta SET unresolved_effect=1 WHERE task_id=?", (task_id,))
                 action, new_state, new_version, new_res = "hold", state, version, res_version
             elif disposition == "requeue_same_reservation":
                 if not evidence_retry_ok or budget < 1 or recipient is None:
@@ -456,7 +479,7 @@ class ProvingRecoveryStore:
                     (new_version, task_id),
                 )
                 db.execute(
-                    "UPDATE recovery_meta SET retry_budget=retry_budget-1 WHERE task_id=?",
+                    "UPDATE proving_recovery_meta SET retry_budget=retry_budget-1 WHERE task_id=?",
                     (task_id,),
                 )
                 action, new_state, new_res = "requeue_same_reservation", "queued", res_version
@@ -471,7 +494,7 @@ class ProvingRecoveryStore:
                     (new_version, task_id),
                 )
                 db.execute(
-                    "UPDATE recovery_meta SET reservation_recipient=?, reservation_version=? WHERE task_id=?",
+                    "UPDATE proving_recovery_meta SET reservation_recipient=?, reservation_version=? WHERE task_id=?",
                     (target_recipient, new_res, task_id),
                 )
                 action, new_state = "transfer_reservation", "queued"
@@ -493,6 +516,21 @@ class ProvingRecoveryStore:
             )
             return receipt
 
+    def inspect_clock_incident(
+        self, *, authenticate: PrincipalVerifier, credential: Any,
+    ) -> dict[str, Any] | None:
+        """Read the current durable incident for scoped review."""
+        verify_principal(authenticate, credential, RECONCILE_SCOPE)
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT p.incident_id, h.high_water, h.quarantined "
+                "FROM clock_reconciliation_pending p CROSS JOIN proving_clock_high_water h "
+                "WHERE p.id=1 AND h.id=1"
+            ).fetchone()
+        if row is None:
+            return None
+        return {"incident_id": row[0], "high_water": float(row[1]), "quarantined": bool(row[2])}
+
     def reconcile_clock(
         self,
         *,
@@ -500,29 +538,50 @@ class ProvingRecoveryStore:
         credential: Any,
         accepted_high_water: float,
         evidence_kind: str,
+        incident_id: str,
     ) -> dict[str, Any]:
-        """Clear quarantine and the pending clock hold with scoped evidence."""
+        """Reconcile one reviewed incident, or replay its committed receipt."""
         principal = verify_principal(authenticate, credential, RECONCILE_SCOPE)
+        if not isinstance(incident_id, str) or not incident_id.strip():
+            raise InvalidRequest("reconciliation requires a clock incident")
         if not isinstance(evidence_kind, str) or not evidence_kind.strip():
             raise InvalidRequest("reconciliation requires evidence")
         if not math.isfinite(accepted_high_water) or accepted_high_water < 0:
             raise InvalidRequest("accepted_high_water must be finite and nonnegative")
         with self._transaction() as db:
-            row = db.execute("SELECT high_water, quarantined FROM clock_high_water WHERE id=1").fetchone()
-            previous = float(row[0])
-            if accepted_high_water < previous:
-                raise InvalidRequest("accepted_high_water must not step backward")
-            db.execute(
-                "UPDATE clock_high_water SET high_water=?, quarantined=0 WHERE id=1",
-                (accepted_high_water,),
-            )
-            db.execute(
-                "INSERT INTO clock_reconciliations "
-                "(principal_id, previous_high_water, accepted_high_water, evidence_kind) "
-                "VALUES (?, ?, ?, ?)",
-                (principal.principal_id, previous, accepted_high_water, evidence_kind),
-            )
-            db.execute("DELETE FROM clock_reconciliation_pending WHERE id=1")
+            recorded = db.execute(
+                "SELECT principal_id, previous_high_water, accepted_high_water, evidence_kind "
+                "FROM clock_reconciliations WHERE incident_id=?",
+                (incident_id,),
+            ).fetchone()
+            if recorded is not None:
+                if (recorded[0], recorded[2], recorded[3]) != (
+                    principal.principal_id, accepted_high_water, evidence_kind,
+                ):
+                    raise Conflict("reconciliation differs from the recorded decision")
+                previous = float(recorded[1])
+            else:
+                incident = db.execute(
+                    "SELECT incident_id FROM clock_reconciliation_pending WHERE id=1"
+                ).fetchone()
+                if not incident or incident[0] != incident_id:
+                    raise Conflict("clock incident no longer current")
+                previous = float(db.execute(
+                    "SELECT high_water FROM proving_clock_high_water WHERE id=1"
+                ).fetchone()[0])
+                if accepted_high_water < previous:
+                    raise InvalidRequest("accepted_high_water must not step backward")
+                db.execute(
+                    "UPDATE proving_clock_high_water SET high_water=?, quarantined=0 WHERE id=1",
+                    (accepted_high_water,),
+                )
+                db.execute(
+                    "INSERT INTO clock_reconciliations "
+                    "(principal_id, previous_high_water, accepted_high_water, evidence_kind, incident_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (principal.principal_id, previous, accepted_high_water, evidence_kind, incident_id),
+                )
+                db.execute("DELETE FROM clock_reconciliation_pending WHERE id=1")
             return {
                 "previous_high_water": previous,
                 "accepted_high_water": accepted_high_water,
