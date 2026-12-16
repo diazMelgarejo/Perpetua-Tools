@@ -1,0 +1,44 @@
+{
+  "id": "7b4c30550f87",
+  "key": "manual_7b4c30",
+  "name": "manual_7b4c30",
+  "claim": "Standing rule: v1 never calls v2. SQLite PRAGMA user_version = 2 (ledger schema family 2) is a storage schema marker, not product v2, and must not be read as v1 mixing with oramasys v2 serving.",
+  "conditions": [
+    "product-v2",
+    "schema-family",
+    "standing-rule",
+    "user_version",
+    "v1",
+    "v2"
+  ],
+  "evidence_ids": [
+    "2026-12-16T10:52:28.415108+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-16T10:52:28.415108+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-16T10:52:28.415108+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-16T10:52:37.677897+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Standing rule from PT #541; verified in docs/coordination/v1-3-manual-recovery-decisions.md Product-v2 mixing row.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-16T10:52:28.415108+00:00"
+      ],
+      "lessons_sha": "a2161df632a5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-16T10:52:37.677897+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Standing rule from PT #541; verified in docs/coordination/v1-3-manual-recovery-decisions.md Product-v2 mixing row.",
+  "supersedes": null
+}
