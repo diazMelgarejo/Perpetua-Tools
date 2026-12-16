@@ -117,3 +117,32 @@ technical blocker without reopening the policy gate or asking for the
 same replay authorization.
 
 [Current replay and receipt procedure](https://github.com/oramasys/oramasys/blob/972ae8d3fc063e47de68f13c7145a93fd9780b1e/docs/closure/c6-windows-baseline-replay.md)
+
+## 2026-12-16 — Native Windows C5a PASS and C6 same-host replay readback
+
+Antigravity seats (gemini-4-hydrogen-medium) ran both lanes on the RTX 3080
+host; Claude Code (Windows) re-checked the results independently.
+
+- **C5a: verified native rehearsal, PASS.** Perpetua-Tools `cf37408b`,
+  CPython 3.13.18 with SQLite 3.55.0, receipt SHA-256 `2a6f68df…e9e6`. All
+  sixteen fixed fields hold. Evidence:
+  [docs/next/c5a-windows-native/evidence/2026-12-16](../../../docs/next/c5a-windows-native/evidence/2026-12-16/README.md).
+- **C6 replay:** Oramasys `ff81c6dc` and Phylax `2c11d15` in clean isolated
+  checkouts, the retained PT venv (CPython 3.13.14, SQLite 3.53.1, executable
+  hash prefix `52b06c43`), serving off. Tier 1 runs 1–3 PASS. Tier 2 BLOCKED:
+  the archived import-check argv was never saved. The pre-fix DACL refusal
+  cells stay historical evidence.
+- **C6 Tier 3, scheduled / successful-send p95 against the 150 ms target
+  and 200 ms ceiling:** control A 146.43 / 144.63 ms (target met); candidate 1
+  154.97 / 152.36, candidate 2 155.68 / 152.40, candidate 3 153.75 / 151.06 ms
+  (target missed by 2–6 ms, within the ceiling). Scheduled p99 175–194 ms.
+  The checker returned 0 on every cell with `qualifies_run=false`. Values were
+  recomputed from the raw 2,400-sample files and match.
+- **Flags:** control A ended with 4 of 2,400 sends unavailable (0.17%), above
+  the handoff's 0.1% final-error line, which the latency checker does not test.
+  Its first launch aborted before Python exited and the empty files were kept.
+  The measured commit `ff81c6dc` is inferred from the OWNER RIGHTS fix, not
+  named by a receipt. Every cell is about 15 ms slower than on November 15.
+- **Not covered:** service-identity run, C6 host qualification, independent
+  formal review, promotion and serving. The readback detail is in Oramasys PR
+  #106, `docs/closure/c6-windows-baseline-replay.md`.
