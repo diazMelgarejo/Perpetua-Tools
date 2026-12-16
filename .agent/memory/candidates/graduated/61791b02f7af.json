@@ -1,0 +1,50 @@
+{
+  "id": "61791b02f7af",
+  "key": "manual_61791b",
+  "name": "manual_61791b",
+  "claim": "PT V1-3 operator freezes (PT #541): the replacement clock bound is 5.0 seconds; the live _advance_clock tolerance stays 0 with durable quarantine through both replacement-contract testing and dark qualification. In-bound operations are fence-preserving only: complete, fail, release and recover may proceed on the persisted high-water, while new claim and renew are refused. Replay eligibility is bound to the live acquisition fence, rechecked under the write lock, with no calendar TTL (the 7-day proving default from PT #539 is withdrawn); the production retention and purge policy for inactive request records remains open.",
+  "conditions": [
+    "5.0s",
+    "clock",
+    "fence-preserving",
+    "in-bound",
+    "live-fence",
+    "purge",
+    "quarantine",
+    "replacement-bound",
+    "replay",
+    "retention",
+    "ttl",
+    "v1-3"
+  ],
+  "evidence_ids": [
+    "2026-12-16T11:30:37.453006+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-16T11:30:37.453006+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-16T11:30:37.453006+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-16T11:30:42.265399+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Narrows lesson_4e5676bc2c32: no calendar TTL does not mean no purge policy; the production retention and purge policy for inactive request records is still open in the decisions doc.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-16T11:30:37.453006+00:00"
+      ],
+      "lessons_sha": "dd2b03cf4855"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-16T11:30:42.265358+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Narrows lesson_4e5676bc2c32: no calendar TTL does not mean no purge policy; the production retention and purge policy for inactive request records is still open in the decisions doc.",
+  "supersedes": "lesson_4e5676bc2c32"
+}
