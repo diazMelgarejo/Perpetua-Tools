@@ -1,0 +1,49 @@
+{
+  "id": "ddbcf95db9f8",
+  "key": "manual_ddbcf9",
+  "name": "manual_ddbcf9",
+  "claim": "When multiple agents share a primary checkout, treat uncommitted edits as another lane until ownership is established; use isolated worktrees and verify git status before attributing, committing, or restoring changes.",
+  "conditions": [
+    "checkout",
+    "contamination",
+    "edits",
+    "git",
+    "isolated",
+    "ownership",
+    "restore",
+    "shared",
+    "status",
+    "stray",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:17:47.032348+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:17:47.032348+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:17:47.032348+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:17:52.066928+00:00",
+      "action": "graduated",
+      "reviewer": "claude-opus-5-5",
+      "notes": "Typo fix only: removes the doubled word 'until until' from lesson_0e2bfe0a0526. Claim meaning, original rationale and conditions are unchanged.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:17:47.032348+00:00"
+      ],
+      "lessons_sha": "343dfc4d6225"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:17:52.066912+00:00",
+  "reviewer": "claude-opus-5-5",
+  "rationale": "Typo fix only: removes the doubled word 'until until' from lesson_0e2bfe0a0526. Claim meaning, original rationale and conditions are unchanged.",
+  "supersedes": "lesson_0e2bfe0a0526"
+}
