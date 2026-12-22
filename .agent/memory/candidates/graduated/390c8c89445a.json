@@ -1,0 +1,51 @@
+{
+  "id": "390c8c89445a",
+  "key": "manual_390c8c",
+  "name": "manual_390c8c",
+  "claim": "A refused request's audit row must never be dropped because the store's write lock is busy. When the audit write cannot get the lock, park the record durably (private file, fsync, atomic rename) bound to the store's identity, and move it into the audit table in the next write transaction of that same store and on reopen, idempotently by a unique event id; a different store at the same path must ignore it. If the record can be neither written nor parked, return a determinate busy error instead of an unaudited refusal. Parked records carry no proof material, and store move, backup and restore procedures must treat the park location as part of the store.",
+  "conditions": [
+    "audit",
+    "busy",
+    "contention",
+    "controller",
+    "durable",
+    "fail-closed",
+    "ic-25",
+    "locked",
+    "quarantine",
+    "refusal",
+    "spool",
+    "sqlite",
+    "store-id"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:38:15.594069+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:38:15.594069+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:38:15.594069+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:38:15.819492+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator decision 2026-12-22 (UTC) for C3c IC-25. Implemented on oramasys #108 (657af31, store-id binding b3edd94) with a refusal-audit spool beside the store; a quarantine-style reopen at the same path had imported another store's records until b3edd94, and the C3d packet now moves the spool with the store (8b7121f).",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:38:15.594069+00:00"
+      ],
+      "lessons_sha": "fe2c464869da"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:38:15.819477+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator decision 2026-12-22 (UTC) for C3c IC-25. Implemented on oramasys #108 (657af31, store-id binding b3edd94) with a refusal-audit spool beside the store; a quarantine-style reopen at the same path had imported another store's records until b3edd94, and the C3d packet now moves the spool with the store (8b7121f).",
+  "supersedes": null
+}

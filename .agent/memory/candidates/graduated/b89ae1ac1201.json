@@ -1,0 +1,50 @@
+{
+  "id": "b89ae1ac1201",
+  "key": "manual_b89ae1",
+  "name": "manual_b89ae1",
+  "claim": "Never force-push to fix commits that are already on a remote, including old commits whose dates carry a local time-zone offset; move forward only. Fix problems with new commits, date every new commit in UTC (TZ=UTC) before its first push, and re-date only local commits that have never been pushed. Report pre-existing offset findings from privacy scans as known history, not as work to do.",
+  "conditions": [
+    "amend",
+    "commits",
+    "dates",
+    "force-push",
+    "forward-only",
+    "history",
+    "offset",
+    "pushed",
+    "rebase",
+    "rewrite",
+    "timezone",
+    "utc"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:38:15.232464+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:38:15.232464+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:38:15.232464+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:38:15.467475+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator decision 2026-12-22 (UTC), settling the pending question about non-UTC-dated commits already pushed on oramasys #107, #108 and #109: rewriting shared history is not allowed; the UTC rule is enforced going forward.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:38:15.232464+00:00"
+      ],
+      "lessons_sha": "89667974634f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:38:15.467459+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator decision 2026-12-22 (UTC), settling the pending question about non-UTC-dated commits already pushed on oramasys #107, #108 and #109: rewriting shared history is not allowed; the UTC rule is enforced going forward.",
+  "supersedes": null
+}
