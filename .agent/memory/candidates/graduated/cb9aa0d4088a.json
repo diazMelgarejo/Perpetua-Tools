@@ -1,0 +1,51 @@
+{
+  "id": "cb9aa0d4088a",
+  "key": "manual_cb9aa0",
+  "name": "manual_cb9aa0",
+  "claim": "When a consumer repo's CI tests an unmerged cross-repo candidate (for example oramasys CI checking out perpetua-core at an exact draft-PR commit while the production pin stays put), the pinned commit freezes the evidence: every new push to the candidate PR, and its merge, must be followed by moving the consumer's candidate SHA and re-running, or the consumer check keeps passing against stale code and the coverage claims that cite it stop describing the real candidate. Record the consumer link in the candidate PR body, and make the consumer test fail rather than skip when the candidate is missing.",
+  "conditions": [
+    "candidate",
+    "ci",
+    "consumer",
+    "core",
+    "cross-repo",
+    "draft-pr",
+    "drift",
+    "ic-29",
+    "matrix",
+    "oramasys",
+    "perpetua-core",
+    "pin",
+    "sha"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:08:54.520061+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:08:54.520061+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:08:54.520061+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:08:54.765353+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 C3c: oramasys #108 added a 'C3c header candidate' workflow pinning perpetua-core #15 at a935a63 to run IC-29 with C3C_REQUIRE_IC29=1. Exact SHAs keep the production Core pin untouched and the test stable, but later #15 review commits would not reach #108's CI, leaving the matrix's IC-7/8/9/10/23/29 COVERED rows describing an old commit.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:08:54.520061+00:00"
+      ],
+      "lessons_sha": "b777efe3899b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:08:54.765341+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 C3c: oramasys #108 added a 'C3c header candidate' workflow pinning perpetua-core #15 at a935a63 to run IC-29 with C3C_REQUIRE_IC29=1. Exact SHAs keep the production Core pin untouched and the test stable, but later #15 review commits would not reach #108's CI, leaving the matrix's IC-7/8/9/10/23/29 COVERED rows describing an old commit.",
+  "supersedes": null
+}
