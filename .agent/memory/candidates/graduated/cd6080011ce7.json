@@ -1,0 +1,50 @@
+{
+  "id": "cd6080011ce7",
+  "key": "manual_cd6080",
+  "name": "manual_cd6080",
+  "claim": "When a memory lesson must be based on current upstream, use a fresh worktree from current main and verify the base SHA and clean status; do not reuse a stale checkout with unrelated edits.",
+  "conditions": [
+    "SHA",
+    "base",
+    "checkout",
+    "clean",
+    "current",
+    "fresh",
+    "lesson",
+    "main",
+    "memory",
+    "stale",
+    "status",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:12:58.704997+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:12:58.704997+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:12:58.704997+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:12:58.944100+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: the pinned-candidate lesson worktree was created from PT main 2f77f7be on branch memory/2026-12-22-pinned-candidate-ci-lesson, avoiding a checkout 98 commits behind with unrelated edits. This keeps lesson provenance and review diffs clean.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:12:58.704997+00:00"
+      ],
+      "lessons_sha": "40053d4533b0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:12:58.944084+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: the pinned-candidate lesson worktree was created from PT main 2f77f7be on branch memory/2026-12-22-pinned-candidate-ci-lesson, avoiding a checkout 98 commits behind with unrelated edits. This keeps lesson provenance and review diffs clean.",
+  "supersedes": null
+}

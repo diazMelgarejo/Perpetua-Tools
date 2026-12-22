@@ -1,0 +1,46 @@
+{
+  "id": "6676c1920c55",
+  "key": "manual_6676c1",
+  "name": "manual_6676c1",
+  "claim": "Record test-suite counts against the exact base commit, branch, and command; a lower count in a later worktree may reflect a different base or missing tests, so compare on the same base or explain the delta instead of calling it a regression.",
+  "conditions": [
+    "base",
+    "commit",
+    "compare",
+    "count",
+    "regression",
+    "suite",
+    "test",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:12:58.344648+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:12:58.344648+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:12:58.344648+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:12:58.581755+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: Batch 1 reported 244 passed while Batch 3 reported 233 passed and 1 skipped on a different base; the difference included Batch 1 test_store parametrization not present in the Batch 3 base. Recording bases separately avoided mislabeling the difference.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:12:58.344648+00:00"
+      ],
+      "lessons_sha": "8071149f77cb"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:12:58.581743+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: Batch 1 reported 244 passed while Batch 3 reported 233 passed and 1 skipped on a different base; the difference included Batch 1 test_store parametrization not present in the Batch 3 base. Recording bases separately avoided mislabeling the difference.",
+  "supersedes": null
+}

@@ -1,0 +1,50 @@
+{
+  "id": "2a1e01d4eada",
+  "key": "manual_2a1e01",
+  "name": "manual_2a1e01",
+  "claim": "Treat a queued GossipBus or LAN peer item as undelivered until the drop own receipt shows ok true, received_at, and the expected byte count; local inbox receipts and lane logs are not peer delivery, and do not bulk-flush unrelated queued items.",
+  "conditions": [
+    "bulk",
+    "bus",
+    "delivery",
+    "drop",
+    "file",
+    "flush",
+    "gossip",
+    "lan",
+    "outbox",
+    "peer",
+    "queued",
+    "receipt"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:12:57.622853+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:12:57.622853+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:12:57.622853+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:12:57.860667+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: a Windows peer drop timed out and a single-item flush hit a duplicate-check timeout; the local Mac inbox receipt was not proof the peer stored the bytes. Judge each drop by its own JSON and leave queued items untouched.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:12:57.622853+00:00"
+      ],
+      "lessons_sha": "d2ff7937276d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:12:57.860654+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: a Windows peer drop timed out and a single-item flush hit a duplicate-check timeout; the local Mac inbox receipt was not proof the peer stored the bytes. Judge each drop by its own JSON and leave queued items untouched.",
+  "supersedes": null
+}
