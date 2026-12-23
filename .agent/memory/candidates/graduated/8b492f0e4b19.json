@@ -1,0 +1,58 @@
+{
+  "id": "8b492f0e4b19",
+  "key": "manual_8b492f",
+  "name": "manual_8b492f",
+  "claim": "Multi-agent work holds together through three linked checks. Ownership before editing: treat uncommitted edits in a shared checkout as another lane's (lesson_ddbcf95db9f8), start new memory work in a fresh worktree from current main (lesson_cd6080011ce7), and after a subagent stops on a provider limit inspect its existing worktree for partial work before starting over (lesson_f1185347dcb6); a fresh worktree is for new work, not a reason to discard partial work. Evidence before claims: record receipts with exact SHAs, commands and counts and mark COVERED only when the test proves the invariant's scope (lesson_a73bf9028782), compare counts only on the same base (lesson_6676c1920c55), and re-pin and re-run consumer CI whenever the tested candidate moves (lesson_cb9aa0d4088a). Delivery before done: a board post, portal acceptance or local receipt is not peer delivery (lesson_6a11983c6689); count a drop only when its own receipt has ok true, received_at and the expected bytes (lesson_2a1e01d4eada), including for the remaining host closure steps (lesson_6f9be7c700a1).",
+  "conditions": [
+    "base",
+    "candidate",
+    "ci",
+    "closure",
+    "counts",
+    "covered",
+    "delivery",
+    "evidence",
+    "gossipbus",
+    "inbox",
+    "lane",
+    "multi-agent",
+    "ownership",
+    "partial",
+    "peer",
+    "pin",
+    "receipt",
+    "scope",
+    "subagent",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-23T22:24:47.366611+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-23T22:24:47.366611+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-23T22:24:47.366611+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-23T22:24:47.551928+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator instruction, 2026-12-23 (UTC), on Perpetua-Tools #544: the lessons are additive; integrate and harmonize them. This links the coordination, evidence and delivery lessons added by that pull request and resolves the apparent tension between using a fresh worktree and recovering partial work. Nothing is superseded.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-23T22:24:47.366611+00:00"
+      ],
+      "lessons_sha": "aa2c8fb5885d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-23T22:24:47.551911+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator instruction, 2026-12-23 (UTC), on Perpetua-Tools #544: the lessons are additive; integrate and harmonize them. This links the coordination, evidence and delivery lessons added by that pull request and resolves the apparent tension between using a fresh worktree and recovering partial work. Nothing is superseded.",
+  "supersedes": null
+}

@@ -1,0 +1,60 @@
+{
+  "id": "29f85428472f",
+  "key": "manual_29f854",
+  "name": "manual_29f854",
+  "claim": "Forward-only git and stacked-PR recovery are both true; they cover different cases. (1) Repairing commits already on a remote (content, messages, dates): never force-push, add new commits and move forward (lesson_b89ae1ac1201). (2) Re-seating a stack because a lower layer changed: the cascading rebase recipe is the valid procedure (lesson_6e1ac33939f5): rebase bottom-up, keep a safety ref for each old tip (lesson_f9eebf061831), restack in order (lesson_df8c0be362b8), then push explicit refs with a lease pinned to the expected remote SHA in the same single push (lesson_bfca2a588bca). This updates existing remote branches, so have the current user's explicit go-ahead for the named branches first (AGENTS.md; lesson_a9bcfb96bafc for main and shared branches). Without that go-ahead, or when linear history is not needed, merge the lower branch upward with ordinary merge commits instead. (3) Commits never pushed: rebase freely, including to drop patches already upstream (lesson_15aa463fd07c). Never use a restack as the occasion to tidy or re-date pushed commits; that is case 1.",
+  "conditions": [
+    "authorization",
+    "branch",
+    "cascading",
+    "changed",
+    "force",
+    "force-push",
+    "force-with-lease",
+    "forward-only",
+    "history",
+    "layer",
+    "lease",
+    "lower",
+    "merge",
+    "push",
+    "pushed",
+    "rebase",
+    "restack",
+    "rewrite",
+    "scope",
+    "stack",
+    "stacked",
+    "unpushed"
+  ],
+  "evidence_ids": [
+    "2026-12-23T22:24:47.111087+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-23T22:24:47.111087+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-23T22:24:47.111087+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-23T22:24:47.307487+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "CodeRabbit review 6487670610 on Perpetua-Tools #544 asked how the forward-only rule applies to stacked-branch recovery. Operator answer, 2026-12-23 (UTC): the lessons are additive and both are true; integrate and harmonize them. Nothing is superseded; this lesson states the scope of each and links them.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-23T22:24:47.111087+00:00"
+      ],
+      "lessons_sha": "d4df77a12bcd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-23T22:24:47.307471+00:00",
+  "reviewer": "learn.py",
+  "rationale": "CodeRabbit review 6487670610 on Perpetua-Tools #544 asked how the forward-only rule applies to stacked-branch recovery. Operator answer, 2026-12-23 (UTC): the lessons are additive and both are true; integrate and harmonize them. Nothing is superseded; this lesson states the scope of each and links them.",
+  "supersedes": null
+}
