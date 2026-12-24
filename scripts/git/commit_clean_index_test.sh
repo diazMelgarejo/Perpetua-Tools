@@ -173,6 +173,30 @@ fi
 }
 run_case e_linked_worktree case_e_linked_worktree
 
+# Contract: the Markdown gate reads a linked worktree's own index, and never passes because the index is missing.
+case_e2_linked_worktree_markdown() {
+e2="$cr/main"; make_fixture "$e2"; git -C "$e2" branch -M main
+e2w="$cr/wt"
+git -C "$e2" worktree add -q -b e2branch "$e2w" main >/dev/null 2>&1
+install_helpers "$e2w"
+printf '# BADLINT\n' >"$e2w/bad.md"; git -C "$e2w" add bad.md
+bad_rc=0
+(cd "$e2w" && bash scripts/git/check_markdown_lint.sh) >"$cr/bad.out" 2>&1 || bad_rc=$?
+if [[ "$bad_rc" -ne 0 ]] && grep -q 'bad.md has BADLINT' "$cr/bad.out"; then
+  pass "linked worktree: the Markdown gate lints that worktree's staged file"
+else
+  fail "linked worktree Markdown gate (rc=${bad_rc}): $(tr '\n' ' ' <"$cr/bad.out" | cut -c1-300)"
+fi
+miss_rc=0
+(cd "$e2w" && GIT_INDEX_FILE="$cr/no-such-index" bash scripts/git/check_markdown_lint.sh) >"$cr/miss.out" 2>&1 || miss_rc=$?
+if [[ "$miss_rc" -ne 0 ]] && grep -q 'the index file is missing' "$cr/miss.out"; then
+  pass "Markdown gate: a missing index is refused, not read as nothing to lint"
+else
+  fail "Markdown gate with a missing index (rc=${miss_rc}): $(tr '\n' ' ' <"$cr/miss.out" | cut -c1-300)"
+fi
+}
+run_case e2_linked_worktree_markdown case_e2_linked_worktree_markdown
+
 # Contract: unmerged index entries are refused with a specific message, leaving the index, refs and MERGE_HEAD untouched.
 case_f_unmerged_entries() {
 f="$cr/f"; make_fixture "$f"; git -C "$f" branch -M main
