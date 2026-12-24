@@ -1,0 +1,43 @@
+{
+  "id": "561945b6ca6e",
+  "key": "manual_561945",
+  "name": "manual_561945",
+  "claim": "If an upper stacked PR shows a conflict right after the lower PR merged, check git merge-base --all. With two merge bases the content may agree: merge main into the upper branch, confirm the diff against its old head, and carry that merge up the stack.",
+  "conditions": [
+    "criss-cross",
+    "merge conflict after parent merge",
+    "merge-base --all",
+    "stacked PR",
+    "two merge bases"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:13.484791+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:13.484791+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:13.484791+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:13.764063+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "After PR 109 merged (4ca6742), PR 112 showed a conflict. merge-base --all gave 3cfe018 and 302ccd8. Merging main in (561bdfe) changed no file relative to a91fcf7, and it was carried to the other drafts. Evidence: oramasys merge-base --all 4ca6742 a91fcf7; 561bdfe; b1f8a6a.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:13.484791+00:00"
+      ],
+      "lessons_sha": "83d5edfb3ee9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:13.764063+00:00",
+  "reviewer": "learn.py",
+  "rationale": "After PR 109 merged (4ca6742), PR 112 showed a conflict. merge-base --all gave 3cfe018 and 302ccd8. Merging main in (561bdfe) changed no file relative to a91fcf7, and it was carried to the other drafts. Evidence: oramasys merge-base --all 4ca6742 a91fcf7; 561bdfe; b1f8a6a.",
+  "supersedes": null
+}

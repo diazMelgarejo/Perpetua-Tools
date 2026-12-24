@@ -1,0 +1,44 @@
+{
+  "id": "5190328cb8c1",
+  "key": "manual_519032",
+  "name": "manual_519032",
+  "claim": "A durable spool's writer must only save what the reader accepts, using one shared predicate, while the reader must keep accepting files that older writers saved. Put new limits on the writer; do not narrow the reader without a path for existing files.",
+  "conditions": [
+    "backward compatibility",
+    "quarantine",
+    "size limit",
+    "spool",
+    "upgrade",
+    "writer reader rule"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:01.458315+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:01.458315+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:01.458315+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:01.734865+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Writing anything identifier-shaped let a valid refusal be set aside later (86c8043). Adding a 64-character name limit, then a 4 KiB read limit, would have set aside records saved by earlier code; fixed in a4ac758 and 3662f98 (writer 4 KiB, reader 64 KiB). Found by review on PR 108 (draft). Evidence: oramasys 86c8043; a4ac758; 3662f98; src/tests/orchestrator_controller/test_ports.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:01.458315+00:00"
+      ],
+      "lessons_sha": "4c1ebce8c564"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:01.734865+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Writing anything identifier-shaped let a valid refusal be set aside later (86c8043). Adding a 64-character name limit, then a 4 KiB read limit, would have set aside records saved by earlier code; fixed in a4ac758 and 3662f98 (writer 4 KiB, reader 64 KiB). Found by review on PR 108 (draft). Evidence: oramasys 86c8043; a4ac758; 3662f98; src/tests/orchestrator_controller/test_ports.py.",
+  "supersedes": null
+}

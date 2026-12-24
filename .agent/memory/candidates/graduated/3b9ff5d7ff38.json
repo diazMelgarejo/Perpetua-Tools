@@ -1,0 +1,44 @@
+{
+  "id": "3b9ff5d7ff38",
+  "key": "manual_3b9ff5",
+  "name": "manual_3b9ff5",
+  "claim": "If opening a store already writes or imports, an operator command must run its folder-safety checks before constructing the store, not before the drain call. The operator path should raise on an unsafe or unlistable folder and never report empty for what it could not read.",
+  "conditions": [
+    "PermissionError",
+    "check before open",
+    "constructor side effect",
+    "folder permissions",
+    "operator command",
+    "restore"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:03.196186+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:03.196186+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:03.196186+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:03.502330+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The documented restore command opened the store, which imported up to 32 records, before the later unsafe-folder refusal (e20c7e1, PR 108 thread 5045760367). The drain also counted files through an unsafe rejected folder until eab9f77. Spool checks match the store folder's (5809d01). PR 108 draft. Evidence: oramasys e20c7e1; eab9f77; 5809d01; docs/coordination/c3d-legacy-job-disposition-packet.md.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:03.196186+00:00"
+      ],
+      "lessons_sha": "eac65b44e4e0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:03.502330+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The documented restore command opened the store, which imported up to 32 records, before the later unsafe-folder refusal (e20c7e1, PR 108 thread 5045760367). The drain also counted files through an unsafe rejected folder until eab9f77. Spool checks match the store folder's (5809d01). PR 108 draft. Evidence: oramasys e20c7e1; eab9f77; 5809d01; docs/coordination/c3d-legacy-job-disposition-packet.md.",
+  "supersedes": null
+}

@@ -1,0 +1,44 @@
+{
+  "id": "6b8d1a58cc31",
+  "key": "manual_6b8d1a",
+  "name": "manual_6b8d1a",
+  "claim": "A recovery step must check the same condition that the code enforces, not a number that usually moves with it. For a quota over several file groups, require the total to be below the limit before writers restart.",
+  "conditions": [
+    "headroom",
+    "operator step",
+    "proxy metric",
+    "quota",
+    "restart check",
+    "runbook"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:22:58.507148+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:22:58.507148+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:22:58.507148+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:22:58.774031+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The operator packet in PR 111 asked only that the rejected count had dropped. The code counts remaining, rejected and other files together, so temporary files could still fill the spool and every refusal would stay busy after the restart. A review bot found it. Evidence: oramasys d0baeac; PR 111 comment 5046491748.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:22:58.507148+00:00"
+      ],
+      "lessons_sha": "d3ebf3460161"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:22:58.774031+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The operator packet in PR 111 asked only that the rejected count had dropped. The code counts remaining, rejected and other files together, so temporary files could still fill the spool and every refusal would stay busy after the restart. A review bot found it. Evidence: oramasys d0baeac; PR 111 comment 5046491748.",
+  "supersedes": null
+}

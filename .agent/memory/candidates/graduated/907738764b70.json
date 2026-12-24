@@ -1,0 +1,43 @@
+{
+  "id": "907738764b70",
+  "key": "manual_907738",
+  "name": "manual_907738",
+  "claim": "Test timing logic by asserting the allowance handed to each step on a controlled clock, and prove concurrent waiting with a barrier. Do not use wall-clock ceilings.",
+  "conditions": [
+    "barrier",
+    "controlled clock",
+    "flaky timing test",
+    "time budget test",
+    "wall-clock assert"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:07.349852+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:07.349852+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:07.349852+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:07.645814+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Ceilings could fail on a slow machine and did not show that a retry kept the earlier budget; both reviews of PR 110 flagged them. 8303022 added recorded allowances; a5ffb57 replaced max(elapsed)<4 with a barrier that serial waiters cannot all reach. Evidence: oramasys oramasys 8303022; oramasys a5ffb57; test_one_allowance_spans_every_step_of_a_lookup.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:07.349852+00:00"
+      ],
+      "lessons_sha": "10896bf03c5f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:07.645814+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Ceilings could fail on a slow machine and did not show that a retry kept the earlier budget; both reviews of PR 110 flagged them. 8303022 added recorded allowances; a5ffb57 replaced max(elapsed)<4 with a barrier that serial waiters cannot all reach. Evidence: oramasys oramasys 8303022; oramasys a5ffb57; test_one_allowance_spans_every_step_of_a_lookup.",
+  "supersedes": null
+}

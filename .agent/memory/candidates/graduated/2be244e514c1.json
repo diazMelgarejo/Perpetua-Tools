@@ -1,0 +1,43 @@
+{
+  "id": "2be244e514c1",
+  "key": "manual_2be244",
+  "name": "manual_2be244",
+  "claim": "When distinct refusal codes let an under-privileged caller learn facts, record it as the owner's decision, stating exactly what is revealed, to whom, and why one uniform code would or would not hide it.",
+  "conditions": [
+    "enumeration",
+    "information disclosure",
+    "owner decision",
+    "refusal codes",
+    "uniform error"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:00.348528+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:00.348528+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:00.348528+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:00.623053+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "In the C3c controller a transport-verified caller without a capability can learn whether a named round id resolves to exactly one record and whether a resolver is installed and working; no record content, no authority. The operator accepted this on 2026-12-24 (9ab08ae, c96db61; PR 108 draft). Evidence: oramasys 9ab08ae; c96db61; docs/architecture/c3c-controller-invariant-matrix.md IC-28.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:00.348528+00:00"
+      ],
+      "lessons_sha": "fc3c50a8502d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:00.623053+00:00",
+  "reviewer": "learn.py",
+  "rationale": "In the C3c controller a transport-verified caller without a capability can learn whether a named round id resolves to exactly one record and whether a resolver is installed and working; no record content, no authority. The operator accepted this on 2026-12-24 (9ab08ae, c96db61; PR 108 draft). Evidence: oramasys 9ab08ae; c96db61; docs/architecture/c3c-controller-invariant-matrix.md IC-28.",
+  "supersedes": null
+}

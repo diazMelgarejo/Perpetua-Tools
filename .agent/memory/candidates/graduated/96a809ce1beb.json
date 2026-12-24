@@ -1,0 +1,44 @@
+{
+  "id": "96a809ce1beb",
+  "key": "manual_96a809",
+  "name": "manual_96a809",
+  "claim": "Draining a spool inside a request must do bounded work: take a fixed batch, list files before taking the database write lock, move bad or foreign files aside under a unique name instead of blocking or deleting, and retry unreadable ones after untried ones so they cannot starve good records.",
+  "conditions": [
+    "backlog",
+    "bounded drain",
+    "quarantine folder",
+    "sqlite spool",
+    "starvation",
+    "write lock"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:02.064255+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:02.064255+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:02.064255+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:02.345027+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The first version read the whole backlog under the lock and left bad files in place. 755c8b1 and 86c8043 bound a transaction to 32 files chosen before BEGIN IMMEDIATE, with a rejected folder. Listing still grows with unimportable files (known limit). PR 108 draft; test_ic25_bad_spool_files_do_not_starve_good_records. Evidence: oramasys 755c8b1; 86c8043; src/orama/orchestrator_controller/store.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:02.064255+00:00"
+      ],
+      "lessons_sha": "7694fe560401"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:02.345027+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The first version read the whole backlog under the lock and left bad files in place. 755c8b1 and 86c8043 bound a transaction to 32 files chosen before BEGIN IMMEDIATE, with a rejected folder. Listing still grows with unimportable files (known limit). PR 108 draft; test_ic25_bad_spool_files_do_not_starve_good_records. Evidence: oramasys 755c8b1; 86c8043; src/orama/orchestrator_controller/store.py.",
+  "supersedes": null
+}

@@ -1,0 +1,44 @@
+{
+  "id": "dfadfe19ee0e",
+  "key": "manual_dfadfe",
+  "name": "manual_dfadfe",
+  "claim": "For a rename that should survive a crash on Windows, call MoveFileExW with REPLACE_EXISTING|WRITE_THROUGH (0x1|0x8); os.replace passes only REPLACE_EXISTING. Call it best effort.",
+  "conditions": [
+    "MoveFileExW",
+    "atomic rename",
+    "durability",
+    "os.replace",
+    "windows",
+    "write-through"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:16.892960+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:16.892960+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:16.892960+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:17.173366+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "CPython 3.13 internal_rename passes only MOVEFILE_REPLACE_EXISTING. Microsoft guarantees a flush only for copy-and-delete moves. PR 111 (draft) b487988 and c8f179c test the flag value and no fallback to os.replace. No power-cut test. Not needed for rebuildable files; POSIX uses a directory fsync. Evidence: oramasys b487988; c8f179c; 40c9143; src/orama/graph/windows_private.py; CPython 3.13 Modules/posixmodule.c.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:16.892960+00:00"
+      ],
+      "lessons_sha": "dac0d44273e9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:17.172748+00:00",
+  "reviewer": "learn.py",
+  "rationale": "CPython 3.13 internal_rename passes only MOVEFILE_REPLACE_EXISTING. Microsoft guarantees a flush only for copy-and-delete moves. PR 111 (draft) b487988 and c8f179c test the flag value and no fallback to os.replace. No power-cut test. Not needed for rebuildable files; POSIX uses a directory fsync. Evidence: oramasys b487988; c8f179c; 40c9143; src/orama/graph/windows_private.py; CPython 3.13 Modules/posixmodule.c.",
+  "supersedes": null
+}

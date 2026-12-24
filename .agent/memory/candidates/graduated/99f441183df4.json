@@ -1,0 +1,46 @@
+{
+  "id": "99f441183df4",
+  "key": "manual_99f441",
+  "name": "manual_99f441",
+  "claim": "To port a test suite to native Windows, fix real product differences (slash paths, closed temp descriptors, LF, UTF-8 subprocess decoding), use Git's bash rather than a bare bash, and skip only true platform limits with a stated reason.",
+  "conditions": [
+    "SIGKILL",
+    "WSL",
+    "as_posix",
+    "git bash",
+    "mkstemp",
+    "os.kill",
+    "skip reason",
+    "windows portability"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:19.188342+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:19.188342+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:19.188342+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:19.486938+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Native runs exposed refused coverage packets (8a74423), a tool exiting 1 after writing a PR body (93899e6), and WSL-launcher risk (f67e924). os.kill(pid, 9) is TerminateProcess with exit code 9, not -9 (b7a0c11). All in PR 111 (draft). Evidence: oramasys 8a74423; 93899e6; f67e924; b7a0c11; ba0c53e.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:19.188342+00:00"
+      ],
+      "lessons_sha": "81634ee36bee"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:19.486938+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Native runs exposed refused coverage packets (8a74423), a tool exiting 1 after writing a PR body (93899e6), and WSL-launcher risk (f67e924). os.kill(pid, 9) is TerminateProcess with exit code 9, not -9 (b7a0c11). All in PR 111 (draft). Evidence: oramasys 8a74423; 93899e6; f67e924; b7a0c11; ba0c53e.",
+  "supersedes": null
+}

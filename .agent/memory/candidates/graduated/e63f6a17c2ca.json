@@ -1,0 +1,45 @@
+{
+  "id": "e63f6a17c2ca",
+  "key": "manual_e63f6a",
+  "name": "manual_e63f6a",
+  "claim": "Latency evidence pairs base and candidate serially with controls, lists every run including bad ones, and records sizes, identity, host load, code revision and a pinned database folder. Check both sides met the same background events before comparing percentiles.",
+  "conditions": [
+    "benchmark evidence",
+    "p95",
+    "paired runs",
+    "refresh exposure",
+    "service account",
+    "temp directory",
+    "work-dir"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:09.028519+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:09.028519+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:09.028519+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:09.318779+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A service-account run did not record its temp folder, so the storage volume is unknown (replay doc section 8); 44c47fe added --work-dir. In 4,096-event pairs the harness stopped refreshing when senders finished (3 vs 2 refreshes), so percentiles did not isolate the change. Evidence: oramasys oramasys 44c47fe; oramasys PR 109 replay doc sections 6-9; oramasys 8a13836 design note.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:09.028519+00:00"
+      ],
+      "lessons_sha": "cce63828cffc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:09.318779+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A service-account run did not record its temp folder, so the storage volume is unknown (replay doc section 8); 44c47fe added --work-dir. In 4,096-event pairs the harness stopped refreshing when senders finished (3 vs 2 refreshes), so percentiles did not isolate the change. Evidence: oramasys oramasys 44c47fe; oramasys PR 109 replay doc sections 6-9; oramasys 8a13836 design note.",
+  "supersedes": null
+}

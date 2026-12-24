@@ -1,0 +1,44 @@
+{
+  "id": "c950f88268e9",
+  "key": "manual_c950f8",
+  "name": "manual_c950f8",
+  "claim": "Do not let a caller who is not yet verified cause one durable write per request. Give such refusals one shared audit record until an operator reviews it, count repeats without writing, and keep auditing every refusal of a verified caller.",
+  "conditions": [
+    "anonymous request",
+    "audit flood",
+    "one record until review",
+    "rate limit",
+    "unverified caller",
+    "write amplification"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:19:16.397074+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:19:16.397074+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:19:16.397074+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:19:16.680037+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Never dropping a refusal's audit record turned into unlimited writes for anonymous callers: 50 unverified requests wrote 50 audit rows, and 1 after the fix. Operator decision 2026-12-24 (PR 111, draft). Cost: the record names only the first caller's unproven identity, so who sent the repeats must come from transport logs. Evidence: oramasys 3835b1f; src/orama/orchestrator_controller/store.py; test_ic25_unverified_callers_get_one_audit_record_until_it_is_reviewed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:19:16.397074+00:00"
+      ],
+      "lessons_sha": "d2be6de6dc86"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:19:16.680037+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Never dropping a refusal's audit record turned into unlimited writes for anonymous callers: 50 unverified requests wrote 50 audit rows, and 1 after the fix. Operator decision 2026-12-24 (PR 111, draft). Cost: the record names only the first caller's unproven identity, so who sent the repeats must come from transport logs. Evidence: oramasys 3835b1f; src/orama/orchestrator_controller/store.py; test_ic25_unverified_callers_get_one_audit_record_until_it_is_reviewed.",
+  "supersedes": null
+}

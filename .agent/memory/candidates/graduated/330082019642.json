@@ -1,0 +1,44 @@
+{
+  "id": "330082019642",
+  "key": "manual_330082",
+  "name": "manual_330082",
+  "claim": "Never run slow verification while holding a write lock, including on a replay path taken when the data changed after unlocked preparation. Compare exact bytes under the lock, re-prepare unlocked once, then refuse as retryable.",
+  "conditions": [
+    "benchmark the fix",
+    "cache lock",
+    "prewarm",
+    "snapshot changed",
+    "toctou",
+    "verification under lock"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:06.207085+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:06.207085+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:06.207085+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:06.490929+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A refresh between prepare and lock made a lookup verify 4,096 events (about 0.35 s) under the lock. With a shorter shared wait this gave final send failures, 6 and 10 of 240, found only by benchmarking the fix (design note, earlier version table). Fixed in ff60fab, test-first per tracker. Evidence: oramasys oramasys ff60fab; docs/closure/c6-cache-queue-design.md; test_refresh_during_a_lookup_never_forces_a_replay_under_the_lock.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:06.207085+00:00"
+      ],
+      "lessons_sha": "9ff7c4ac2c48"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:06.490929+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A refresh between prepare and lock made a lookup verify 4,096 events (about 0.35 s) under the lock. With a shorter shared wait this gave final send failures, 6 and 10 of 240, found only by benchmarking the fix (design note, earlier version table). Fixed in ff60fab, test-first per tracker. Evidence: oramasys oramasys ff60fab; docs/closure/c6-cache-queue-design.md; test_refresh_during_a_lookup_never_forces_a_replay_under_the_lock.",
+  "supersedes": null
+}

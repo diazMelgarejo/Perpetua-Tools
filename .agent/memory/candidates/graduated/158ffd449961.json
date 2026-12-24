@@ -1,0 +1,44 @@
+{
+  "id": "158ffd449961",
+  "key": "manual_158ffd",
+  "name": "manual_158ffd",
+  "claim": "After two rejected reviews of the same area, stop closing individual races. Name the state that every finding depends on and remove it from the decision, then delete the code that only protected it.",
+  "conditions": [
+    "delete code",
+    "patch on patch",
+    "race condition",
+    "redesign",
+    "repeated rejection",
+    "review loop"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:22:57.468540+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:22:57.468540+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:22:57.468540+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:22:57.736921+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Three versions of the one-record limit in PR 111 were rejected, each for a new race around a replaceable spool file. Deciding only on the committed audit row ended the series: the next review had no findings, and the no-replace publisher and its platform branches were deleted. Evidence: oramasys 3835b1f; PR 111 description, one audit record section.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:22:57.468540+00:00"
+      ],
+      "lessons_sha": "3882a262962a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:22:57.736921+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Three versions of the one-record limit in PR 111 were rejected, each for a new race around a replaceable spool file. Deciding only on the committed audit row ended the series: the next review had no findings, and the no-replace publisher and its platform branches were deleted. Evidence: oramasys 3835b1f; PR 111 description, one audit record section.",
+  "supersedes": null
+}

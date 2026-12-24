@@ -1,0 +1,44 @@
+{
+  "id": "37b5ddcc5f17",
+  "key": "manual_37b5dd",
+  "name": "manual_37b5dd",
+  "claim": "For an evidence run on Windows, name and probe the storage directory, record it in the receipt, and compare tempfile.gettempdir(). Grant icacls access by SID or computer\\account: the .\\account form grants nothing.",
+  "conditions": [
+    "gettempdir",
+    "icacls",
+    "receipt",
+    "service account",
+    "tempfile",
+    "work-dir"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:19.739766+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:19.739766+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:19.739766+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:20.007740+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Python falls back to another temp directory silently; a completed service-account run did not record which one it used. PR 109 (merged) added --work-dir with a mkdir probe (44c47fe, d52940a) and the icacls rule in the service-account card. Evidence: oramasys 44c47fe; d52940a; docs/closure/c6-windows-service-account-card.md; scripts/benchmark_revocation_availability.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:19.739766+00:00"
+      ],
+      "lessons_sha": "9e7240837624"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:20.007740+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Python falls back to another temp directory silently; a completed service-account run did not record which one it used. PR 109 (merged) added --work-dir with a mkdir probe (44c47fe, d52940a) and the icacls rule in the service-account card. Evidence: oramasys 44c47fe; d52940a; docs/closure/c6-windows-service-account-card.md; scripts/benchmark_revocation_availability.py.",
+  "supersedes": null
+}
