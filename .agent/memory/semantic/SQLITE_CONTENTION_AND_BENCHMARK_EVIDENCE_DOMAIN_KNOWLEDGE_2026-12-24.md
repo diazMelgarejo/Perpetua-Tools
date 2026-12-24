@@ -135,7 +135,7 @@ The draft stack was rewritten on the host after this work. Cited commits are the
 
 ## Worked examples
 
-Hand SQLite only what is left (`scripts/revocation_feed_adapter.py`, PR 110):
+Hand SQLite only what is left (adapted from `scripts/revocation_feed_adapter.py`, PR 110):
 
 ```python
 def _allow_wait(db: sqlite3.Connection, seconds: float) -> None:
