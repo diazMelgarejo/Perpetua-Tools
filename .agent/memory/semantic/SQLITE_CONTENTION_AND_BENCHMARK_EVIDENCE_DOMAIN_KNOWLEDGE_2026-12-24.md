@@ -60,9 +60,10 @@ The draft stack was rewritten on the host after this work. Cited commits are the
   `busy_timeout` to what is left immediately before the read and before BEGIN (c14f36f; PR 110
   review comment 5045081483 says the controlled-clock test fails without the fix).
 - A spilling page cache takes stronger locks in the middle of a large write, outside the budget.
-  `PRAGMA cache_spill=OFF` must be set before the transaction; SQLite ignores it once one is
-  open (8303022; `test_a_large_write_takes_no_exclusive_lock_before_commit`). It costs memory;
-  peak was not measured (second PR 110 review).
+  Use `PRAGMA cache_spill=OFF` only for writes of bounded size when memory permits, never for
+  unbounded ones: all changed pages then stay in memory, and the peak was not measured (second
+  PR 110 review). Set it before the transaction; SQLite ignores it once one is open (8303022;
+  `test_a_large_write_takes_no_exclusive_lock_before_commit`).
 - The limit is not a hard ceiling. A busy-handler sleep step can run past it (design note,
   "The 100 ms limit").
 - Charging elapsed time also charges non-waiting work (connect, row copy, disk write). A slow
@@ -138,12 +139,14 @@ Hand SQLite only what is left (`scripts/revocation_feed_adapter.py`, PR 110):
 
 ```python
 def _allow_wait(db: sqlite3.Connection, seconds: float) -> None:
-    """Let the next statement wait at most ``seconds``, rounded down; zero means one attempt."""
+    """Set SQLite's busy timeout to ``seconds``, rounded down; zero means one attempt."""
     db.execute(f"PRAGMA busy_timeout={int(max(0.0, seconds) * 1000)}")
 ```
 
+The timeout is an allowance, not a limit on elapsed time: a busy-handler sleep can run past it.
+
 ```python
-db.execute("PRAGMA cache_spill=OFF")
+db.execute("PRAGMA cache_spill=OFF")  # only for a bounded write that fits in memory
 try:
     # Connection setup can itself wait, so ask for only what is still left.
     _allow_wait(db, limit - (time.monotonic() - started))
