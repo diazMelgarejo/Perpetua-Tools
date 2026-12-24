@@ -1,0 +1,44 @@
+{
+  "id": "f571328d43a8",
+  "key": "manual_f57132",
+  "name": "manual_f57132",
+  "claim": "An id that can be used again after a backup restore does not identify what a reviewer saw. Bind the approval to a digest of every field of the reviewed record and compare it inside the write transaction.",
+  "conditions": [
+    "approval",
+    "backup",
+    "digest",
+    "event-id",
+    "restore",
+    "review"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:31.875833+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:31.875833+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:31.875833+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:32.180782+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A restored controller store gave a new refusal the same event id, so an approval by id alone would have covered a record nobody saw.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:31.875833+00:00"
+      ],
+      "lessons_sha": "364dd915113d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:32.180772+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A restored controller store gave a new refusal the same event id, so an approval by id alone would have covered a record nobody saw.",
+  "supersedes": null
+}

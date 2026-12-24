@@ -1,0 +1,44 @@
+{
+  "id": "551185bd4fdc",
+  "key": "manual_551185",
+  "name": "manual_551185",
+  "claim": "Before deleting or moving a file that another process may replace, rename it to a unique name first and then judge the file you actually took. Read and then act by name is an ABA race, for deleting and for setting damaged files aside.",
+  "conditions": [
+    "ABA",
+    "concurrency",
+    "delete",
+    "quarantine",
+    "rename",
+    "spool"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:32.658162+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:32.658162+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:32.658162+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:32.964061+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Between the read and the unlink or move, another process could remove the file and a writer could use its name again, so a valid record could be destroyed or set aside.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:32.658162+00:00"
+      ],
+      "lessons_sha": "c50fae832487"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:32.964051+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Between the read and the unlink or move, another process could remove the file and a writer could use its name again, so a valid record could be destroyed or set aside.",
+  "supersedes": null
+}

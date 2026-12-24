@@ -1,0 +1,44 @@
+{
+  "id": "0be11660a5a0",
+  "key": "manual_0be116",
+  "name": "manual_0be116",
+  "claim": "Treat the answer nothing is waiting as a claim to prove: import everything pending first, require two empty directory listings in a row because one listing can miss a concurrent rename, and otherwise answer busy.",
+  "conditions": [
+    "busy",
+    "listing",
+    "operator",
+    "queue",
+    "race",
+    "spool"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:35.111356+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:35.111356+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:35.111356+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:35.452271+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The operator lookup could report nothing while a record was still in the spool or was being renamed by another process.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:35.111356+00:00"
+      ],
+      "lessons_sha": "1df364e5ec01"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:35.452261+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The operator lookup could report nothing while a record was still in the spool or was being renamed by another process.",
+  "supersedes": null
+}
