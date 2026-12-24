@@ -1,0 +1,42 @@
+{
+  "id": "390723380698",
+  "key": "manual_390723",
+  "name": "manual_390723",
+  "claim": "Derive review state from the audit rows themselves, not from a counter beside them. Give a review row an id built from the record it reviews, so that waiting means no matching review row.",
+  "conditions": [
+    "audit log",
+    "backup restore",
+    "derived state",
+    "review state"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:14.277361+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:14.277361+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:14.277361+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:14.562025+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A separate review counter needed a recovery step after a restore, then a step back when an older record arrived late, and then showed reviewed records again and suppressed new ones. Without the counter, import order and restores cannot hide a record or undo a review. Evidence: oramasys 813e129; test_ic25_recovered_records_wait_in_any_import_order; found by two independent Codex reviews.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:14.277361+00:00"
+      ],
+      "lessons_sha": "096f65adad8c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:14.562014+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A separate review counter needed a recovery step after a restore, then a step back when an older record arrived late, and then showed reviewed records again and suppressed new ones. Without the counter, import order and restores cannot hide a record or undo a review. Evidence: oramasys 813e129; test_ic25_recovered_records_wait_in_any_import_order; found by two independent Codex reviews.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "f8f8fd0eb5bb",
+  "key": "manual_f8f8fd",
+  "name": "manual_f8f8fd",
+  "claim": "When a search needs an arbitrary limit, check whether the key hides information you need. Put an ordered number in the id instead of hashing it, and one indexed range query replaces the search.",
+  "conditions": [
+    "arbitrary limit",
+    "deterministic event id",
+    "first principles",
+    "index lookup"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:14.835518+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:14.835518+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:14.835518+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:15.118796+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Shared refusal ids were a hash of the store and a counter, so recovery had to guess ids one by one and stopped after 1000. With a store prefix plus a 16-digit number the same 32 hexadecimal characters are found at any distance. Evidence: oramasys 813e129; test_ic25_a_recovered_record_waits_for_a_review_after_a_restore with 1, 1001 and 10^12 records ahead.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:14.835518+00:00"
+      ],
+      "lessons_sha": "0aa8b5acca7c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:15.118785+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Shared refusal ids were a hash of the store and a counter, so recovery had to guess ids one by one and stopped after 1000. With a store prefix plus a 16-digit number the same 32 hexadecimal characters are found at any distance. Evidence: oramasys 813e129; test_ic25_a_recovered_record_waits_for_a_review_after_a_restore with 1, 1001 and 10^12 records ahead.",
+  "supersedes": null
+}

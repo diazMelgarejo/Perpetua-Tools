@@ -1,0 +1,42 @@
+{
+  "id": "08b5e84284bc",
+  "key": "manual_08b5e8",
+  "name": "manual_08b5e8",
+  "claim": "SQLite rolls back by itself when the disk is full. Do not let your own ROLLBACK error replace the first error, and treat every SQLite error in an audit fallback as not written.",
+  "conditions": [
+    "audit spool",
+    "error handling",
+    "rollback",
+    "sqlite full"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:15.433462+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:15.433462+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:15.433462+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:15.718552+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A second ROLLBACK raised 'no transaction is active', the caller caught only its own busy refusal, and the refusal was neither in the table nor in the spool. PRAGMA max_page_count reproduces a full disk in a test. A failed commit with another error stays raw because its outcome can be uncertain. Evidence: oramasys 813e129; test_ic25_a_full_disk_keeps_the_refusal_in_the_spool.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:15.433462+00:00"
+      ],
+      "lessons_sha": "34f1f5f5b4f5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:15.718542+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A second ROLLBACK raised 'no transaction is active', the caller caught only its own busy refusal, and the refusal was neither in the table nor in the spool. PRAGMA max_page_count reproduces a full disk in a test. A failed commit with another error stays raw because its outcome can be uncertain. Evidence: oramasys 813e129; test_ic25_a_full_disk_keeps_the_refusal_in_the_spool.",
+  "supersedes": null
+}

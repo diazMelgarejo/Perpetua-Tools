@@ -199,8 +199,31 @@ The draft stack was rewritten on the host after this work. Cited commits are the
 - A repeat accepted a file whose directory flush had failed. It now flushes first.
 - `close()` held the process-wide gate while it waited for a transaction. The two locks are now
   never held together.
-- Limits: recovery looks at most 1000 reviews ahead. If a writer runs before the import, its new
-  record can take the same id, and the copied record is then dropped from the live spool.
+- Replaced: the counter recovery above and its 1000-step limit lasted one review round. See the next
+  section for the current design.
+
+### Comment 8036564724 and the reviews before the push (`813e129`, `24f6b61`)
+
+- The 1000-step limit came from the id: a hash hides its counter, so recovery had to guess. The id is
+  now a store prefix and a 16-digit number, found by one index query at any distance.
+- The first redesign kept the counter and moved it back when an older record arrived. Two Codex
+  reviews showed that this presents reviewed records again and suppresses new refusals. The counter
+  is gone. A record waits until `audit` holds a review row whose id has the same number, and a new
+  refusal takes the highest number plus one.
+- The lookup took 4 ms with 10,000 reviewed records and 0.2 ms with one waiting. Only an operator
+  review adds to that history, so no caller can make it grow.
+- A full disk lost refusals. SQLite had already rolled back, so the store's own `ROLLBACK` failed and
+  hid the first error. `PRAGMA max_page_count` reproduces it.
+- A different record that reuses an audited id moves to `rejected`; it used to be deleted.
+- Folder flushes: the parent is flushed on every save, a verified refusal whose folder cannot be
+  flushed leaves no file, and the drain flushes moved files before it reports.
+- Runbook faults were found by running each script as written: a wrong store path created a new
+  store, rollback steps left out the spool folder, and a quoted one-liner failed in PowerShell.
+- Rejected after a check: a read transaction around the lookup (the race can still happen just after
+  it), a migration for the hashed ids (they were never merged), and a no-replace save for processes
+  that save at the same moment (one record is the operator's decision).
+- Limits that remain: a power loss on Windows can lose a renamed file, and records from an older
+  backup are shown again when that backup lacks their review.
 
 ## Worked examples
 
