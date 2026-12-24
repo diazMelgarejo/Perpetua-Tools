@@ -246,6 +246,8 @@
 - [PROVISIONAL] After two rejected reviews of the same area, stop closing individual races. Name the state that every finding depends on and remove it from the decision, then delete the code that only protected it.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_158ffd449961 -->
 - A capacity check that lists a folder must first prove that the folder is private and not a link. If it cannot, refuse, because an untrusted count can neither show that there is room nor that there is none.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_3e4676d5d0cc -->
 - A recovery step must check the same condition that the code enforces, not a number that usually moves with it. For a quota over several file groups, require the total to be below the limit before writers restart.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_6b8d1a58cc31 -->
+- A test of crash recovery must start from a file left by the real writer, stopped at the crash point. A fixture that builds its own leftover keeps passing after the writer changes its names or format.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_3cf29a86a410 -->
+- When temporary files get random names, remove them on every handled failure. Otherwise each retry of a failing save leaves a new file, and a caller limited to one record can still fill the disk or the quota.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_c8c520e47570 -->
 
 ### 2026-11
 

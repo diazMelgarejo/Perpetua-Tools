@@ -180,6 +180,11 @@ The draft stack was rewritten on the host after this work. Cited commits are the
   read being replaced. Each patch opened another race. Reviewing only the committed row removed the
   class, and the added no-replace publisher could be deleted. (`3835b1f`)
 - The room check listed `rejected` without checking that it was private and not a link. (`5838636`)
+- Temporary files got random names so a leftover could not block the shared record. The recovery
+  steps still built the record name from the temporary name, and the test's hand-made leftover hid
+  it. Recover by the `event_id` saved in the file. (`c6ad248`, review thread 5046637735)
+- With random names, every failed save left one more file. A handled failure now removes it.
+  (`3b1ddb2`, `test_ic25_a_failed_save_leaves_no_temporary_file`)
 
 ## Worked examples
 
