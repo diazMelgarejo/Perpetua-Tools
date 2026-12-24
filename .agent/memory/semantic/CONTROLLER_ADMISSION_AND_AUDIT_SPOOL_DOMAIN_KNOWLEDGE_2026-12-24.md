@@ -186,6 +186,22 @@ The draft stack was rewritten on the host after this work. Cited commits are the
 - With random names, every failed save left one more file. A handled failure now removes it.
   (`3b1ddb2`, `test_ic25_a_failed_save_leaves_no_temporary_file`)
 
+### Review 6497302978 (`79815e7`, `b17fc0c`)
+
+- A restore can bring back an older review counter than a record in a newer spool. That record was
+  in `audit` but never shown for review. The drain and each review now move the counter to the first
+  shared record at or after it, also when that record is still in the spool.
+- A search of `audit` by outcome was proposed and rejected. Malformed requests have other outcomes,
+  one code is raised both before and after the transport check, and a review row does not name
+  the record it reviewed.
+- The repeat count was one number per store instance. A review in another instance left it stale, and
+  a late reset could clear a newer count. It is now kept with its event id, so no reset is needed.
+- A repeat accepted a file whose directory flush had failed. It now flushes first.
+- `close()` held the process-wide gate while it waited for a transaction. The two locks are now
+  never held together.
+- Limits: recovery looks at most 1000 reviews ahead. If a writer runs before the import, its new
+  record can take the same id, and the copied record is then dropped from the live spool.
+
 ## Worked examples
 
 Gate between parse and injected validator (`service.py`, `8167f4a`):

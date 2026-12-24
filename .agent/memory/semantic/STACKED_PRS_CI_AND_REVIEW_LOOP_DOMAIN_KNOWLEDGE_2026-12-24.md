@@ -45,6 +45,8 @@ SHAs are the originals; the host rewrote the draft stack that day, so see "Stack
   (cd54c24, test-only)
 - Green on one OS is not green on another. A restore test passed locally and failed only on Linux
   jobs because it did not set mode 0600. (7a6dd76)
+- An assertion inside a worker thread cannot fail the test. Collect results and compare them in the
+  main thread, then prove it once with a deliberately wrong worker. (oramasys `79815e7`)
 
 ## CI lanes and skips
 

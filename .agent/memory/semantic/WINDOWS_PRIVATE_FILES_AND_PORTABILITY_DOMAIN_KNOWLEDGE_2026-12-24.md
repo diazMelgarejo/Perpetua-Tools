@@ -116,6 +116,11 @@ The draft stack was rewritten on the host after this work. Cited commits are the
   (cd54c24).
 - The completed 2026-12 service-account run did not pin or record its temp folder. It is stated
   in PR 109; the card and `--work-dir` came after.
+- `commit-clean.sh` and `check_markdown_lint.sh` treated `C:/...` as a relative path in a linked
+  worktree. The first refused every commit. The second saw no index and passed without linting.
+  Fixing the path exposed a second fault: the verifier compared `C:/` with `C:\` names. Run the
+  real tool on a good and a bad file, because the stub had reported paths unlike the real linter.
+  (orama-system PR 548 `bd251803`, Perpetua-Tools PR 546 `be4a2488`)
 
 ## Worked examples
 
