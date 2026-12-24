@@ -1,0 +1,42 @@
+{
+  "id": "02154fdff076",
+  "key": "manual_02154f",
+  "name": "manual_02154f",
+  "claim": "In the oramasys repositories apply Ruff rules only to new and edited code. Do not clean up untouched code, and never run a repository-wide --fix or format.",
+  "conditions": [
+    "Ruff",
+    "formatting",
+    "lint adoption",
+    "oramasys"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:43:00.244630+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:43:00.244630+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:43:00.244630+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:43:00.513346+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator decision of 2026-12-24 when shared Ruff defaults were added: from this point forward, not retroactively. See WORKING_CONVENTIONS_2026-12-24.md.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:43:00.244630+00:00"
+      ],
+      "lessons_sha": "3e1006227e88"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:43:00.513346+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator decision of 2026-12-24 when shared Ruff defaults were added: from this point forward, not retroactively. See WORKING_CONVENTIONS_2026-12-24.md.",
+  "supersedes": null
+}

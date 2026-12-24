@@ -1,0 +1,42 @@
+{
+  "id": "e4961d7411f1",
+  "key": "manual_e4961d",
+  "name": "manual_e4961d",
+  "claim": "Give an attached fix plan to two bounded subagents: one that may only read and test the design, one that edits a named list of files. Neither commits. The main session decides, reviews the diff and reruns the tests.",
+  "conditions": [
+    "fix plan",
+    "parallel work",
+    "review remediation",
+    "subagents"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:43:00.731344+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:43:00.731344+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:43:00.731344+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:43:00.989728+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On oramasys PR 111 the read-only agent reproduced three of its four findings and showed that one proposed fix, searching audit by outcome, was wrong, while the other finished tests and documents. No files collided. Evidence: 79815e7 and b17fc0c.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:43:00.731344+00:00"
+      ],
+      "lessons_sha": "67e9f655114a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:43:00.989728+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On oramasys PR 111 the read-only agent reproduced three of its four findings and showed that one proposed fix, searching audit by outcome, was wrong, while the other finished tests and documents. No files collided. Evidence: 79815e7 and b17fc0c.",
+  "supersedes": null
+}

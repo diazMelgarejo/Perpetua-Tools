@@ -1,0 +1,42 @@
+{
+  "id": "3c9ad1f99774",
+  "key": "manual_3c9ad1",
+  "name": "manual_3c9ad1",
+  "claim": "Before pushing to a pull request, make it a draft: check isDraft, run gh pr ready <n> --undo if it is ready, then push once and leave it a draft. The operator marks pull requests ready only to trigger review bots.",
+  "conditions": [
+    "draft pull request",
+    "gh pr ready",
+    "push",
+    "review bot"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:42:59.704171+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:42:59.704171+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:42:59.704171+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:42:59.973318+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Stated by the operator on 2026-12-24. oramasys PR 111 had been marked ready for a bot review and was returned to draft before b17fc0c was pushed. See WORKING_CONVENTIONS_2026-12-24.md and lesson_35670284d614.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:42:59.704171+00:00"
+      ],
+      "lessons_sha": "dd9b8bcccd4a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:42:59.973318+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Stated by the operator on 2026-12-24. oramasys PR 111 had been marked ready for a bot review and was returned to draft before b17fc0c was pushed. See WORKING_CONVENTIONS_2026-12-24.md and lesson_35670284d614.",
+  "supersedes": null
+}

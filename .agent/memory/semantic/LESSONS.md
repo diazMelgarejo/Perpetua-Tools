@@ -254,6 +254,9 @@
 - An assertion that fails in a worker thread does not fail a pytest test. Collect each worker's result and compare the full list in the main thread; a worker that raised or hung then leaves the list short.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_5505e0269e6c -->
 - When an operation fails after its visible step, a retry that finds the result must redo the missing durability step before it reports success.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_42eca284a9e8 -->
 - Do not wait for a slow lock while holding a process-wide one. In shutdown code, finish the step under the global lock, release it, and only then wait for the running transaction.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_83e85e462fd9 -->
+- Before pushing to a pull request, make it a draft: check isDraft, run gh pr ready &lt;n&gt; --undo if it is ready, then push once and leave it a draft. The operator marks pull requests ready only to trigger review bots.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_3c9ad1f99774 -->
+- In the oramasys repositories apply Ruff rules only to new and edited code. Do not clean up untouched code, and never run a repository-wide --fix or format.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_02154fdff076 -->
+- Give an attached fix plan to two bounded subagents: one that may only read and test the design, one that edits a named list of files. Neither commits. The main session decides, reviews the diff and reruns the tests.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_e4961d7411f1 -->
 
 ### 2026-11
 
