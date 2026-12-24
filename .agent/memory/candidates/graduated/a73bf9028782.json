@@ -1,0 +1,47 @@
+{
+  "id": "a73bf9028782",
+  "key": "manual_a73bf9",
+  "name": "manual_a73bf9",
+  "claim": "Record closure receipts in a separate docs worktree after code commits, using exact commit SHAs, full-suite commands and counts, skip reasons, proving test names, and residual limitations; flip to COVERED only when the test actually proves the invariant scope.",
+  "conditions": [
+    "closure",
+    "coverage",
+    "docs",
+    "limitation",
+    "matrix",
+    "receipt",
+    "residual",
+    "skip",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:12:57.992635+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:12:57.992635+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:12:57.992635+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:12:58.225179+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: Batch 3 commit 46bc0ac was followed by matrix commit ac13ff2 at 28 COVERED and 1 GAP; the IC-1 row retained its OS-user-isolation limitation. This prevents docs from claiming process-level exclusivity the tests do not prove.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:12:57.992635+00:00"
+      ],
+      "lessons_sha": "8be038bb06a7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:12:58.225162+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: Batch 3 commit 46bc0ac was followed by matrix commit ac13ff2 at 28 COVERED and 1 GAP; the IC-1 row retained its OS-user-isolation limitation. This prevents docs from claiming process-level exclusivity the tests do not prove.",
+  "supersedes": null
+}

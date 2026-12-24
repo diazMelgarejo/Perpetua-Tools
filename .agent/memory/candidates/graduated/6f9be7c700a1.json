@@ -1,0 +1,56 @@
+{
+  "id": "6f9be7c700a1",
+  "key": "manual_6f9be7",
+  "name": "manual_6f9be7",
+  "claim": "After the agent-side C3c invariant work, the remaining release closure is operator and host work, in this order: decide each populated legacy schema-1 store's disposition (IC-20, REFUSE by default, moving the refusal audit spool with the store), run C6-C8 on physical macOS and native Windows 11 under the real installed service identity (including IC-1 cross-user isolation), then C9/R6 independent review, C10/R7 generation and paired pins, and C11/R8 a separate serving-activation decision. Coordinate the Windows side through the LAN peer inbox, never the local GossipBus board, and count a drop as delivered only when its own receipt has ok true, received_at and bytes equal to the file size.",
+  "conditions": [
+    "c10",
+    "c11",
+    "c3c",
+    "c6",
+    "c7",
+    "c8",
+    "c9",
+    "closure",
+    "host",
+    "ic-1",
+    "ic-20",
+    "inbox",
+    "lan-peer",
+    "operator",
+    "order",
+    "qualification",
+    "release",
+    "windows"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:38:15.943703+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:38:15.943703+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:38:15.943703+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:38:16.164888+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator direction 2026-12-22 (UTC) after oramasys #108 reached 27 COVERED / 2 GAP: IC-1 and IC-20 remain and need host evidence or an operator decision; merges, pins and activation stay operator-only.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:38:15.943703+00:00"
+      ],
+      "lessons_sha": "d3c17f8a3fdd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:38:16.164873+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator direction 2026-12-22 (UTC) after oramasys #108 reached 27 COVERED / 2 GAP: IC-1 and IC-20 remain and need host evidence or an operator decision; merges, pins and activation stay operator-only.",
+  "supersedes": null
+}

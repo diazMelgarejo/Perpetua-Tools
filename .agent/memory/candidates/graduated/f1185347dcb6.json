@@ -1,0 +1,48 @@
+{
+  "id": "f1185347dcb6",
+  "key": "manual_f11853",
+  "name": "manual_f11853",
+  "claim": "When a subagent fails because a provider key or quota limit is hit, treat its worktree as potentially partial: inspect git status, log, and diff, run the relevant suite, and either finish or commit locally or resume with the same task id only after the provider reset; do not assume the failure means no work was written.",
+  "conditions": [
+    "failure",
+    "id",
+    "limit",
+    "provider",
+    "quota",
+    "reset",
+    "resume",
+    "subagent",
+    "task",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:12:56.860134+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:12:56.860134+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:12:56.860134+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:12:57.132710+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: a Batch 3 subagent hit an OpenRouter daily key limit, but its worktree already contained commit 46bc0ac with 233 passed and 1 skipped. I verified the commit and completed matrix receipts locally instead of assuming the failure discarded the work.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:12:56.860134+00:00"
+      ],
+      "lessons_sha": "ac31e1999f97"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:12:57.132694+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: a Batch 3 subagent hit an OpenRouter daily key limit, but its worktree already contained commit 46bc0ac with 233 passed and 1 skipped. I verified the commit and completed matrix receipts locally instead of assuming the failure discarded the work.",
+  "supersedes": null
+}

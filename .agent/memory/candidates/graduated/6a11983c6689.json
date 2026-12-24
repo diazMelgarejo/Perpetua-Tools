@@ -1,0 +1,51 @@
+{
+  "id": "6a11983c6689",
+  "key": "manual_6a1198",
+  "name": "manual_6a1198",
+  "claim": "Treat team_broadcast or the harness mailbox as distinct from GossipBus; a board post does not write the event log, and portal acceptance is not proof that a peer stored the bytes.",
+  "conditions": [
+    "acceptance",
+    "board",
+    "broadcast",
+    "bus",
+    "bytes",
+    "gossip",
+    "harness",
+    "mailbox",
+    "peer",
+    "portal",
+    "post",
+    "stored",
+    "team"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:13:08.254593+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:13:08.254593+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:13:08.254593+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:13:08.547807+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: the shared board and GossipBus are separate boards, and a queued LAN drop is not delivery. The handoff was logged as a GossipBus agent_note plus a heartbeat pulse, while the Windows peer drop remained undelivered.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:13:08.254593+00:00"
+      ],
+      "lessons_sha": "7faedf3761df"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:13:08.547788+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: the shared board and GossipBus are separate boards, and a queued LAN drop is not delivery. The handoff was logged as a GossipBus agent_note plus a heartbeat pulse, while the Windows peer drop remained undelivered.",
+  "supersedes": null
+}

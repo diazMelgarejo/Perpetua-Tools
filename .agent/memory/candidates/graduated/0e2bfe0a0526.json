@@ -1,0 +1,49 @@
+{
+  "id": "0e2bfe0a0526",
+  "key": "manual_0e2bfe",
+  "name": "manual_0e2bfe",
+  "claim": "When multiple agents share a primary checkout, treat uncommitted edits as another lane until until ownership is established; use isolated worktrees and verify git status before attributing, committing, or restoring changes.",
+  "conditions": [
+    "checkout",
+    "contamination",
+    "edits",
+    "git",
+    "isolated",
+    "ownership",
+    "restore",
+    "shared",
+    "status",
+    "stray",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-22T01:12:57.256375+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-22T01:12:57.256375+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-22T01:12:57.256375+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-22T01:12:57.492961+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-22 UTC: the primary oramasys checkout had a 96-line IC-28 test addition apparently from another lane; after ownership checks it was restored and the Batch 3 work stayed in its own worktree. Preserve provenance and do not silently absorb another agent edits.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-22T01:12:57.256375+00:00"
+      ],
+      "lessons_sha": "d31e1695c6b7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-22T01:12:57.492946+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-22 UTC: the primary oramasys checkout had a 96-line IC-28 test addition apparently from another lane; after ownership checks it was restored and the Batch 3 work stayed in its own worktree. Preserve provenance and do not silently absorb another agent edits.",
+  "supersedes": null
+}
