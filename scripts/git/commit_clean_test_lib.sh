@@ -151,7 +151,8 @@ shift 3
 # Like the real recorder rule, note that the lint stage was reached (the verifier requires the marker).
 [[ -z "${ORAMA_MDLINT_LOADED:-}" ]] || printf '1' >"$ORAMA_MDLINT_LOADED"
 [[ -z "${CC_LINT_ARGS:-}" ]] || for a in "$@"; do printf '%s\0' "$a" >>"$CC_LINT_ARGS"; done
-here="$(pwd -P)"
+# Like the real linter, report a native path on Windows (C:/...); only that bash knows pwd -W.
+here="$(pwd -W 2>/dev/null)" || here="$(pwd -P)"
 found=()
 list="$(mktemp)" || exit 2
 trap 'rm -f -- "$list"' EXIT
