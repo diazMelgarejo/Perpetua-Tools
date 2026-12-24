@@ -92,8 +92,16 @@ index_path="$(git rev-parse --git-path index)" || {
   echo "check_markdown_lint: cannot locate the index; not linting" >&2
   exit 1
 }
+# On Windows Git prints an absolute path with a drive (C:/...), always so in a linked worktree.
+# Elsewhere "C:/..." is an ordinary relative path, so the platform decides.
 case "$index_path" in
   /*) ;;
+  [A-Za-z]:[/\\]*)
+    case "${OSTYPE:-}" in
+      msys* | cygwin*) ;;
+      *) index_path="$PWD/$index_path" ;;
+    esac
+    ;;
   *) index_path="$PWD/$index_path" ;;
 esac
 if [ -e "$index_path" ] || [ -L "$index_path" ]; then
@@ -101,6 +109,10 @@ if [ -e "$index_path" ] || [ -L "$index_path" ]; then
     echo "check_markdown_lint: cannot read the index ${index_path}; not linting" >&2
     exit 1
   fi
+elif git rev-parse --verify -q HEAD >/dev/null; then
+  # A missing index would list no staged Markdown and pass; only an unborn branch may have none.
+  echo "check_markdown_lint: the index file is missing (${index_path}); not linting" >&2
+  exit 1
 fi
 export GIT_INDEX_FILE="$WORK/snapshot-index"
 
@@ -156,6 +168,8 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
   LINT=(markdownlint-cli2)
 elif command -v npx >/dev/null 2>&1; then
   LINT=(npx --yes markdownlint-cli2@0.17.2)
+elif command -v npx.cmd >/dev/null 2>&1; then
+  LINT=(npx.cmd --yes markdownlint-cli2@0.17.2) # a Windows Node without the npx shell script
 else
   echo "check_markdown_lint: markdownlint-cli2 not found." >&2
   echo "  install: npm install -g markdownlint-cli2@0.17.2" >&2
