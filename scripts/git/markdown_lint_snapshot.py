@@ -254,6 +254,20 @@ def refuse(message: str) -> NoReturn:
     sys.exit(1)
 
 
+def staged_name(snap: str, path: str) -> str | None:
+    """Return ``path`` relative to the resolved snapshot, or ``None`` if it is outside it.
+
+    On Windows the linter reports ``C:/...`` while Python resolves ``C:\\...``, and the case of the
+    prefix may differ. A backslash cannot be part of a Windows file name, so both become ``/``.
+    """
+    if os.name == "nt":
+        snap, path = snap.replace("\\", "/"), path.replace("\\", "/")
+        inside = path.lower().startswith(snap.lower() + "/")
+    else:
+        inside = path.startswith(snap + "/")
+    return path[len(snap) + 1:] if inside else None
+
+
 def verify(snap: str, work: str) -> None:
     """Verify the linter's count line and the recorder's processed set against the staged set."""
     snap = os.path.realpath(snap)
@@ -284,9 +298,10 @@ def verify(snap: str, work: str) -> None:
 
     relative = []
     for path in processed:
-        if not path.startswith(snap + "/"):
+        name = staged_name(snap, path)
+        if name is None:
             refuse("linter processed a path outside the staged snapshot: %r" % path)
-        relative.append(path[len(snap) + 1:])
+        relative.append(name)
     known = set(staged)
     seen = set(relative)
     unexpected = [path for path in relative if path not in known]
@@ -337,7 +352,7 @@ def classify(snap: str, work: str) -> None:
         refuse("the second linter run (configuration removed) never loaded the gate's recorder, so the "
                "%d skipped file(s) cannot be accounted for" % len(skipped))
     with open(os.path.join(work, "linted2.z"), "rb") as handle:
-        second = {item.decode("utf-8", "surrogateescape")[len(snap) + 1:]
+        second = {staged_name(snap, item.decode("utf-8", "surrogateescape"))
                   for item in handle.read().split(b"\0") if item}
     missed = [path for path in skipped if path not in second]
     if missed:
