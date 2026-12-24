@@ -248,6 +248,12 @@
 - A recovery step must check the same condition that the code enforces, not a number that usually moves with it. For a quota over several file groups, require the total to be below the limit before writers restart.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_6b8d1a58cc31 -->
 - A test of crash recovery must start from a file left by the real writer, stopped at the crash point. A fixture that builds its own leftover keeps passing after the writer changes its names or format.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_3cf29a86a410 -->
 - When temporary files get random names, remove them on every handled failure. Otherwise each retry of a failing save leaves a new file, and a caller limited to one record can still fill the disk or the quota.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_c8c520e47570 -->
+- A check that cannot find its input must refuse, never report nothing to check. Prove each gate on every platform by feeding it a known-bad input and seeing it refuse.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_b59faed198a8 -->
+- In shell scripts on Windows, a leading slash does not define an absolute path. Git prints a drive path (C:/...) for a linked worktree's index, so accept drive paths there, and compare native and Git paths only after normalising separators and case.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_1001debc749b -->
+- When an id is derived from a counter in the store, plan for a restore that turns the counter back. Move the counter forward to records already saved under later ids; do not rebuild review state by searching outcome text.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_7ad912653bdb -->
+- An assertion that fails in a worker thread does not fail a pytest test. Collect each worker's result and compare the full list in the main thread; a worker that raised or hung then leaves the list short.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_5505e0269e6c -->
+- When an operation fails after its visible step, a retry that finds the result must redo the missing durability step before it reports success.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_42eca284a9e8 -->
+- Do not wait for a slow lock while holding a process-wide one. In shutdown code, finish the step under the global lock, release it, and only then wait for the running transaction.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_83e85e462fd9 -->
 
 ### 2026-11
 

@@ -1,0 +1,43 @@
+{
+  "id": "1001debc749b",
+  "key": "manual_1001de",
+  "name": "manual_1001de",
+  "claim": "In shell scripts on Windows, a leading slash does not define an absolute path. Git prints a drive path (C:/...) for a linked worktree's index, so accept drive paths there, and compare native and Git paths only after normalising separators and case.",
+  "conditions": [
+    "Git Bash",
+    "MSYS",
+    "absolute path",
+    "git rev-parse --git-path",
+    "linked worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:40:28.109385+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:40:28.109385+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:40:28.109385+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:40:28.373426+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "commit-clean.sh put the working directory in front of the drive path and refused every commit in a linked worktree. OSTYPE decides, because the same text is an ordinary relative path on macOS and Linux. Evidence: orama-system PR 548 commit bd251803, byte-identical copy in Perpetua-Tools PR 546 commit be4a2488.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:40:28.109385+00:00"
+      ],
+      "lessons_sha": "357d3397b4bf"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:40:28.373426+00:00",
+  "reviewer": "learn.py",
+  "rationale": "commit-clean.sh put the working directory in front of the drive path and refused every commit in a linked worktree. OSTYPE decides, because the same text is an ordinary relative path on macOS and Linux. Evidence: orama-system PR 548 commit bd251803, byte-identical copy in Perpetua-Tools PR 546 commit be4a2488.",
+  "supersedes": null
+}

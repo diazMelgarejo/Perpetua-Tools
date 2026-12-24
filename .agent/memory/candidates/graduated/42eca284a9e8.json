@@ -1,0 +1,43 @@
+{
+  "id": "42eca284a9e8",
+  "key": "manual_42eca2",
+  "name": "manual_42eca2",
+  "claim": "When an operation fails after its visible step, a retry that finds the result must redo the missing durability step before it reports success.",
+  "conditions": [
+    "durability",
+    "fsync",
+    "idempotent save",
+    "rename",
+    "retry"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:40:29.583881+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:40:29.583881+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:40:29.583881+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:40:29.854778+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A spooled record was renamed, the directory flush failed and the caller got controller.busy. The next caller found the file and counted it as recorded without any flush. The repeat now flushes first. Evidence: oramasys 79815e7; test_ic25_a_repeat_counts_only_when_the_saved_name_is_durable.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:40:29.583881+00:00"
+      ],
+      "lessons_sha": "152ba148811e"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:40:29.854778+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A spooled record was renamed, the directory flush failed and the caller got controller.busy. The next caller found the file and counted it as recorded without any flush. The repeat now flushes first. Evidence: oramasys 79815e7; test_ic25_a_repeat_counts_only_when_the_saved_name_is_durable.",
+  "supersedes": null
+}
