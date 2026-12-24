@@ -20,7 +20,8 @@ holds the full rule, it is linked and not repeated.
 
 | Rule | Source |
 | --- | --- |
-| Reply after the single push, to each inline comment, starting with `@<bot>` and `We fixed this in commit <SHA>`. Name the test. | Operator |
+| Reply after the single push, to each inline comment, starting with `@{{BotName}} We fixed this in commit {{SHA}}`. Name the test. | Operator |
+| Write placeholders as `{{NAME}}`, not with angle brackets. Markdown reads `<SHA>` as an HTML tag, and markdownlint rejects it (MD033). | Operator |
 | Answer findings that have no inline thread in one pull request comment. | Practice, lesson_93b6a943f3f5 |
 | Treat a review or an attached fix plan as a proposal. Reproduce each finding, correct the plan where it is wrong, and say so in the reply. | Practice, lesson_07da0c3757fb |
 | Prove that each new test fails on the old code. | Practice |
