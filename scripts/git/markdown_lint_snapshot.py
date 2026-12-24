@@ -92,6 +92,38 @@ def staged_dirs(work: str) -> tuple[list[str], set[str]]:
     return staged, dirs
 
 
+def require_own_names(snap: str, paths: list[str]) -> set[str]:
+    """Refuse unless every path is in SNAP under exactly its Git name; returns the names in SNAP.
+
+    Git tells ``a.json`` from ``A.json`` and ``docs/`` from ``Docs/``, but a volume that ignores case
+    keeps one file under the name that was written first. A later path would then replace it, and the
+    linter would read other rules or another document than the staged ones. Asking the volume what it
+    holds covers every such rule (case, Unicode form, trailing dots) without guessing any of them.
+    """
+    held = {os.path.relpath(os.path.join(directory, name), snap).replace(os.sep, "/")
+            for directory, _dirs, names in os.walk(snap) for name in names}
+    for path in paths:
+        if path not in held:
+            die("the scratch volume does not hold staged path %s under its own name (another staged path "
+                "may differ from it only in case); rename one" % ascii(path))
+    return held
+
+
+def refuse_aliased_config(snap: str, dirs: set[str]) -> None:
+    """Refuse a file that the linter would open as a configuration although Git names it otherwise.
+
+    An ``extends`` target ``.MARKDOWNLINT.json`` is no active configuration in Git, but on a volume
+    that ignores case the linter finds it as ``.markdownlint.json``.
+    """
+    held = require_own_names(snap, [])
+    for directory in sorted(dirs):
+        for name in (*CLI2, *MDL, "package.json"):
+            path = posixpath.join(directory, name)
+            if path not in held and os.path.lexists(os.path.join(snap, path)):
+                die("the scratch volume opens a staged file as the markdownlint configuration %s, but its "
+                    "staged name differs; rename that file" % ascii(path))
+
+
 def fetch(path: str, snap: str, index: Index, unmerged: set[str]) -> str:
     """Materialize one stage-zero regular blob; returns its text."""
     if path in unmerged and path not in index:
@@ -113,6 +145,7 @@ def fetch(path: str, snap: str, index: Index, unmerged: set[str]) -> str:
             handle.write(data)
     except OSError as error:
         die("cannot materialize %r: %s" % (path, error))
+    require_own_names(snap, [path])
     return data.decode("utf-8", "replace")
 
 
@@ -216,6 +249,7 @@ def materialize(snap: str, work: str) -> None:
     """Materialize the configuration (and the recorder) from the index; see the module docstring."""
     index, unmerged = load_index()
     staged, dirs = staged_dirs(work)
+    require_own_names(snap, staged)  # the wrapper has already written the staged Markdown
     staged_set = frozenset(staged)
     root_options = None
     for directory in sorted(dirs):
@@ -236,6 +270,7 @@ def materialize(snap: str, work: str) -> None:
         config = active(directory, MDL, index, unmerged)
         if config:
             walk(config, "mdl", (), snap, index, unmerged, staged_set)
+    refuse_aliased_config(snap, dirs)
 
     # Progress. The linter prints "Linting: N file(s)" unless the ROOT options say noProgress (nested
     # options never do). The root options override --config (measured: mergeOptions(argv, root)), so the
