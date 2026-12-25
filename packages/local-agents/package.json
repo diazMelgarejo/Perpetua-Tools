@@ -1,6 +1,7 @@
 {
   "name": "@diazmelgarejo/local-agents",
   "version": "0.9.9.9",
+  "private": true,
   "description": "Ollama + LM Studio local agent clients for Perpetua-Tools",
   "type": "module",
   "main": "src/client.ts",

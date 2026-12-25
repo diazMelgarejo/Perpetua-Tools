@@ -1,6 +1,7 @@
 {
   "name": "@diazmelgarejo/alphaclaw-mcp",
   "version": "0.9.16.9",
+  "private": true,
   "description": "TypeScript MCP server — 14 custom tools from diazMelgarejo/AlphaClaw v0.9.16.9 (none in upstream chrysb/alphaclaw:main)",
   "main": "src/index.ts",
   "exports": {
