@@ -110,8 +110,8 @@ AlphaClaw (L1 — infra, CLI+HTTP only) → Perpetua-Tools (L2 — THIS REPO) �
 MCP server registration (canonical — TypeScript, 14 tools, v0.9.16.9):
 
 ```bash
-cd packages/alphaclaw-mcp && npm run build && cd ../..
-claude mcp add --transport stdio alphaclaw -- node packages/alphaclaw-mcp/build/index.js
+(cd packages/alphaclaw-mcp && npm ci)   # dependencies only; Node 24.22.1+ runs the TypeScript directly
+claude mcp add --transport stdio alphaclaw -- node packages/alphaclaw-mcp/src/index.ts
 ```
 
 > Gate 0 JS server (`packages/alphaclaw-adapter/src/mcp/server.js`) has been absorbed and deleted.

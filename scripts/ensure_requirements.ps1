@@ -4,7 +4,7 @@
 # Checks / installs:
 #   LM Studio (winget install if missing)
 #   Python venv + pip deps (sha256-stamped)
-#   Node 20+ (winget install if missing) + alphaclaw package deps
+#   Node 24.22.1+ (winget install if missing) + alphaclaw package deps
 #
 # Usage:
 #   .\scripts\ensure_requirements.ps1            # check + install
@@ -88,15 +88,16 @@ if (-not $HardFail) {
     }
 }
 
-# ── PHASE 3: Node 20+ ─────────────────────────────────────────────────────────
-info "Phase 3 — Node.js 20+"
+# ── PHASE 3: Node 24.22.1+ ────────────────────────────────────────────────────
+info "Phase 3 — Node.js 24.22.1+"
 
 $NodeOk = $false
 try {
-    $NodeVer = (node --version 2>$null).TrimStart("v")
-    $NodeMajor = [int]($NodeVer -split "\.")[0]
-    if ($NodeMajor -ge 20) { ok "Node.js v$NodeMajor present"; $NodeOk = $true }
-    else { warn "Node.js v$NodeMajor found — Node 20+ required" }
+    # The packages are TypeScript that Node runs directly, so the version floor is exact.
+    $NodeVer = [version](node --version 2>$null).TrimStart("v")
+    if (($NodeVer -ge [version]"24.22.1" -and $NodeVer.Major -eq 24) -or $NodeVer -ge [version]"26.12.1") {
+        ok "Node.js v$NodeVer present"; $NodeOk = $true
+    } else { warn "Node.js v$NodeVer found — 24.22.1+ (24.x) or 26.12.1+ required" }
 } catch {
     if ($CheckOnly) {
         warn "Node.js not found — run without -CheckOnly to install via winget"

@@ -1,0 +1,26 @@
+name: AlphaClaw packages
+on:
+  pull_request:
+    paths: ['packages/alphaclaw-adapter/**', 'packages/alphaclaw-mcp/**', 'packages/local-agents/**', '.nvmrc', '.github/workflows/alphaclaw-packages.yml']
+  push:
+    branches: [main]
+    paths: ['packages/alphaclaw-adapter/**', 'packages/alphaclaw-mcp/**', 'packages/local-agents/**', '.nvmrc', '.github/workflows/alphaclaw-packages.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+        working-directory: packages/alphaclaw-adapter
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: packages/local-agents
+      # Also typechecks all three packages.
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: packages/alphaclaw-mcp

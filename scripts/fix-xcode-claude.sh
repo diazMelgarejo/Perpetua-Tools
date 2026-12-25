@@ -247,7 +247,7 @@ sep
 log "Step 6b: Registering alphaclaw MCP server"
 SCRIPT_DIR_TMP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT_TMP="$(dirname "$SCRIPT_DIR_TMP")"
-ALPHACLAW_MCP="$PROJECT_ROOT_TMP/lib/mcp/alphaclaw-mcp.js"
+ALPHACLAW_MCP="$PROJECT_ROOT_TMP/packages/alphaclaw-mcp/src/index.ts"
 
 if [[ -f "$ALPHACLAW_MCP" ]]; then
     if "$CLAUDE_BIN" mcp list 2>/dev/null | grep -q "^alphaclaw"; then
@@ -257,7 +257,7 @@ if [[ -f "$ALPHACLAW_MCP" ]]; then
         ok "Registered 'alphaclaw' MCP server ($ALPHACLAW_MCP)"
     fi
 else
-    warn "lib/mcp/alphaclaw-mcp.js not found — skipping alphaclaw MCP registration"
+    warn "packages/alphaclaw-mcp/src/index.ts not found — skipping alphaclaw MCP registration"
 fi
 
 # ─── STEP 7: Xcode CodingAssistant config ────────────────────────────────

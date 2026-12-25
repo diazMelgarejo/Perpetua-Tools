@@ -146,6 +146,6 @@ if ($VendorGuide) {
 }
 
 Write-Host ''
-Write-Host 'Done. Claude Code: cd packages/alphaclaw-mcp; npm run build' -ForegroundColor Green
-Write-Host '      claude mcp add --transport stdio alphaclaw -- node packages/alphaclaw-mcp/build/index.js'
+Write-Host 'Done. Claude Code: cd packages/alphaclaw-mcp; npm ci' -ForegroundColor Green
+Write-Host '      claude mcp add --transport stdio alphaclaw -- node packages/alphaclaw-mcp/src/index.ts'
 Write-Host ''
