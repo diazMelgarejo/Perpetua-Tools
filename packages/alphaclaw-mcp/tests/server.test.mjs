@@ -291,6 +291,19 @@ describe("AlphaClaw's scripts", () => {
     assert.ok(tested.output.length <= 4000);
   });
 
+  it("keep the summary when more output follows than is kept", async () => {
+    script(
+      "test",
+      `process.stdout.write(" Test Files  1 passed (1)\\n      Tests  2 failed | 7 pas");
+       setTimeout(() => {
+         process.stdout.write("sed (9)\\n");
+         process.stdout.write(("coverage of test 12 ".padEnd(99) + "\\n").repeat(12000));
+       }, 200);`
+    );
+    const tested = (await call("alphaclaw_run_tests", { suite: "full" })).structuredContent;
+    assert.equal(tested.summary, "Tests  2 failed | 7 passed (9)");
+  });
+
   it("run one at a time, while other tools keep answering", async () => {
     const started = path.join(checkout, "started");
     const release = path.join(checkout, "release");

@@ -41,7 +41,8 @@ function killTree(pid: number): void {
 export function runScript(
   script: string,
   timeoutMs: number,
-  cwd = getPathGateConfig().projectRoot
+  cwd = getPathGateConfig().projectRoot,
+  onOutput: (stream: "stdout" | "stderr", text: string) => void = () => {}
 ): Promise<ScriptResult> {
   return new Promise((resolve) => {
     let stdout = "";
@@ -78,8 +79,14 @@ export function runScript(
         finish(child.exitCode);
       }, CLOSE_GRACE_MS);
     }, timeoutMs);
-    child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout = append(stdout, text)));
-    child.stderr.setEncoding("utf8").on("data", (text: string) => (stderr = append(stderr, text)));
+    child.stdout.setEncoding("utf8").on("data", (text: string) => {
+      stdout = append(stdout, text);
+      onOutput("stdout", text);
+    });
+    child.stderr.setEncoding("utf8").on("data", (text: string) => {
+      stderr = append(stderr, text);
+      onOutput("stderr", text);
+    });
     child.on("error", (reason) => {
       error = reason.message;
       finish(null);
@@ -108,15 +115,32 @@ export function buildUi() {
   });
 }
 
-/** The last match: a runner prints its totals after everything that merely looks like them. */
-const lastSummary = (text: string): string | undefined =>
-  text.match(/Tests?\s+\d+[^\n]*/gi)?.at(-1)?.trim();
+/** Vitest's totals, such as `Tests  2 failed | 7 passed (9)`. AlphaClaw's three suites all run Vitest. */
+const TOTALS = /^\s*(Tests\s+\d+ (?:failed|passed|skipped|todo)\b.*)$/;
+
+/** Reads the totals as output arrives: a coverage table follows them and could push them out of the kept end. */
+function totalsReader() {
+  let line = "";
+  let totals: string | undefined;
+  const check = (text: string) => (totals = TOTALS.exec(text)?.[1]?.trim() ?? totals);
+  return {
+    read(text: string): void {
+      const lines = (line + text).split("\n");
+      line = lines.pop()!.slice(0, 1000); // the totals are short; a line without an end must not pile up
+      lines.forEach(check);
+    },
+    result: (): string | undefined => check(line),
+  };
+}
 
 export function runTests(suite: TestSuite) {
   return oneAtATime(async () => {
-    const { stdout, stderr, ...result } = await runScript(TEST_SUITES[suite], 600_000);
+    const totals = { stdout: totalsReader(), stderr: totalsReader() };
+    const { stdout, stderr, ...result } = await runScript(TEST_SUITES[suite], 600_000, undefined, (stream, text) =>
+      totals[stream].read(text)
+    );
     // The totals go to stdout; stderr is only the fallback.
-    const summary = lastSummary(stdout) ?? lastSummary(stderr) ?? "see output";
+    const summary = totals.stdout.result() ?? totals.stderr.result() ?? "see output";
     return { suite, ...result, summary, output: (stdout + stderr).slice(-4000) };
   });
 }
