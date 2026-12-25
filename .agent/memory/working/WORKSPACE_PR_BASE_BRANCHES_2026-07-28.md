@@ -1,6 +1,6 @@
 # Workspace PR base branches (integration lines)
 
-**Updated:** 2026-07-29  
+**Updated:** 2026-12-25 (AlphaClaw base; the PR tables are from 2026-07-29)  
 **Status:** active policy — agents must not open PRs against `main` for these repos
 
 ## Rule
@@ -9,7 +9,7 @@ When pushing agent work from the cloud VM workspace, **never target `main`** for
 
 | Repo | Integration base | Upstream `main` role | Agent branch example |
 |------|------------------|----------------------|----------------------|
-| [AlphaClaw](https://github.com/diazMelgarejo/AlphaClaw) | `feature/MacOS-post-install` | tracks upstream only | `cursor/attribution-guard-sync-f559` |
+| [AlphaClaw](https://github.com/diazMelgarejo/AlphaClaw) | `clean/macos-26` (replaced `feature/MacOS-post-install`) | GitHub default; not agent merge target | `cursor/attribution-guard-sync-f559` |
 | [periscope](https://github.com/diazMelgarejo/periscope) | `merged` | default branch; not agent merge target | `cursor/attribution-guard-sync-f559` |
 | [orama-system](https://github.com/diazMelgarejo/orama-system) | `main` (exception) | primary integration | `cursor/*-f559` |
 | [Perpetua-Tools](https://github.com/diazMelgarejo/Perpetua-Tools) | `main` (exception) | primary integration | `cursor/*-f559` |
@@ -35,11 +35,11 @@ When pushing agent work from the cloud VM workspace, **never target `main`** for
 
 ```bash
 # AlphaClaw
-git fetch origin feature/MacOS-post-install
-git checkout -B cursor/<task>-f559 origin/feature/MacOS-post-install
+git fetch origin clean/macos-26
+git checkout -B cursor/<task>-f559 origin/clean/macos-26
 # … commit …
 git push -u origin cursor/<task>-f559
-# PR base: feature/MacOS-post-install
+# PR base: clean/macos-26
 
 # periscope
 git fetch origin merged
@@ -51,6 +51,7 @@ git push -u origin cursor/<task>-f559
 
 ## Related lessons
 
+- `lesson_b1aaa6a6586e` — current AlphaClaw base `clean/macos-26`; the two lessons below still use the older branch name
 - `lesson_881de77084d5` — AlphaClaw reverse-merge flow (`feature/MacOS-post-install` never merges into `main` directly)
 - `lesson_292b1558dde2` — D3 AlphaClaw `feature/MacOS-post-install` locked decision
 - `.agent/references/branch-local-review-remediation.md` — review belongs to the branch that received it
