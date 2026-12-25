@@ -353,7 +353,11 @@ git_sees="$(cd "$h/sub" && GIT_INDEX_FILE=rel-index git rev-parse --path-format=
 # Git reports the physical path; on macOS the temp root (/var/folders/...) is a symlink to
 # /private/var/..., so compare against the fixture's physical directory, not the spelled one.
 h_phys="$(cd "$h" && pwd -P)"
-on_windows && h_phys="$(cygpath -m "$h_phys")" # Git reports C:/..., not the /tmp or /c form
+# Git for Windows reports C:/..., Cygwin's Git a POSIX path: put both sides in the C:/ form.
+if on_windows; then
+  h_phys="$(cygpath -m "$h_phys")"
+  [[ -z "$git_sees" ]] || git_sees="$(cygpath -m "$git_sees")" # empty stays empty and fails below
+fi
 snap_state "$h" "$h/rel-index"
 cc_env=(GIT_INDEX_FILE=rel-index)
 cc_at "$h/sub" "$h.rel" -m "relative alt index"
