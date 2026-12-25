@@ -49,6 +49,16 @@ pass() {
   echo "OK: $*"
 }
 
+# True on Windows (Git Bash), where file names and program start follow other rules.
+on_windows() {
+  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; *) return 1 ;; esac
+}
+
+# Record a check that this platform cannot run, with the reason.
+skip() {
+  echo "SKIP: $*"
+}
+
 # Number of failures recorded so far.
 failure_count() {
   local n
