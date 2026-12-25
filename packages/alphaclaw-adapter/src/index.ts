@@ -16,6 +16,7 @@ import {
   alphaclawDataDir,
   defaultPidFile,
   findSetupPassword,
+  findSetupPasswordSource,
   readEnvValue,
   readPidRecord,
   writePidFile,
@@ -188,6 +189,18 @@ const SUPERSEDED = "Login superseded: the adapter was logged out, logged in agai
 /** A whole address is matched, because a name such as 127.example.org can point anywhere. */
 const isLoopback = (host: string): boolean =>
   host === "localhost" || /^127(\.\d{1,3}){3}$/.test(host);
+
+/**
+ * Whether a password stored on this machine may go to `target`. ALPHACLAW_HOST and
+ * ALPHACLAW_PORT name its server; otherwise it is on this machine, on the port stored beside
+ * the password. A password from a file never leaves this machine.
+ */
+function mayReceiveStoredPassword({ host, port }: Target, envFile?: string): boolean {
+  const { ALPHACLAW_HOST: namedHost, ALPHACLAW_PORT: namedPort } = process.env;
+  const rightHost = isLoopback(host) || (!envFile && host === namedHost);
+  const filePort = envFile && readEnvValue(envFile, "PORT");
+  return rightHost && port === Number(namedPort || filePort || 3000);
+}
 
 function isRunning(pid: number): boolean {
   try {
@@ -364,6 +377,27 @@ export function createAdapter() {
   function login(password: string): Promise<LoginResult> {
     session = newSession(session);
     return authenticate(session, password);
+  }
+
+  /**
+   * Log in with the password stored on this machine, but only to a server it belongs to.
+   * The target is fixed here: if it changes during the check, no password is sent.
+   */
+  function loginInstalled(): Promise<LoginResult> {
+    const own = session;
+    const check = async (): Promise<LoginResult> => {
+      const stored = findSetupPasswordSource();
+      if (!stored) return refused("SETUP_PASSWORD is not configured; password required");
+      const server = `${own.host}:${own.port}`;
+      if (!mayReceiveStoredPassword(own, stored.envFile)) {
+        return refused(`The stored password is not for ${server}; pass an explicit password`);
+      }
+      const answer = await probe(own).catch(() => null);
+      if (own !== session) return refused(SUPERSEDED);
+      if (!answer || !isAlphaClaw(answer)) return refused(`No AlphaClaw answers on ${server}`);
+      return postPassword(own, stored.password);
+    };
+    return track(own, check());
   }
 
   /** Rejects when AlphaClaw cannot be reached, but always forgets the session. */
@@ -630,6 +664,7 @@ export function createAdapter() {
     CANDIDATE_PORTS,
 
     login,
+    loginInstalled,
     logout,
     authStatus,
 

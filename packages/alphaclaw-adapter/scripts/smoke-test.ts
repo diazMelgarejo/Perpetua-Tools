@@ -4,9 +4,10 @@
  *
  *   node packages/alphaclaw-adapter/scripts/smoke-test.ts
  *
- * The password comes from SETUP_PASSWORD or AlphaClaw's .env file and is never printed.
- * Without one, only the public calls are checked. SMOKE_DESTRUCTIVE=1 also restarts the
- * gateway and runs a watchdog repair. Exits with 1 if anything failed.
+ * The password comes from SETUP_PASSWORD or AlphaClaw's .env file. It is never printed, and is
+ * sent only where loginInstalled() allows. Without one, only the public calls are checked.
+ * SMOKE_DESTRUCTIVE=1 also restarts the gateway and runs a watchdog repair. Exits with 1 if
+ * anything failed.
  */
 import adapter, { findSetupPassword, type ApiResult } from "../src/index.ts";
 
@@ -35,10 +36,9 @@ console.log(`AlphaClaw found on port ${port}\n`);
 await check("health()", adapter.health);
 await check("authStatus()", adapter.authStatus);
 
-const password = findSetupPassword();
-if (!password) {
+if (!findSetupPassword()) {
   report("SKIP", "calls that need a login", "SETUP_PASSWORD is not configured");
-} else if (await check("login()", () => adapter.login(password))) {
+} else if (await check("loginInstalled()", adapter.loginInstalled)) {
   await check("onboardStatus()", adapter.onboardStatus);
   await check("status()", adapter.status);
   await check("gatewayStatus()", adapter.gatewayStatus);
