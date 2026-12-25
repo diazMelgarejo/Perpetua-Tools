@@ -33,7 +33,7 @@ current `stopServer` gap — Work item #4) does **not** satisfy this goal.
 |----|----------|------------|
 | **D1** | Gate 4 / PT-owned surfaces → **`0.9.9.9`**. Keep **`packages/alphaclaw-mcp` at `0.9.16.9`**. | `pyproject.toml`, `packages/*/package.json` already `0.9.9.9`; bump `orchestrator/*` + configs from `0.9.9.7`/`0.9.9.8`. |
 | **D2** | **A + B** — see § Config & agent creation (below). | `alphaclaw_bootstrap.py` writes config + workspaces; orama `apply_runtime_payload()` applies PT payload; **gap:** `reconcile_gateway()` does not yet attach `openclaw_config`. |
-| **D3** | AlphaClaw **`feature/MacOS-post-install`** @ **`b540eca1`**. `lib/mcp` + `lib/agents` **present** on that branch. | `git ls-tree origin/feature/MacOS-post-install`: `lib/mcp/alphaclaw-mcp.js`, `lib/agents/*.js`. |
+| **D3** | AlphaClaw **`clean/macos-26`** @ **`c926b622`** or newer (it replaced `feature/MacOS-post-install`). `lib/mcp` + `lib/agents` **present** on that branch. | `git ls-tree origin/clean/macos-26`: `lib/mcp/alphaclaw-mcp.js`, `lib/agents/*.js`. |
 | **D4** | Smoke auth precedence **`1 > 2 > 3 > 4`**. **Fail-closed: NO** (bootstrap may use default password when non-interactive). | `alphaclaw_bootstrap._gather_alphaclaw_credentials()`; orama inline fallback refuses without `SETUP_PASSWORD` unless `ORAMA_INSECURE_DEV=1`. |
 | **D5** | **C — Both entrypoints**, documented roles. | `orchestrator.py` CLI + legacy app; `orchestrator/fastapi_app.py` supervisor HTTP (tests target this). |
 
@@ -151,8 +151,8 @@ cd /path/to/repo && git status --short --branch && git remote -v && git rev-pars
 **D3 retirement preflight (AlphaClaw):**
 
 ```bash
-cd AlphaClaw && git checkout feature/MacOS-post-install && git rev-parse --short HEAD
-# Expect: b540eca1 (or newer on same branch — re-verify lib/mcp exists)
+cd AlphaClaw && git checkout clean/macos-26 && git rev-parse --short HEAD
+# Expect: c926b622 (or newer on the same branch — re-verify lib/mcp exists)
 git ls-tree -r HEAD --name-only | rg '^lib/(mcp|agents)/'
 ```
 
@@ -245,10 +245,10 @@ Gate: route through PT so L3 never holds L1 secrets and PT owns routing.
 
 ## AlphaClaw retirement (D3)
 
-**Branch:** `feature/MacOS-post-install`
-**Verified SHA:** `b540eca1`
+**Branch:** `clean/macos-26`
+**Verified SHA:** `c926b622`
 **Files present:** `lib/mcp/alphaclaw-mcp.js`, `lib/agents/local-agent-client.js`,
-`lib/agents/orchestrator.js` (all syntax-valid + registered in `.mcp.json`; the 4 `local_agent_*`
+`lib/agents/orchestrator.js` (all syntax-valid; this branch has no `.mcp.json`; the 4 `local_agent_*`
 tools default to stale LM Studio `.101`/Ollama `11435` endpoints, env-overridable).
 
 Follow the steelman on that branch **after Gate 2 green**. `main` in cloud clones may **not**
@@ -283,7 +283,7 @@ contain these paths — do not retire on `main` alone.
   deleted; merge-review showed all unique content was stale). **Never Finder-copy tracked files**
   — run the dup-check at session start (AlphaClaw `wiki/07`). `.git.corrupted/` dirs in
   AlphaClaw + PT are separate salvage backups, left untouched.
-- **Repos / branches:** AlphaClaw `feature/MacOS-post-install` (D3 @ `b540eca1`+), Perpetua-Tools
+- **Repos / branches:** AlphaClaw `clean/macos-26` (D3 @ `c926b622`+), Perpetua-Tools
   `main`, orama-system `main`. All pushed to GitHub (`diazMelgarejo/*`).
 - **Stale LM Studio IP:** discovery self-corrects `config/devices.yml` to the live IP (win
   `.104:1234`). Don't hardcode; the `.101`/`.108` references are stale.

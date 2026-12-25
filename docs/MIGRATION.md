@@ -115,7 +115,7 @@ General API credential onboarding replaces Perplexity-specific gate.
 ## Key Rule: Files Stay in Source Until Proven in Target
 
 ```text
-AlphaClaw feature/MacOS-post-install code stays until:
+AlphaClaw clean/macos-26 code stays until:
   1. The file is copied to PT/orama  ← already done for MCP + agents
   2. PT/orama tests pass with the copied version  ← Gate 1 verification
   3. AlphaClaw tests still green (no regression)  ← verified at each gate
@@ -177,7 +177,7 @@ the
 ### Gate 2 — MCP Toolpack + Local Agents Fully Operational
 
 > **Sequence (**EFF**):** completion plan Phase G2 — `stopServer` + package tests **before**
-> AlphaClaw `lib/mcp` retirement (**D3:** `feature/MacOS-post-install` @ `b540eca1`).
+> AlphaClaw `lib/mcp` retirement (**D3:** `clean/macos-26` @ `c926b622` or newer).
 
 - [x] `packages/alphaclaw-mcp/src/index.ts` — **canonical MCP server v0.9.16.9, 14 tools** — Gate
   0 JS (11 tools) fully absorbed + deleted; 2 P2 bugs fixed (array redaction, tailLogs bounds). No
@@ -281,7 +281,7 @@ Specifically:
 
 ## File Map: What Lives Where (Gate 0 state)
 
-### AlphaClaw (`feature/MacOS-post-install` — stays until Gate 1 verified)
+### AlphaClaw (`clean/macos-26` — stays until Gate 1 verified)
 
 ```text
 lib/mcp/alphaclaw-mcp.js          ← COPIED to PT, stays here until Gate 1
@@ -338,6 +338,6 @@ setup_macos.py                                 ← OS patch layer — stays as-i
 - orama architecture lessons: `orama-system/.claude/lessons/Perplexity-Ultrathink-Consolidation.md`
 - PT macOS compat lessons: `docs/wiki/08-macos-alphaclaw-compat.md`
 - Repo links:
-  - AlphaClaw: <https://github.com/diazMelgarejo/AlphaClaw> (branch: `feature/MacOS-post-install`)
+  - AlphaClaw: <https://github.com/diazMelgarejo/AlphaClaw> (branch: `clean/macos-26`)
   - Perpetua-Tools: <https://github.com/diazMelgarejo/Perpetua-Tools> (branch: `main`)
   - orama-system: <https://github.com/diazMelgarejo/orama-system> (branch: `main`)
