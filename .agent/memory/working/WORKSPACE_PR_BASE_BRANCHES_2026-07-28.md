@@ -36,14 +36,14 @@ periscope. Branch from and open PRs against the integration line below.
 
 ```bash
 # AlphaClaw
-git fetch origin clean/macos-26
+git fetch origin +refs/heads/clean/macos-26:refs/remotes/origin/clean/macos-26
 git checkout -B cursor/<task>-f559 origin/clean/macos-26
 # … commit …
 git push -u origin cursor/<task>-f559
 # PR base: clean/macos-26
 
 # periscope
-git fetch origin merged
+git fetch origin +refs/heads/merged:refs/remotes/origin/merged
 git checkout -B cursor/<task>-f559 origin/merged
 # … commit …
 git push -u origin cursor/<task>-f559
