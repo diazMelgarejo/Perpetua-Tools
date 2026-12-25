@@ -247,11 +247,18 @@ else
   write_child "${runner_names[1]}" 0644 <<<'pass "child ran"; lib_finish child'
   write_child "${runner_names[2]}" 0755 <<<'pass "child ran"; exit 0; lib_finish child'
   write_child "${runner_names[3]}" 0755 <<<'fail "deliberate child failure"; lib_finish child'
+  # Some Windows shells ignore chmod, so ask the shell whether the 0644 child is executable.
+  child_is_exec=0
+  [[ ! -x "$rdir/${runner_names[1]}" ]] || child_is_exec=1
   run_runner
   bad_children=(0 1 2 3)
-  if on_windows; then
-    skip "non-executable child: Git Bash calls every script with a #! line executable"
-    bad_children=(0 2 3)
+  if [[ "$child_is_exec" -eq 1 ]]; then
+    if on_windows; then
+      skip "non-executable child: this Windows shell calls a 0644 script with a #! line executable"
+      bad_children=(0 2 3)
+    else
+      fail "chmod 0644 left the child executable"
+    fi
   fi
   runner_ok=1
   [[ "$runner_rc" -ne 0 ]] || runner_ok=0
@@ -261,7 +268,7 @@ else
   done
   # The not-executable child never ran; the early-exit child ran but must not count as complete.
   grep -q 'FAIL: .* is missing' "$rdir.err" || runner_ok=0
-  on_windows || grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
+  [[ "$child_is_exec" -eq 1 ]] || grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
   grep -q 'FAIL: .* without reaching its completion check' "$rdir.err" || runner_ok=0
   ! grep -q "FAIL: ${runner_names[4]} " "$rdir.err" || runner_ok=0
   # Aggregation continued: the passing children after the bad ones still ran.
