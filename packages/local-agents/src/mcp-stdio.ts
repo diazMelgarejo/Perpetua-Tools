@@ -4,36 +4,28 @@
  * Claude Code / dev stdio MCP (not Claude Desktop — Desktop uses vendor/Claude-Desktop-LLM MCPB).
  *
  * Usage:
- *   node packages/local-agents/src/mcp-stdio.mjs --backend ollama
- *   node packages/local-agents/src/mcp-stdio.mjs --backend lmstudio
+ *   node packages/local-agents/src/mcp-stdio.ts --backend ollama
+ *   node packages/local-agents/src/mcp-stdio.ts --backend lmstudio
  */
 
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-
-const require = createRequire(import.meta.url);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const {
+import type { Backend } from "./client.ts";
+import {
   checkAgentHealth,
-  listLocalModels,
-  delegateCodeQuestion,
   delegateCodeEdit,
-} = require("./orchestrator.js");
+  delegateCodeQuestion,
+  listLocalModels,
+} from "./orchestrator.ts";
 
-function parseBackend(argv) {
+function parseBackend(argv: string[]): Backend {
   const idx = argv.indexOf("--backend");
-  if (idx === -1 || !argv[idx + 1]) {
-    throw new Error("Missing --backend ollama|lmstudio");
-  }
-  const backend = argv[idx + 1];
+  const backend = idx === -1 ? undefined : argv[idx + 1];
+  if (!backend) throw new Error("Missing --backend ollama|lmstudio");
   if (backend !== "ollama" && backend !== "lmstudio") {
     throw new Error(`Invalid backend: ${backend}`);
   }
@@ -80,10 +72,10 @@ const TOOLS = [
   },
 ];
 
-function toolResult(result) {
+function toolResult(result: object) {
   return {
-    content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-    structuredContent: result,
+    content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+    structuredContent: result as Record<string, unknown>,
   };
 }
 
@@ -99,17 +91,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   switch (request.params.name) {
     case "local_agent_health": {
       const health = await checkAgentHealth();
-      const pinned = health[BACKEND] || { ok: false, error: "unknown backend" };
-      return toolResult({ backend: BACKEND, ...pinned, anyAvailable: Boolean(pinned.ok) });
+      const pinned = health[BACKEND];
+      return toolResult({ ...pinned, backend: BACKEND, anyAvailable: pinned.ok });
     }
     case "local_agent_list_models": {
       const models = await listLocalModels();
       return toolResult({
         backend: BACKEND,
-        models: models[BACKEND] || [],
-        loaded: models.loaded?.[BACKEND] || [],
-        callable: (models.callable || []).filter(model => model.backend === BACKEND),
-        errors: models.errors || {},
+        models: models[BACKEND],
+        loaded: models.loaded[BACKEND],
+        callable: models.callable.filter((model) => model.backend === BACKEND),
+        errors: models.errors,
       });
     }
     case "local_agent_ask_about_code":

@@ -2,14 +2,15 @@
   "name": "@diazmelgarejo/local-agents",
   "version": "0.9.9.9",
   "description": "Ollama + LM Studio local agent clients for Perpetua-Tools",
-  "main": "src/client.js",
+  "type": "module",
+  "main": "src/client.ts",
   "exports": {
-    ".": "./src/client.js",
-    "./orchestrator": "./src/orchestrator.js",
-    "./mcp-stdio": "./src/mcp-stdio.mjs"
+    ".": "./src/client.ts",
+    "./orchestrator": "./src/orchestrator.ts",
+    "./mcp-stdio": "./src/mcp-stdio.ts"
   },
   "scripts": {
-    "test": "vitest run tests/client.test.js",
+    "test": "vitest run tests/client.test.js && node --test \"tests/*.test.cjs\" \"tests/*.test.mjs\"",
     "test:boundary": "node --test tests/path-boundary.test.cjs"
   },
   "keywords": [
@@ -20,7 +21,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=22.14.0"
+    "node": ">=24.22.1 <25 || >=26.12.1"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",
