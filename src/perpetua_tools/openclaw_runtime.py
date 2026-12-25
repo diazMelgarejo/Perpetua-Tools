@@ -137,8 +137,9 @@ def _versioned_suffix(arg: str, nvm: Path | None) -> str | None:
     regex so older call sites keep working.
     """
     if nvm is not None:
-        root = str(nvm).rstrip("/")
-        match = re.match(rf"^{re.escape(root)}/v\d+\.\d+\.\d+(/.*)$", arg)
+        # Compare in "/" form: on Windows both the root and the argument use backslashes.
+        root = nvm.as_posix().rstrip("/")
+        match = re.match(rf"^{re.escape(root)}/v\d+\.\d+\.\d+(/.*)$", type(nvm)(arg).as_posix())
         return match.group(1) if match else None
     match = _VERSIONED.match(arg)
     return match.group("rest") if match else None
