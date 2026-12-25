@@ -173,6 +173,85 @@ fi
 }
 run_case e_linked_worktree case_e_linked_worktree
 
+# Contract: the Markdown gate reads a linked worktree's own index, and never passes because the index is missing.
+case_e2_linked_worktree_markdown() {
+e2="$cr/main"; make_fixture "$e2"; git -C "$e2" branch -M main
+e2w="$cr/wt"
+git -C "$e2" worktree add -q -b e2branch "$e2w" main >/dev/null 2>&1
+install_helpers "$e2w"
+printf '# BADLINT\n' >"$e2w/bad.md"; git -C "$e2w" add bad.md
+bad_rc=0
+(cd "$e2w" && bash scripts/git/check_markdown_lint.sh) >"$cr/bad.out" 2>&1 || bad_rc=$?
+if [[ "$bad_rc" -ne 0 ]] && grep -q 'bad.md has BADLINT' "$cr/bad.out"; then
+  pass "linked worktree: the Markdown gate lints that worktree's staged file"
+else
+  fail "linked worktree Markdown gate (rc=${bad_rc}): $(tr '\n' ' ' <"$cr/bad.out" | cut -c1-300)"
+fi
+miss_rc=0
+(cd "$e2w" && GIT_INDEX_FILE="$cr/no-such-index" bash scripts/git/check_markdown_lint.sh) >"$cr/miss.out" 2>&1 || miss_rc=$?
+if [[ "$miss_rc" -ne 0 ]] && grep -q 'the index file is missing' "$cr/miss.out"; then
+  pass "Markdown gate: a missing index is refused, not read as nothing to lint"
+else
+  fail "Markdown gate with a missing index (rc=${miss_rc}): $(tr '\n' ' ' <"$cr/miss.out" | cut -c1-300)"
+fi
+}
+run_case e2_linked_worktree_markdown case_e2_linked_worktree_markdown
+
+# Stage PATH TEXT pairs straight into the index of REPO: a worktree that ignores case cannot hold both spellings.
+stage_blobs() {
+  local repo="$1" blob
+  shift
+  while [[ "$#" -gt 0 ]]; do
+    blob="$(printf '%s' "$2" | git -C "$repo" hash-object -w --stdin)" || return 1
+    git -C "$repo" -c core.ignoreCase=false update-index --add --cacheinfo "100644,$blob,$1" || return 1
+    shift 2
+  done
+}
+
+# Contract: every staged path reaches the linter under its own name. Where the scratch volume treats two names as
+# one file the gate refuses before the linter starts; where it keeps them apart the commit is linted as usual.
+case_e3_names_the_volume_confuses() {
+local name repo rc says ignores_case=0
+: >"$cr/CaseProbe"
+[[ ! -e "$cr/caseprobe" ]] || ignores_case=1
+for name in config markdown folder alias shared directory; do
+  repo="$cr/e3-$name"; make_fixture "$repo"
+  says='under its own name'
+  case "$name" in
+    config) stage_blobs "$repo" x/a.md '# A' x/.markdownlint.json '{"extends":"./base.json"}' \
+      x/base.json '{"extends":"./BASE.json"}' x/BASE.json '{}' ;;
+    markdown) stage_blobs "$repo" x/a.md '# A' x/A.md '# B' ;;
+    folder) stage_blobs "$repo" x/a.md '# A' X/b.md '# B' ;;
+    alias) says='opens a staged file as'
+      stage_blobs "$repo" x/a.md '# A' .markdownlint.json '{"extends":"./x/.MARKDOWNLINT.json"}' \
+        x/.MARKDOWNLINT.json '{}' ;;
+    shared) stage_blobs "$repo" x/a.md '# A' y/b.md '# B' x/.markdownlint.json '{"extends":"../base.json"}' \
+      y/.markdownlint.json '{"extends":"../base.json"}' base.json '{}' ;; # one file, used twice: never a conflict
+    directory) stage_blobs "$repo" x/a.md '# A' x/package.json/notes.md '# B' ;; # a folder is no configuration
+  esac || { fail "$name: cannot stage the fixture"; continue; }
+  rc=0
+  (cd "$repo" && CC_LINT_ARGS="$repo.args" bash scripts/git/check_markdown_lint.sh) >"$repo.out" 2>&1 || rc=$?
+  if [[ "$ignores_case" -eq 1 && "$name" != shared && "$name" != directory ]]; then
+    [[ "$rc" -ne 0 && ! -e "$repo.args" ]] && grep -q "$says" "$repo.out"
+  else
+    [[ "$rc" -eq 0 && -e "$repo.args" ]]
+  fi && pass "Markdown gate: $name names (volume ignores case: $ignores_case)" \
+    || fail "Markdown gate: $name names (rc=${rc}): $(tr '\n' ' ' <"$repo.out" | cut -c1-300)"
+done
+# The same rule on every volume: a path that the snapshot holds under another spelling is refused.
+mkdir -p "$cr/e3-snap/x" && : >"$cr/e3-snap/x/A.md"
+rc=0
+python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import markdown_lint_snapshot as m
+assert m.require_own_names(sys.argv[2], ["x/A.md"]) == {"x/A.md"}
+m.require_own_names(sys.argv[2], ["x/a.md"])' "$SCRIPT_DIR" "$cr/e3-snap" >"$cr/e3.out" 2>&1 || rc=$?
+if [[ "$rc" -eq 1 ]] && grep -q "'x/a.md' under its own name" "$cr/e3.out"; then
+  pass "Markdown gate: a path held under another spelling is refused on every volume"
+else
+  fail "Markdown gate: other spelling (rc=${rc}): $(tr '\n' ' ' <"$cr/e3.out" | cut -c1-300)"
+fi
+}
+run_case e3_names_the_volume_confuses case_e3_names_the_volume_confuses
+
 # Contract: unmerged index entries are refused with a specific message, leaving the index, refs and MERGE_HEAD untouched.
 case_f_unmerged_entries() {
 f="$cr/f"; make_fixture "$f"; git -C "$f" branch -M main
@@ -274,6 +353,11 @@ git_sees="$(cd "$h/sub" && GIT_INDEX_FILE=rel-index git rev-parse --path-format=
 # Git reports the physical path; on macOS the temp root (/var/folders/...) is a symlink to
 # /private/var/..., so compare against the fixture's physical directory, not the spelled one.
 h_phys="$(cd "$h" && pwd -P)"
+# Git for Windows reports C:/..., Cygwin's Git a POSIX path: put both sides in the C:/ form.
+if on_windows; then
+  h_phys="$(cygpath -m "$h_phys")"
+  [[ -z "$git_sees" ]] || git_sees="$(cygpath -m "$git_sees")" # empty stays empty and fails below
+fi
 snap_state "$h" "$h/rel-index"
 cc_env=(GIT_INDEX_FILE=rel-index)
 cc_at "$h/sub" "$h.rel" -m "relative alt index"
@@ -301,6 +385,10 @@ fi
 # selected path ends in TWO newlines, next to valid siblings with one and with no trailing newline
 # that hold DIFFERENT staged trees. Run from a subdirectory; the committed tree is the selected
 # index's tree, no index file changes, and stdout is exactly the new id and a newline.
+if on_windows; then
+  skip "newline index path: Windows cannot create a file with a newline in its name"
+  return 0
+fi
 nl_short="$h/.git/idxb"
 nl_mid="$h/.git/idxb"$'\n'
 nl_sel="$h/.git/idxb"$'\n\n'

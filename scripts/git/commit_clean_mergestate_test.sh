@@ -292,6 +292,10 @@ if cleanup_pending_basics "$n" "$tip" && ms_same "$n" MERGE_MSG && [[ ! -e "$gd/
 else
   fail "unreadable after publication (rc=${cc_rc}): $(tr '\n' ' ' <"$n.err" | cut -c1-300)"
 fi
+if on_windows && ! ln -s /nonexistent-merge-target "$cr/link-probe" 2>/dev/null; then
+  skip "MERGE_MSG replaced by a symlink: this Windows account cannot create a dangling symlink"
+  return 0
+fi
 n="$cr/link-post"; ms_fixture "$n"
 ms_action "$n.act" 'rm -f "$gd/MERGE_MSG" && ln -s /nonexistent-merge-target "$gd/MERGE_MSG"'
 install_ref_hook "$n" "$n.act"
@@ -354,6 +358,10 @@ run_case l_equal_content_replacement case_l_equal_content_replacement
 # ($VAR, quotes, a backtick and a command substitution that would create files): the generated
 # hook, action and rm shim take every path as data, so nothing is expanded and nothing is created.
 case_l2_metacharacter_paths() {
+if on_windows; then
+  skip "fixture path with shell metacharacters: Windows cannot create a folder with a double quote in its name"
+  return 0
+fi
 w="$cr/w \$HOMEX \"q\" \`touch pwned\` \$(touch pwned2) x"
 ms_fixture "$w"
 gd="$(git -C "$w" rev-parse --absolute-git-dir)"
