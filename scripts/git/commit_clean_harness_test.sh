@@ -248,15 +248,20 @@ else
   write_child "${runner_names[2]}" 0755 <<<'pass "child ran"; exit 0; lib_finish child'
   write_child "${runner_names[3]}" 0755 <<<'fail "deliberate child failure"; lib_finish child'
   run_runner
+  bad_children=(0 1 2 3)
+  if on_windows; then
+    skip "non-executable child: Git Bash calls every script with a #! line executable"
+    bad_children=(0 2 3)
+  fi
   runner_ok=1
   [[ "$runner_rc" -ne 0 ]] || runner_ok=0
-  grep -q 'commit_clean_test: 4 suite(s) failed' "$rdir.err" || runner_ok=0
-  for i in 0 1 2 3; do
+  grep -q "commit_clean_test: ${#bad_children[@]} suite(s) failed" "$rdir.err" || runner_ok=0
+  for i in "${bad_children[@]}"; do
     grep -q "FAIL: ${runner_names[$i]} " "$rdir.err" || runner_ok=0
   done
   # The not-executable child never ran; the early-exit child ran but must not count as complete.
   grep -q 'FAIL: .* is missing' "$rdir.err" || runner_ok=0
-  grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
+  on_windows || grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
   grep -q 'FAIL: .* without reaching its completion check' "$rdir.err" || runner_ok=0
   ! grep -q "FAIL: ${runner_names[4]} " "$rdir.err" || runner_ok=0
   # Aggregation continued: the passing children after the bad ones still ran.
