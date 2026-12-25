@@ -5,10 +5,22 @@ export const PASSWORD = "test-password";
 
 const PUBLIC = ["/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout"];
 
-/** Routes are `"METHOD /path": body`. Every request is recorded in `requests`. */
-export async function startFakeAlphaClaw(routes = {}) {
+/**
+ * Routes are `"METHOD /path": body`. Every request is recorded in `requests`.
+ * `hold(route)` keeps the next request to that route waiting until `release()` is called;
+ * `release("drop")` cuts its connection instead of answering.
+ */
+export async function startFakeAlphaClaw(routes = {}, host = "localhost") {
   const fake = { requests: [], session: null, password: PASSWORD, port: 0, close: () => {} };
   let logins = 0;
+  const gates = new Map();
+  fake.hold = (route) => {
+    const gate = {};
+    gate.arrived = new Promise((resolve) => (gate.arrive = resolve));
+    gate.released = new Promise((resolve) => (gate.release = resolve));
+    gates.set(route, gate);
+    return gate;
+  };
 
   const answers = {
     "GET /health": () => ({ status: "healthy", gateway: "running" }),
@@ -22,7 +34,14 @@ export async function startFakeAlphaClaw(routes = {}) {
     for await (const chunk of req) text += chunk;
     const { pathname } = new URL(req.url, "http://localhost");
     const body = text ? JSON.parse(text) : undefined;
-    fake.requests.push({ route: `${req.method} ${pathname}`, url: req.url, body });
+    const route = `${req.method} ${pathname}`;
+    fake.requests.push({ route, url: req.url, body, cookie: req.headers.cookie });
+    const gate = gates.get(route);
+    if (gate) {
+      gates.delete(route);
+      gate.arrive();
+      if ((await gate.released) === "drop") return req.socket.destroy();
+    }
 
     const send = (status, payload, headers = {}) => {
       res.writeHead(status, { "Content-Type": "application/json", ...headers });
@@ -39,8 +58,12 @@ export async function startFakeAlphaClaw(routes = {}) {
     const answer = answers[`${req.method} ${pathname}`];
     return answer ? send(200, answer()) : send(404, { error: "Not found" });
   });
-  await new Promise((resolve) => server.listen(0, "localhost", resolve));
+  await new Promise((resolve) => server.listen(0, host, resolve));
   fake.port = server.address().port;
-  fake.close = () => new Promise((resolve) => server.close(resolve));
+  fake.close = () =>
+    new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
   return fake;
 }

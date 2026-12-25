@@ -50,22 +50,35 @@ export function defaultPidFile(alphaclawRoot: string = ALPHACLAW_ROOT): string {
   return process.env.ALPHACLAW_PID_FILE || path.join(alphaclawRoot, "alphaclaw-server.pid");
 }
 
-export function writePidFile(pidFile: string, pid: number): void {
+/** Two lines, the PID and the port, so that a later process can tell which server this is. */
+export function writePidFile(pidFile: string, pid: number, port: number): void {
   fs.mkdirSync(path.dirname(pidFile), { recursive: true });
-  fs.writeFileSync(pidFile, String(pid), "utf8");
+  fs.writeFileSync(pidFile, `${pid}\n${port}\n`, "utf8");
+}
+
+export interface PidRecord {
+  pid: number;
+  /** Absent in a file written by an earlier version. */
+  port?: number;
 }
 
 /**
- * The recorded server PID, or null. A file older than the last boot is ignored: its number
+ * The recorded server, or null. A file older than the last boot is ignored: its number
  * may now belong to an unrelated program, which stopServer() must never signal.
  */
-export function readPidFile(pidFile: string): number | null {
+export function readPidRecord(pidFile: string): PidRecord | null {
   try {
     const bootedAt = Date.now() - os.uptime() * 1000;
     if (fs.statSync(pidFile).mtimeMs < bootedAt - 1000) return null;
-    const pid = Number.parseInt(fs.readFileSync(pidFile, "utf8").trim(), 10);
-    return Number.isFinite(pid) && pid > 0 ? pid : null;
+    const lines = fs.readFileSync(pidFile, "utf8").trim().split("\n");
+    const [pid = 0, port = 0] = lines.map((line) => Number.parseInt(line, 10));
+    if (!(pid > 0)) return null;
+    return port > 0 ? { pid, port } : { pid };
   } catch {
     return null;
   }
+}
+
+export function readPidFile(pidFile: string): number | null {
+  return readPidRecord(pidFile)?.pid ?? null;
 }

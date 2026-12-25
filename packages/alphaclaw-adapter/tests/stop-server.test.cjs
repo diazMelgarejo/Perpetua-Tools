@@ -92,7 +92,7 @@ describe("stopServer PID file", () => {
       assert.equal(result.ok, true);
       assert.equal(result.pid, 424242);
       assert.equal(result.pidFile, pidFile);
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "424242");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "424242\n39999\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -121,7 +121,7 @@ describe("stopServer PID file", () => {
       assert.equal(result.ok, true);
       assert.equal(result.pid, 777888);
       assert.equal(result.pidFile, defaultPath);
-      assert.equal(fs.readFileSync(defaultPath, "utf8"), "777888");
+      assert.equal(fs.readFileSync(defaultPath, "utf8"), "777888\n39997\n");
     } finally {
       if (prev === undefined) delete process.env.ALPHACLAW_PID_FILE;
       else process.env.ALPHACLAW_PID_FILE = prev;
@@ -292,7 +292,7 @@ describe("startServer — pidFile destructuring fix", () => {
       // pidFile must be the default: <alphaclawRoot>/alphaclaw-server.pid
       const expectedPidFile = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(result.pidFile, expectedPidFile);
-      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "111111");
+      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "111111\n39998\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -366,7 +366,7 @@ describe("startServer — pidFile destructuring fix", () => {
       // default path must NOT be written
       const defaultPath = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(fs.existsSync(defaultPath), false, "default pidFile must not be written when custom pidFile is specified");
-      assert.equal(fs.readFileSync(customPidFile, "utf8"), "333333");
+      assert.equal(fs.readFileSync(customPidFile, "utf8"), "333333\n39993\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -402,7 +402,7 @@ describe("startServer — return shape and edge cases", () => {
       const result = await fresh.startServer({ alphaclawRoot: tmpDir, port: 39991 });
       assert.equal(result.ok, true);
       assert.equal(result.pidFile, envPidFile, "should use ALPHACLAW_PID_FILE env var");
-      assert.equal(fs.readFileSync(envPidFile, "utf8"), "555555");
+      assert.equal(fs.readFileSync(envPidFile, "utf8"), "555555\n39991\n");
     } finally {
       if (prevEnv === undefined) delete process.env.ALPHACLAW_PID_FILE;
       else process.env.ALPHACLAW_PID_FILE = prevEnv;
@@ -421,7 +421,7 @@ describe("startServer — return shape and edge cases", () => {
       assert.equal(result.ok, true);
       const expectedPidFile = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(result.pidFile, expectedPidFile);
-      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "666666");
+      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "666666\n39990\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -449,7 +449,7 @@ describe("startServer — return shape and edge cases", () => {
       assert.equal(result.ok, true);
       assert.equal(result.pid, 777777);
       assert.equal(result.pidFile, pidFile, "pidFile must not be corrupted by logFile option");
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "777777");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "777777\n39989\n");
       // stdio[0] should be 'ignore', stdio[1] and [2] should be the fd (number)
       assert.equal(capturedStdio[0], "ignore");
       assert.equal(typeof capturedStdio[1], "number", "stdout should be a file descriptor when logFile set");
@@ -529,7 +529,7 @@ describe("startServer — boundary and regression cases", () => {
       });
       assert.equal(result.ok, true);
       assert.equal(result.pidFile, nestedPidFile);
-      assert.equal(fs.readFileSync(nestedPidFile, "utf8"), "101010");
+      assert.equal(fs.readFileSync(nestedPidFile, "utf8"), "101010\n39985\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -568,7 +568,7 @@ describe("startServer — boundary and regression cases", () => {
       // null should fall back to the default pid file path
       const expectedPidFile = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(result.pidFile, expectedPidFile);
-      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "303030");
+      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "303030\n39983\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -701,7 +701,7 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.ok, true, "startServer must succeed when health probe naturally returns ok:false");
       assert.equal(result.pid, 909090);
       assert.equal(result.pidFile, pidFile);
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "909090");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "909090\n39978\n");
     } finally {
       cp.spawn = origSpawn;
     }
@@ -855,7 +855,7 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.pid, 333444);
       assert.equal(result.port, 39972, "port in result must match configured/spawned port after double-configure");
       assert.equal(result.pidFile, pidFile);
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "333444");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "333444\n39972\n");
     } finally {
       cp.spawn = origSpawn;
     }

@@ -10,13 +10,14 @@ import childProcess from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import {
   ALPHACLAW_ROOT,
   alphaclawDataDir,
   defaultPidFile,
   findSetupPassword,
   readEnvValue,
-  readPidFile,
+  readPidRecord,
   writePidFile,
 } from "./install.ts";
 import { REDACTED, isSecretName, redact } from "./redact.ts";
@@ -136,7 +137,24 @@ interface Target {
   host: string;
   port: number;
 }
+/** One server and our login there. It is replaced, never moved to another server. */
+interface Session extends Target {
+  cookie: string | null;
+  /** Kept in memory only, to log in again when the session expires. */
+  password: string | null;
+  /** A login in progress. */
+  login?: Promise<LoginResult>;
+}
+/** A child this adapter spawned. */
+interface StartedServer {
+  pid: number;
+  pidFile: string;
+  /** Why it stopped, once it has. */
+  exit: string | null;
+}
 interface RequestOptions {
+  /** Defaults to the adapter's session at the time of the call. */
+  session?: Session;
   body?: unknown;
   timeout?: number;
   withCookie?: boolean;
@@ -161,6 +179,24 @@ const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const newSession = ({ host, port }: Target): Session => ({ host, port, cookie: null, password: null });
+
+const refused = (error: string): LoginResult => ({ ok: false, authenticated: false, error });
+const SUPERSEDED = "Login superseded: the adapter was logged out, logged in again or pointed elsewhere";
+
+/** A whole address is matched, because a name such as 127.example.org can point anywhere. */
+const isLoopback = (host: string): boolean =>
+  host === "localhost" || /^127(\.\d{1,3}){3}$/.test(host);
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
 
 /**
  * AlphaClaw serves `/api/watchdog/logs?tail=<bytes>`, so turn a line count into bytes
@@ -187,38 +223,35 @@ const isAlphaClaw = ({ status, body }: { status?: number; body?: any }): boolean
 
 // ─── Adapter ──────────────────────────────────────────────────────────────────
 
-/** Create an adapter with its own host, port, session cookie and server PID. */
+/** Create an adapter with its own target, session and servers. */
 export function createAdapter() {
-  let host = DEFAULT_HOST;
-  let port = DEFAULT_PORT;
-  let cookie: string | null = null;
-  /** Kept in memory only, to log in again when a session expires. */
-  let sessionPassword: string | null = null;
-  let serverPid: number | null = null;
-  /** Why the server this adapter started has stopped, once it has. */
-  let serverExit: string | null = null;
+  let session = newSession({ host: DEFAULT_HOST, port: DEFAULT_PORT });
+  /** The servers this adapter started, by port. */
+  const servers = new Map<number, StartedServer>();
+  let lifecycle: Promise<unknown> = Promise.resolve();
 
   /** Point later calls at another host or port. A session never follows to another server. */
   function configure(target: Partial<Target> = {}): void {
-    const next = { host: target.host ?? host, port: target.port ?? port };
-    if (next.host !== host || next.port !== port) cookie = sessionPassword = null;
-    ({ host, port } = next);
+    const { host = session.host, port = session.port } = target;
+    if (host !== session.host || port !== session.port) session = newSession({ host, port });
   }
 
   function request(method: string, urlPath: string, options: RequestOptions = {}): Promise<HttpResponse> {
-    const { body, timeout = 8000, withCookie = true, target = { host, port } } = options;
+    const { body, timeout = 8000, withCookie = true, session: own = session, target = own } = options;
     const payload = body === undefined ? null : JSON.stringify(body);
     const headers: http.OutgoingHttpHeaders = {
       "Content-Type": "application/json",
       Accept: "application/json",
-      ...(withCookie && cookie ? { Cookie: cookie } : {}),
+      ...(withCookie && own.cookie ? { Cookie: own.cookie } : {}),
       ...(payload ? { "Content-Length": Buffer.byteLength(payload) } : {}),
     };
 
     return new Promise((resolve, reject) => {
       const req = http.request({ hostname: target.host, port: target.port, path: urlPath, method, headers }, (res) => {
         const setCookie = res.headers["set-cookie"];
-        if (setCookie) cookie = setCookie.map((entry) => entry.split(";")[0]).join("; ");
+        // Only the session's own server may set its cookie, not one that is merely probed, and
+        // not with a refusal: that is no new session.
+        if (setCookie && target === own && (res.statusCode ?? 0) < 400) own.cookie = setCookie.map((entry) => entry.split(";")[0]).join("; ");
 
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -247,11 +280,19 @@ export function createAdapter() {
 
   /** Send a request; if the session has expired, log in again and retry once. */
   async function send(method: string, urlPath: string, options: RequestOptions = {}): Promise<HttpResponse> {
-    const response = await request(method, urlPath, options);
-    const { withCookie = true } = options;
-    if (response.status !== 401 || !withCookie || sessionPassword === null) return response;
-    // A refused login clears the password, so a changed one cannot trip AlphaClaw's lockout.
-    return (await login(sessionPassword)).ok ? request(method, urlPath, options) : response;
+    const { session: own = session, withCookie = true } = options;
+    const attempt = () => request(method, urlPath, { ...options, session: own });
+    if (withCookie && own.login) await own.login;
+    const sent = own.cookie;
+    const response = await attempt();
+    // A caller that has moved on gets the 401 as it is: nothing is replayed for them.
+    if (response.status !== 401 || !withCookie || own !== session) return response;
+    // Unless another call has renewed the cookie meanwhile, one login serves everyone waiting.
+    if (own.login || own.cookie === sent) {
+      const renewal = own.login ?? (own.password === null ? undefined : authenticate(own, own.password));
+      if (!(await renewal)?.ok || own !== session) return response;
+    }
+    return attempt();
   }
 
   /** Send a request and shape the answer; a failed request becomes `{ ok: false, error }`. */
@@ -289,29 +330,49 @@ export function createAdapter() {
 
   // ── Session: everything below needs a login ─────────────────────────────
 
-  /** Log in with SETUP_PASSWORD. The session lasts for later calls and renews itself. */
-  async function login(password: string): Promise<LoginResult> {
-    cookie = null;
-    sessionPassword = null;
+  /** Mark a login as in progress, so that calls on the same session wait for it. */
+  function track(own: Session, attempt: Promise<LoginResult>): Promise<LoginResult> {
+    const tracked: Promise<LoginResult> = attempt.finally(() => {
+      if (own.login === tracked) own.login = undefined;
+    });
+    return (own.login = tracked);
+  }
+
+  async function postPassword(own: Session, password: string): Promise<LoginResult> {
     const result: ApiResult = await call("POST", "/api/auth/login", plain, {
       body: { password },
       withCookie: false,
+      session: own,
     });
+    if (own !== session) {
+      own.cookie = own.password = null;
+      return refused(SUPERSEDED);
+    }
     if (result.status === 200) {
-      sessionPassword = password;
+      own.password = password;
       return { ok: true, authenticated: true };
     }
+    // Forget a password the server refuses, so that renewals cannot trip AlphaClaw's lockout.
+    // A dropped connection or a server error says nothing about the password.
+    if (result.status !== undefined && result.status < 500) own.password = null;
     return { ...result, ok: false, authenticated: false };
+  }
+
+  const authenticate = (own: Session, password: string) => track(own, postPassword(own, password));
+
+  /** Log in with SETUP_PASSWORD. The session lasts for later calls and renews itself. */
+  function login(password: string): Promise<LoginResult> {
+    session = newSession(session);
+    return authenticate(session, password);
   }
 
   /** Rejects when AlphaClaw cannot be reached, but always forgets the session. */
   async function logout(): Promise<{ ok: boolean }> {
-    sessionPassword = null;
-    try {
-      await request("POST", "/api/auth/logout");
-    } finally {
-      cookie = null;
-    }
+    const own = session;
+    session = newSession(own);
+    const sent = request("POST", "/api/auth/logout", { session: own });
+    own.cookie = own.password = null;
+    await sent;
     return { ok: true };
   }
 
@@ -371,6 +432,17 @@ export function createAdapter() {
 
   // ── Discovery and lifecycle ────────────────────────────────────────────────
 
+  /** GET /health on a given server, leaving the session out of it. */
+  const probe = (target: Target, timeout = 4000): Promise<HttpResponse> =>
+    request("GET", "/health", { target, timeout, withCookie: false });
+
+  /** Run starts and stops one after another, so that each sees what the last one did. */
+  function inTurn<T>(job: () => Promise<T>): Promise<T> {
+    const result = lifecycle.then(job);
+    lifecycle = result.catch(() => {});
+    return result;
+  }
+
   /** Find a running AlphaClaw and point this adapter at it. Leaves the target alone if none answers. */
   async function discoverPort(
     probeHost: string = DEFAULT_HOST,
@@ -379,8 +451,7 @@ export function createAdapter() {
   ): Promise<DiscoverPortResult> {
     for (const candidate of ports) {
       const target = { host: probeHost, port: candidate };
-      const probe = { withCookie: false, timeout: timeoutMs, target };
-      const answer = await request("GET", "/health", probe).catch(() => null);
+      const answer = await probe(target, timeoutMs).catch(() => null);
       if (answer && isAlphaClaw(answer)) {
         configure(target);
         return { found: true, ...target };
@@ -390,66 +461,98 @@ export function createAdapter() {
   }
 
   /** Start AlphaClaw in the background, or reuse the instance already on that port. */
-  async function startServer(options: StartServerOptions = {}): Promise<StartServerResult> {
-    const target = options.port || port;
+  function startServer(options: StartServerOptions = {}): Promise<StartServerResult> {
+    const port = options.port || session.port;
+    if (port === GATEWAY_PORT) {
+      return Promise.resolve({ ok: false, error: `Port ${port} is reserved for the OpenClaw gateway`, port });
+    }
+    // Point at the port the server will use, not the one this adapter used before.
+    configure({ port });
+    const target = { host: session.host, port };
+    return inTurn(() => launch(target, options));
+  }
+
+  async function launch(target: Target, options: StartServerOptions): Promise<StartServerResult> {
+    const { port } = target;
     const root = options.alphaclawRoot || ALPHACLAW_ROOT;
 
-    if (target === GATEWAY_PORT) {
-      return { ok: false, error: `Port ${target} is reserved for the OpenClaw gateway`, port: target };
-    }
-
-    // Probe the port the server will use, not the one this adapter used before.
-    configure({ port: target });
-    const running = await health();
-    if (isAlphaClaw(running)) return { ok: true, already: true, port: target };
-    if (running.status !== undefined) {
-      return { ok: false, error: `Port ${target} is in use by another program`, port: target };
-    }
+    const ours = servers.get(port);
+    if (ours && !ours.exit) return { ok: true, already: true, pid: ours.pid, port };
+    const running = await probe(target).catch(() => null);
+    if (running && isAlphaClaw(running)) return { ok: true, already: true, port };
+    if (running) return { ok: false, error: `Port ${port} is in use by another program`, port };
 
     const log = options.logFile ? fs.openSync(options.logFile, "a") : null;
     try {
       const child = childProcess.spawn("node", ["bin/alphaclaw.js", "start"], {
         cwd: root,
-        env: { ...process.env, PORT: String(target) },
+        env: { ...process.env, PORT: String(port) },
         detached: true,
         stdio: ["ignore", log ?? "ignore", log ?? "ignore"],
       });
       if (child.pid === undefined) {
         // Node reports a failed spawn later, as an event; unhandled, it would end this process.
         const [error] = await once(child, "error");
-        return { ok: false, error: messageOf(error), port: target };
+        return { ok: false, error: messageOf(error), port };
       }
-      serverExit = null;
+      const pidFile = options.pidFile || defaultPidFile(root);
+      const started: StartedServer = { pid: child.pid, pidFile: path.resolve(pidFile), exit: null };
       child.once?.("exit", (code, signal) => {
-        serverExit = `AlphaClaw stopped (${signal ?? `exit code ${code}`}); is SETUP_PASSWORD set?`;
+        started.exit = `AlphaClaw stopped (${signal ?? `exit code ${code}`}); is SETUP_PASSWORD set?`;
       });
       child.unref();
-      serverPid = child.pid;
-      const pidFile = options.pidFile || defaultPidFile(root);
-      writePidFile(pidFile, child.pid);
-      return { ok: true, pid: child.pid, port: target, pidFile };
+      servers.set(port, started);
+      writePidFile(pidFile, child.pid, port);
+      return { ok: true, pid: child.pid, port, pidFile };
     } catch (error) {
-      return { ok: false, error: messageOf(error), port: target };
+      return { ok: false, error: messageOf(error), port };
     } finally {
       if (log !== null) fs.closeSync(log);
     }
   }
 
-  /** Stop the server startServer() started: `signal` first, SIGKILL after `graceMs`. */
-  async function stopServer(options: StopServerOptions = {}): Promise<StopServerResult> {
-    const { alphaclawRoot, signal = "SIGTERM", graceMs = 5000 } = options;
-    const pidFile = options.pidFile || defaultPidFile(alphaclawRoot || ALPHACLAW_ROOT);
-    const pid = readPidFile(pidFile) || serverPid;
+  /** Stop the server on the current port: `signal` first, SIGKILL after `graceMs`. */
+  function stopServer(options: StopServerOptions = {}): Promise<StopServerResult> {
+    const target = { host: session.host, port: session.port };
+    return inTurn(() => halt(target, options));
+  }
 
-    if (!pid) {
-      if (!isAlphaClaw(await health())) return { ok: true, already: true, port };
+  async function halt(target: Target, options: StopServerOptions): Promise<StopServerResult> {
+    const { alphaclawRoot, signal = "SIGTERM", graceMs = 5000 } = options;
+    const named = options.pidFile || (alphaclawRoot ? defaultPidFile(alphaclawRoot) : undefined);
+
+    // Our own running child needs no PID file, unless the caller names another server's.
+    let ours = servers.get(target.port);
+    if (ours && (ours.exit || (named && path.resolve(named) !== ours.pidFile))) ours = undefined;
+    const pidFile = named ?? ours?.pidFile ?? defaultPidFile(ALPHACLAW_ROOT);
+
+    let record = ours ? { pid: ours.pid, port: target.port } : readPidRecord(pidFile);
+    // Unless the caller named the file, a record for another port is not this server.
+    if (!named && record?.port !== undefined && record.port !== target.port) record = null;
+    const port = record?.port ?? target.port;
+
+    if (!record) {
+      const answer = await probe(target).catch(() => null);
+      if (!answer || !isAlphaClaw(answer)) return { ok: true, already: true, port };
       return { ok: false, error: "AlphaClaw is running but no PID file — commandeered instance", port };
     }
+    const { pid } = record;
 
     const forget = () => {
-      fs.rmSync(pidFile, { force: true });
-      serverPid = null;
+      // Another server may have taken over the file since.
+      if (readPidRecord(pidFile)?.pid === pid) fs.rmSync(pidFile, { force: true });
+      if (servers.get(port)?.pid === pid) servers.delete(port);
     };
+
+    // A PID from a file may have been reused, so AlphaClaw must still answer on its port.
+    if (!ours && record.port !== undefined && isRunning(pid)) {
+      // The PID is local, so the server must answer on this machine.
+      const local = { host: isLoopback(target.host) ? target.host : "localhost", port };
+      const answer = await probe(local).catch(() => null);
+      if (!answer || !isAlphaClaw(answer)) {
+        return { ok: false, error: `Not stopping PID ${pid}: no AlphaClaw answers on port ${port}`, port, pid };
+      }
+    }
 
     try {
       process.kill(pid, signal);
@@ -477,17 +580,28 @@ export function createAdapter() {
     } catch {
       /* it exited in the meantime */
     }
+    // The kill takes a moment, and a start waiting its turn must not find the old server.
+    for (let checks = 0; checks < 50 && isRunning(pid); checks++) await sleep(20);
     forget();
     return { ok: true, stopped: true, forced: true, port, pid };
   }
 
-  /** Poll /health until AlphaClaw answers, or the server this adapter started has stopped. */
-  async function waitForReady(options: WaitForReadyOptions = {}): Promise<WaitForReadyResult> {
-    const { timeoutMs = 30_000, intervalMs = 500 } = options;
+  /** Poll /health until AlphaClaw answers, or the server this adapter started there has stopped. */
+  function waitForReady(options: WaitForReadyOptions = {}): Promise<WaitForReadyResult> {
+    const target = { host: session.host, port: session.port };
+    return awaitReady(target, servers.get(target.port), options);
+  }
+
+  async function awaitReady(
+    target: Target,
+    child: StartedServer | undefined,
+    { timeoutMs = 30_000, intervalMs = 500 }: WaitForReadyOptions = {}
+  ): Promise<WaitForReadyResult> {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
-      if (isAlphaClaw(await health())) return { ready: true, elapsed: Date.now() - start };
-      if (serverExit) return { ready: false, elapsed: Date.now() - start, error: serverExit };
+      const answer = await probe(target).catch(() => null);
+      if (answer && isAlphaClaw(answer)) return { ready: true, elapsed: Date.now() - start };
+      if (child?.exit) return { ready: false, elapsed: Date.now() - start, error: child.exit };
       await sleep(intervalMs);
     }
     return { ready: false, elapsed: Date.now() - start, error: "timeout" };
@@ -498,10 +612,13 @@ export function createAdapter() {
     const found = await discoverPort();
     if (found.found) return { ok: true, commandeered: true, port: found.port! };
 
-    const started = await startServer(options);
+    const starting = startServer(options);
+    // startServer() has pointed the adapter at its server; keep that target through the wait.
+    const target = { host: session.host, port: session.port };
+    const started = await starting;
     if (!started.ok) return started;
 
-    const { ready, elapsed, error } = await waitForReady();
+    const { ready, elapsed, error } = await awaitReady(target, servers.get(target.port));
     return { ok: ready, started: true, port: started.port, pid: started.pid, elapsed, error };
   }
 
