@@ -42,6 +42,14 @@
       "equivalents": [
         "refs/pull/363/head"
       ]
+    },
+    "2026-12-25-003-windows-test-failures": {
+      "peer_ref": "2026-12-25-001-refuse-guessed-workspace-user",
+      "peer_pull": 550,
+      "peer_repository": "diazMelgarejo/orama-system",
+      "equivalents": [
+        "refs/pull/550/head"
+      ]
     }
   }
 }
