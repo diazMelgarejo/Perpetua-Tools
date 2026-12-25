@@ -84,6 +84,17 @@ describe("startServer()", () => {
     assert.match(error, /exit code 1.*SETUP_PASSWORD/);
     assert.ok(elapsed < 15_000, `took ${elapsed} ms`);
   });
+
+  it("waitForReady() does not blame a stopped server for another host on the same port", async () => {
+    fs.mkdirSync(path.join(dir, "bin"));
+    fs.writeFileSync(path.join(dir, "bin", "alphaclaw.js"), "process.exit(1);\n");
+    const adapter = createAdapter();
+    const port = await freePort();
+    await adapter.startServer({ port, alphaclawRoot: dir });
+    assert.match((await adapter.waitForReady({ timeoutMs: 20_000, intervalMs: 50 })).error, /exit code 1/);
+    adapter.configure({ host: "alphaclaw.invalid", port });
+    assert.equal((await adapter.waitForReady({ timeoutMs: 300, intervalMs: 50 })).error, "timeout");
+  });
 });
 
 it("stopServer() ignores a PID file written before the last boot", async () => {

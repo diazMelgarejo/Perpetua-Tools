@@ -149,6 +149,8 @@ interface Session extends Target {
 /** A child this adapter spawned. */
 interface StartedServer {
   pid: number;
+  /** The host the adapter pointed at when it started this server on this machine. */
+  host: string;
   pidFile: string;
   /** Why it stopped, once it has. */
   exit: string | null;
@@ -530,7 +532,7 @@ export function createAdapter() {
         return { ok: false, error: messageOf(error), port };
       }
       const pidFile = options.pidFile || defaultPidFile(root);
-      const started: StartedServer = { pid: child.pid, pidFile: path.resolve(pidFile), exit: null };
+      const started: StartedServer = { pid: child.pid, host: target.host, pidFile: path.resolve(pidFile), exit: null };
       child.once?.("exit", (code, signal) => {
         started.exit = `AlphaClaw stopped (${signal ?? `exit code ${code}`}); is SETUP_PASSWORD set?`;
       });
@@ -620,10 +622,17 @@ export function createAdapter() {
     return { ok: true, stopped: true, forced: true, port, pid };
   }
 
+  /** The server this adapter started for that host and port. All loopback names mean this machine. */
+  function startedAt({ host, port }: Target): StartedServer | undefined {
+    const started = servers.get(port);
+    if (!started) return undefined;
+    return started.host === host || (isLoopback(started.host) && isLoopback(host)) ? started : undefined;
+  }
+
   /** Poll /health until AlphaClaw answers, or the server this adapter started there has stopped. */
   function waitForReady(options: WaitForReadyOptions = {}): Promise<WaitForReadyResult> {
     const target = { host: session.host, port: session.port };
-    return awaitReady(target, servers.get(target.port), options);
+    return awaitReady(target, startedAt(target), options);
   }
 
   async function awaitReady(
@@ -652,7 +661,7 @@ export function createAdapter() {
     const started = await starting;
     if (!started.ok) return started;
 
-    const { ready, elapsed, error } = await awaitReady(target, servers.get(target.port));
+    const { ready, elapsed, error } = await awaitReady(target, startedAt(target));
     return { ok: ready, started: true, port: started.port, pid: started.pid, elapsed, error };
   }
 
