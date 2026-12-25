@@ -1,0 +1,41 @@
+{
+  "id": "f83a6e33d05f",
+  "key": "manual_f83a6e",
+  "name": "manual_f83a6e",
+  "claim": "When you cap the output kept from a build or test run, keep the end, not the start. The failures and the summary come last. Take the last matching summary line, and refuse a second job instead of queueing it, because a queue can outlast the client's own timeout.",
+  "conditions": [
+    "MCP tool",
+    "output limit",
+    "test runner"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:05.238935+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:05.238935+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:05.238935+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:05.507973+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: a fix plan proposed to keep the first bytes, which would have dropped the test summary. Decision: 256 KiB of tail for each stream, one job at a time.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:05.238935+00:00"
+      ],
+      "lessons_sha": "acbcae46dff0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:05.507963+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: a fix plan proposed to keep the first bytes, which would have dropped the test summary. Decision: 256 KiB of tail for each stream, one job at a time.",
+  "supersedes": null
+}

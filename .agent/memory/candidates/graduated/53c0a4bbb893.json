@@ -1,0 +1,41 @@
+{
+  "id": "53c0a4bbb893",
+  "key": "manual_53c0a4",
+  "name": "manual_53c0a4",
+  "claim": "Before giving a plan to parallel agents, map each finding to the functions it changes, not only to file names. Two topics that live in one closure are one owner's work. Give shared test files and helpers one owner too, and start a dependent agent only after the one it builds on has finished.",
+  "conditions": [
+    "file ownership",
+    "parallel subagents",
+    "plan review"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:08.251437+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:08.251437+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:08.251437+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:08.522030+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A plan for PR 547 promised no overlap for six agents, but two of them edited the same adapter closure and two the same test file. Four agents with one running last worked without a conflict.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:08.251437+00:00"
+      ],
+      "lessons_sha": "5e94fd58fc5a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:08.522019+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A plan for PR 547 promised no overlap for six agents, but two of them edited the same adapter closure and two the same test file. Four agents with one running last worked without a conflict.",
+  "supersedes": null
+}

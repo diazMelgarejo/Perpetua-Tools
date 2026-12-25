@@ -1,0 +1,41 @@
+{
+  "id": "92f43f8b470b",
+  "key": "manual_92f43f",
+  "name": "manual_92f43f",
+  "claim": "Node refuses to strip types from TypeScript below node_modules, so a package whose entry is a .ts file works in the repository but not once installed. If nobody publishes it, mark it private. Before publishing, add a build. JavaScript entry files alone do not help a package that imports sibling folders by relative path.",
+  "conditions": [
+    "Node type stripping",
+    "TypeScript",
+    "npm package"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:06.735414+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:06.735414+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:06.735414+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:07.009206+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: importing an installed copy failed with ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING. All three AlphaClaw packages are now private.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:06.735414+00:00"
+      ],
+      "lessons_sha": "b58a54d71661"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:07.009195+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: importing an installed copy failed with ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING. All three AlphaClaw packages are now private.",
+  "supersedes": null
+}
