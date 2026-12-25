@@ -697,13 +697,18 @@ def _shared_worktree_files(root: Path, paths: Iterable[str]) -> set[str]:
         groups.setdefault(unicodedata.normalize("NFC", path).casefold(), []).append(path)
     shared: set[str] = set()
     for group in groups.values():
-        for index, first in enumerate(group):
-            for second in group[index + 1 :]:
-                try:
-                    if os.path.samefile(root / first, root / second):
-                        shared.update((first, second))
-                except (OSError, ValueError):
-                    continue
+        if len(group) < 2:
+            continue
+        files: dict[tuple[int, int], list[str]] = {}
+        for path in group:
+            try:
+                found = os.stat(root / path)
+            except (OSError, ValueError):
+                continue
+            files.setdefault((found.st_dev, found.st_ino), []).append(path)
+        for names in files.values():
+            if len(names) > 1:
+                shared.update(names)
     return shared
 
 
