@@ -22,7 +22,7 @@ def _semantic(tmp_path: Path, body: str, ledger: str = "") -> Path:
     sem = tmp_path / "semantic"
     sem.mkdir()
     (sem / "LESSONS.md").write_text(f"# Lessons\n\n{SENT}\n{body}", encoding="utf-8")
-    (sem / "lessons.jsonl").write_text(ledger, encoding="utf-8")
+    (sem / "lessons.jsonl").write_bytes(ledger.encode("utf-8"))  # exact bytes, no CRLF
     return sem
 
 
@@ -125,6 +125,14 @@ LEGACY_MATRIX = [
 ]
 
 
+def test_append_accepts_an_existing_crlf_ledger(tmp_path: Path) -> None:
+    """Ledgers already written with CRLF still load, and new rows end in LF."""
+    sem = _semantic(tmp_path, "", '{"id": "a", "claim": "old"}\r\n')
+    render_lessons.append_lesson({"id": "b", "claim": "new"}, str(sem))
+    assert _claims(sem) == ["old", "new"]
+    assert (sem / "lessons.jsonl").read_bytes().endswith(b'"new"}\n')
+
+
 def test_legacy_display_matrix_by_provenance(tmp_path: Path) -> None:
     """Legacy rows keep entities; a structured twin with the same text stays escaped."""
     structured = {
@@ -138,6 +146,8 @@ def test_legacy_display_matrix_by_provenance(tmp_path: Path) -> None:
     md = render_lessons.render_lessons_as_text(str(sem))
     ledger = (sem / "lessons.jsonl").read_bytes()
     assert ledger.startswith(prefix.encode())
+    assert b"\r" not in ledger
+    assert b"\r" not in (sem / "LESSONS.md").read_bytes()
     rows = render_lessons.load_lessons(str(sem))
     by_claim = {r["claim"]: r for r in rows}
     assert list(by_claim) == ["Keep &lt;tag&gt; literal."] + LEGACY_MATRIX[1:]

@@ -9,7 +9,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -259,16 +258,21 @@ def test_nonzero_child_exit_is_rejected_with_stderr(mod, monkeypatch) -> None:
 
 def test_failing_real_child_via_stub_git_is_reported_by_main(repo: Path, tmp_path: Path) -> None:
     """A git whose ``cat-file --batch`` dies makes the gate fail with a clear message."""
-    real_git = subprocess.run(["which", "git"], capture_output=True, text=True, check=True).stdout.strip()
-    stub_dir = tmp_path / "stub"
-    stub_dir.mkdir()
-    stub = stub_dir / "git"
-    stub.write_text(
-        "#!/bin/sh\n"
-        'if [ "$1" = cat-file ] && [ "$2" = --batch ]; then echo "stub: induced failure" >&2; exit 5; fi\n'
-        f'exec {real_git} "$@"\n'
+    # Windows starts only a real git.exe, so the stub sits in the interpreter, not on PATH: the
+    # one command is replaced by a real child that dies.
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    (site_dir / "sitecustomize.py").write_text(
+        "import subprocess, sys\n"
+        "real_init = subprocess.Popen.__init__\n"
+        "dying = \"import sys; print('stub: induced failure', file=sys.stderr); sys.exit(5)\"\n"
+        "def init(self, args, *rest, **kwargs):\n"
+        "    if args == ['git', 'cat-file', '--batch']:\n"
+        "        args = [sys.executable, '-S', '-c', dying]\n"
+        "    real_init(self, args, *rest, **kwargs)\n"
+        "subprocess.Popen.__init__ = init\n",
+        encoding="utf-8",
     )
-    stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     _put(repo, "tracked.json", b'{"id": "t"}')
     memdir = repo / ".agent/memory"
     for rel in ("scripts/hooks/check_memory_records.py", "scripts/hooks/memory_id_allowlist.json",
@@ -282,7 +286,7 @@ def test_failing_real_child_via_stub_git_is_reported_by_main(repo: Path, tmp_pat
     _git(repo, "add", ".agent/memory/semantic/s.jsonl")
     done = subprocess.run(
         [sys.executable, "scripts/hooks/check_memory_records.py"], cwd=repo, capture_output=True,
-        text=True, env={**os.environ, "PATH": f"{stub_dir}:{os.environ['PATH']}"},
+        text=True, env={**os.environ, "PYTHONPATH": str(site_dir)},
     )
     assert done.returncode == 1
     assert "tracked corpus" in done.stderr and "exit 5" in done.stderr and "induced failure" in done.stderr

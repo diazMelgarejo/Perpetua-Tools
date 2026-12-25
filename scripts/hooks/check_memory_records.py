@@ -78,7 +78,9 @@ def staged_files() -> list[Path]:
         capture_output=True, check=True,
     ).stdout.decode("utf-8", "surrogateescape")
     out = [p for p in raw.split("\0") if p]
-    return [Path(p) for p in out if p.startswith(str(MEMORY_ROOT)) and (p.endswith(".json") or p.endswith(".jsonl"))]
+    # Git reports "/" on every system; str(Path) would not match on Windows and check nothing.
+    prefix = MEMORY_ROOT.as_posix() + "/"
+    return [Path(p) for p in out if p.startswith(prefix) and (p.endswith(".json") or p.endswith(".jsonl"))]
 
 
 def read_index_text(path: Path | str) -> str:
@@ -104,7 +106,7 @@ def _indexed_candidate_oids() -> list[str]:
     One ``git ls-files --stage -z`` call (path, mode, stage, OID); honours ``GIT_INDEX_FILE``.
     """
     raw = subprocess.run(
-        ["git", "ls-files", "--stage", "-z", "--", str(MEMORY_ROOT / "candidates")],
+        ["git", "ls-files", "--stage", "-z", "--", (MEMORY_ROOT / "candidates").as_posix()],
         capture_output=True, check=True,
     ).stdout.decode("utf-8", "surrogateescape")
     oids: list[str] = []
