@@ -20,7 +20,14 @@ const NAMES = [
   "ALPHACLAW_MCP_ENABLE_PROCESS_TOOLS",
   "ALPHACLAW_MCP_ENABLE_MUTATING_TOOLS",
   "SETUP_PASSWORD",
+  "MCP_APPROVED_ROOTS",
+  "PERPETUA_TOOLS_ROOT",
+  "ORAMA_SYSTEM_ROOT",
+  "OPENCLAW_ROOT",
+  "ALPHACLAW_HOST",
+  "ALPHACLAW_PORT",
 ];
+// The imports above have run, so this includes the roots that files.ts sets while loading.
 const saved = NAMES.map((name) => [name, process.env[name]]);
 
 let dir;
@@ -117,6 +124,21 @@ describe("AlphaClaw's files", () => {
     assert.equal((await call("alphaclaw_check_env")).structuredContent.setup_password, false);
   });
 
+  it("invalid JSON is reported without any of the file's content", async () => {
+    fs.writeFileSync(path.join(dataDir, ".openclaw", "openclaw.json"), '{"apiKey": zqSECRET7731}');
+    for (const name of ["alphaclaw_read_config", "alphaclaw_list_providers"]) {
+      const result = await call(name);
+      assert.equal(result.structuredContent.error, "openclaw.json is not valid JSON");
+      assert.doesNotMatch(JSON.stringify(result), /zqSECRET|apiKey|position|token/);
+    }
+  });
+
+  it("a file that cannot be read is not called invalid JSON", async () => {
+    fs.mkdirSync(path.join(dataDir, ".openclaw", "openclaw.json"));
+    const { error } = (await call("alphaclaw_read_config")).structuredContent;
+    assert.match(error, /EISDIR/);
+  });
+
   it("the data folder is not open to the tools that take a path", async () => {
     fs.writeFileSync(path.join(dataDir, "notes.md"), "private\n");
     const result = await call("local_agent_ask_about_code", {
@@ -150,17 +172,43 @@ describe("a running AlphaClaw", () => {
       "GET /api/status": { gateway: "running", gatewayToken: "secret-one" },
       "GET /api/watchdog/logs": "started\nGITHUB_TOKEN=secret-two\n",
     });
-    adapter.configure({ port: fake.port });
+    adapter.configure({ host: "localhost", port: fake.port });
   });
   after(() => fake.close());
+  beforeEach(() => (fake.requests.length = 0));
+
+  const writeEnv = (...lines) => fs.writeFileSync(path.join(dataDir, ".env"), `${lines.join("\n")}\n`);
+  const logins = () => fake.requests.filter(({ route }) => route === "POST /api/auth/login");
 
   it("login finds the configured password, and results are redacted", async () => {
-    fs.writeFileSync(path.join(dataDir, ".env"), `SETUP_PASSWORD=${PASSWORD}\n`);
+    writeEnv(`SETUP_PASSWORD=${PASSWORD}`, `PORT=${fake.port}`);
     assert.equal((await call("alphaclaw_login")).structuredContent.authenticated, true);
     const status = (await call("alphaclaw_status")).structuredContent;
     assert.deepEqual(status.body, { gateway: "running", gatewayToken: "[REDACTED]" });
     const { logs } = (await call("alphaclaw_watchdog_logs", { lines: 5 })).structuredContent;
     assert.equal(logs, "started\nGITHUB_TOKEN=[REDACTED]");
+  });
+
+  it("the stored password is not sent to a server it does not belong to", async () => {
+    // No PORT: this .env belongs to the server on 3000, not to the one the adapter points at.
+    writeEnv(`SETUP_PASSWORD=${PASSWORD}`);
+    const result = await call("alphaclaw_login");
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /stored password is not for/);
+    assert.deepEqual(logins(), []);
+  });
+
+  it("an explicit password still logs in there", async () => {
+    writeEnv(`SETUP_PASSWORD=${PASSWORD}`);
+    const result = await call("alphaclaw_login", { password: PASSWORD });
+    assert.equal(result.structuredContent.authenticated, true);
+  });
+
+  it("a password the server refuses is a result, not a tool error", async () => {
+    writeEnv("SETUP_PASSWORD=outdated", `PORT=${fake.port}`);
+    const result = await call("alphaclaw_login");
+    assert.equal(result.isError, undefined);
+    assert.deepEqual([result.structuredContent.authenticated, result.structuredContent.status], [false, 401]);
   });
 });
 
@@ -202,4 +250,113 @@ describe("AlphaClaw's scripts", () => {
     assert.equal(result.success, false);
     assert.match(result.error, /ENOENT/);
   });
+
+  const script = (name, body) => {
+    const file = `${name.replace(":", "-")}.cjs`;
+    fs.writeFileSync(path.join(checkout, file), body);
+    const manifest = path.join(checkout, "package.json");
+    const { scripts } = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    fs.writeFileSync(manifest, JSON.stringify({ scripts: { ...scripts, [name]: `node ${file}` } }));
+  };
+  const appears = async (file) => {
+    for (const until = Date.now() + 10_000; !fs.existsSync(file); ) {
+      assert.ok(Date.now() < until, `${file} was not written`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+
+  const NOISY = `
+    const noise = ("x".repeat(99) + "\\n").repeat(12000);
+    console.log("test 1 starting");
+    process.stdout.write(noise);
+    process.stderr.write(noise + "stderr end\\n");
+    console.log("retrying test 2");
+    console.log(" Test Files  1 passed (1)");
+    console.log("      Tests  7 passed (7)");
+    console.error("slow test 3");
+  `;
+
+  it("keep only the end of a long output", async () => {
+    script("test", NOISY);
+    const { stdout, stderr } = await runScript("test", 30_000, checkout);
+    assert.deepEqual([stdout.length, stderr.length], [256 * 1024, 256 * 1024]);
+    assert.match(stdout, /Tests  7 passed \(7\)\s*$/);
+    assert.match(stderr, /stderr end\s+slow test 3\s*$/);
+  });
+
+  it("take the summary from the last matching line", async () => {
+    script("test", NOISY);
+    const tested = (await call("alphaclaw_run_tests", { suite: "full" })).structuredContent;
+    assert.equal(tested.summary, "Tests  7 passed (7)");
+    assert.ok(tested.output.length <= 4000);
+  });
+
+  it("run one at a time, while other tools keep answering", async () => {
+    const started = path.join(checkout, "started");
+    const release = path.join(checkout, "release");
+    script(
+      "build:ui",
+      `const fs = require("fs");
+       fs.writeFileSync("started", "");
+       const timer = setInterval(() => fs.existsSync("release") && clearInterval(timer), 20);`
+    );
+    const building = call("alphaclaw_build_ui");
+    try {
+      await appears(started);
+      for (const [name, args] of [["alphaclaw_run_tests", { suite: "full" }], ["alphaclaw_build_ui"]]) {
+        const refused = await call(name, args);
+        assert.equal(refused.isError, true, name);
+        assert.match(refused.content[0].text, /Another build or test job is running/);
+      }
+      assert.equal((await call("alphaclaw_check_env")).isError, undefined);
+    } finally {
+      fs.writeFileSync(release, "");
+    }
+    assert.equal((await building).structuredContent.success, true);
+    // A job that fails releases the server too.
+    for (let run = 0; run < 2; run++) {
+      assert.equal((await call("alphaclaw_run_tests", { suite: "full" })).structuredContent.exit_code, 1);
+    }
+  });
+
+  // A detached grandchild survives the kill and keeps the output pipes open. It is started by a
+  // process that exits, so that taskkill cannot find it through the process tree either.
+  const LAUNCH = `
+    const { spawn } = require("child_process");
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+      cwd: require("os").tmpdir(), detached: true, stdio: "inherit",
+    });
+    require("fs").writeFileSync("grandchild.pid", String(child.pid));
+    child.unref();
+    process.exit(0);
+  `;
+
+  for (const [when, then] of [
+    ["is still running", "setTimeout(() => {}, 30000);"],
+    ["has exited", ""],
+  ]) {
+    it(`time out although a grandchild holds the pipes and the script ${when}`, async () => {
+      script("launch", LAUNCH);
+      script("held", `require("child_process").execFileSync(process.execPath, ["launch.cjs"], { stdio: "inherit" }); ${then}`);
+      const pidFile = path.join(checkout, "grandchild.pid");
+      let guard;
+      try {
+        const result = await Promise.race([
+          runScript("held", 3000, checkout),
+          new Promise((resolve) => (guard = setTimeout(resolve, 10_000, "still pending"))),
+        ]);
+        assert.notEqual(result, "still pending");
+        assert.equal(result.success, false);
+        assert.match(result.error, /timed out after 3s/);
+      } finally {
+        clearTimeout(guard);
+        await appears(pidFile);
+        try {
+          process.kill(Number(fs.readFileSync(pidFile, "utf8")));
+        } catch {
+          /* already gone */
+        }
+      }
+    });
+  }
 });

@@ -1,6 +1,6 @@
 /** The 14 AlphaClaw tools: what each one is called, what it accepts and what it runs. */
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import adapter, { findSetupPassword, redact } from "../../alphaclaw-adapter/src/index.ts";
+import adapter, { redact } from "../../alphaclaw-adapter/src/index.ts";
 import {
   checkAgentHealth,
   delegateCodeEdit,
@@ -13,6 +13,9 @@ import type { ToolName } from "./mcp-profiles.ts";
 import { TEST_SUITES, buildUi, runTests, type TestSuite } from "./scripts.ts";
 
 type Args = Record<string, unknown>;
+
+/** loginInstalled() refusals that only an explicit password can resolve. */
+const PASSWORD_NEEDED = /SETUP_PASSWORD is not configured|stored password is not for/;
 
 interface Tool {
   name: ToolName;
@@ -76,15 +79,20 @@ export const TOOLS: readonly Tool[] = [
     name: "alphaclaw_login",
     description:
       "Log in to AlphaClaw, which the authenticated tools need first. Leave the password out: it is then read " +
-      "from SETUP_PASSWORD or AlphaClaw's .env file and stays out of the conversation.",
-    inputSchema: input({ password: text("SETUP_PASSWORD, only if it is not configured on this machine") }),
+      "from SETUP_PASSWORD or AlphaClaw's .env file, stays out of the conversation and is sent only to the " +
+      "AlphaClaw it belongs to (ALPHACLAW_HOST/ALPHACLAW_PORT, or this machine on the configured port).",
+    inputSchema: input({
+      password: text("SETUP_PASSWORD, only if none is stored here or the stored one is not for this server"),
+    }),
     annotations: { readOnlyHint: false, destructiveHint: false },
-    run: (args) => {
-      const password = String(args.password ?? "") || findSetupPassword();
-      if (!password) {
-        throw new McpError(ErrorCode.InvalidParams, "SETUP_PASSWORD is not configured; password required");
+    run: async (args) => {
+      const password = String(args.password ?? "");
+      if (password) return adapter.login(password);
+      const result = await adapter.loginInstalled();
+      if (result.error && PASSWORD_NEEDED.test(result.error)) {
+        throw new McpError(ErrorCode.InvalidParams, result.error);
       }
-      return adapter.login(password);
+      return result;
     },
   },
   {

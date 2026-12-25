@@ -122,6 +122,23 @@ a `gateway` field. Otherwise it could send the password to a stranger.
 checkout, then `.env`
 in the data folder. It is never printed.
 
+**Sending a stored password:** `loginInstalled()` finds it, checks that `/health` answers as
+AlphaClaw and logs in, all on the target the adapter has when it is called. It refuses a target that
+is not the installation's:
+
+- The port must be `ALPHACLAW_PORT`, else the `PORT` in the `.env` file that holds the password,
+  else 3000.
+- The host must be this machine. Only a password from the environment may also go to
+  `ALPHACLAW_HOST`.
+
+For any other target, pass the password to `login(password)`. The MCP tool `alphaclaw_login` does
+both.
+
+**PID file:** `startServer()` writes `alphaclaw-server.pid` in the checkout (`ALPHACLAW_PID_FILE`
+overrides the path) with two lines, the PID and the port. `stopServer()` uses it to find a server
+that an earlier process started, and refuses when no AlphaClaw answers on that port. A file with
+only a PID is still read.
+
 ### 3.3 Watchdog — PT observability hooks
 
 | Method | Path | Auth | Purpose |
