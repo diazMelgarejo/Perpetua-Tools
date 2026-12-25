@@ -320,6 +320,9 @@
 - Check a skill's commands, paths, links and claims about another repository against the source before relying on it, and rerun a link check after moving a folder.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_a178fc4710ae -->
 - [PROVISIONAL] After each batch commit read git status and the commit's file list. git add of a tracked file inside an ignored folder stages the change but exits 1, so a commit chained with &amp;&amp; is skipped and the change joins the next commit; use git add -u for tracked files.  <!-- status=provisional confidence=0.6 evidence=2 id=lesson_fbd950731f7f -->
 - End an upward directory search when dirname stops changing the path, not only at the root slash: a Windows drive path never reaches it and the search loops forever.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_960c23a16536 -->
+- Keep a security refusal tied to the file that earned it until that file is proven gone: an unreadable status, a missing identity or another file in between is uncertainty, not a new file.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_362e0365b8b3 -->
+- When a commit reports an error, treat its outcome as unknown: a fallback copy must carry the same id and the same timestamp as the failed write, so a later import finds one record.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_0043a67bcad1 -->
+- List every script a CI gate runs in that workflow's path filter, and derive the expected list from the workflow in a test: a gate whose own script does not start it can be broken unseen.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_ea0a3dd4a760 -->
 
 ### 2026-11
 
