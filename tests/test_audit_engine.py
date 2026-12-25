@@ -468,3 +468,24 @@ def test_case_and_whitespace_normalized():
         "  CYRE  ", "  LAWRENCE@CYRE.ME  ", root=Path("."), policy_path=REAL_POLICY
     )
     assert result.approved
+
+
+def test_engine_guessed_home_of_an_unknown_user_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows expands an unknown ``~user`` to a sibling path instead of failing; refuse it."""
+    guessed = tmp_path / "no-such-profile"
+    is_dir = Path.is_dir
+
+    def guess(path: Path) -> Path:
+        """Expand ``~name`` the way Windows does: no lookup, no error."""
+        parts = path.parts
+        return guessed.joinpath(*parts[1:]) if parts and parts[0].startswith("~") else path
+
+    # A developer's home may hold an ``orama-system`` folder, which would win over OPENCLAW_ROOT.
+    monkeypatch.setattr(Path, "is_dir", lambda path: path.name != "orama-system" and is_dir(path))
+    monkeypatch.setattr(Path, "expanduser", guess)
+    monkeypatch.delenv("OPENCLAW_VERBOTEN_LITERALS", raising=False)
+    monkeypatch.setenv("OPENCLAW_ROOT", "~zzsamplenouser/w")
+    with pytest.raises(audit_engine.IdentityPolicyError):
+        audit_engine.openclaw_workspace_root(tmp_path)
+    guessed.mkdir()  # a home that exists is a real user, whatever the workspace below it holds
+    assert audit_engine.openclaw_workspace_root(tmp_path) == tmp_path

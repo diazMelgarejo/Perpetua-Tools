@@ -80,7 +80,12 @@ def openclaw_workspace_root(root: Path) -> Path:
         failed = False
         try:
             workspace = Path(configured).expanduser()
-            found = (workspace / ".verboten-literals.local").is_file()
+            # Windows does not look users up: it guesses ``~name`` as a sibling of this
+            # profile, so an unknown name "expands" to a missing directory, not an error.
+            home = Path(*Path(configured).parts[:1])
+            named = str(home).startswith("~") and str(home) != "~"
+            failed = named and not home.expanduser().is_dir()
+            found = not failed and (workspace / ".verboten-literals.local").is_file()
         except (RuntimeError, OSError, ValueError):
             failed = True
         if failed:  # raised outside the handler so no __context__ carries the setting

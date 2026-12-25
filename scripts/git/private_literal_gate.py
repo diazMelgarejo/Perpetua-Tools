@@ -42,7 +42,7 @@ Keys and matching:
 CLI::
 
     private_literal_gate.py --staged    # full staged blob of every staged path
-    private_literal_gate.py --tracked   # worktree files from git ls-files (CI)
+    private_literal_gate.py --tracked   # git ls-files (CI): worktree bytes, else the index blob
     private_literal_gate.py --status    # registry status only
     private_literal_gate.py --staged --identity-exempt-list FILE   # also check owner identity
 
@@ -83,6 +83,7 @@ import re
 import stat
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -138,7 +139,13 @@ def openclaw_workspace_root(root: Path) -> Path:
         failed = False
         try:
             workspace = Path(configured).expanduser()
-            found = (workspace / VERBOTEN_LITERALS_FILE).is_file()
+            # Windows does not look users up: it guesses ``~name`` as a sibling of this
+            # profile, so an unknown name "expands" to a missing directory, not an error.
+            home = Path(*Path(configured).parts[:1])
+            named = str(home).startswith("~") and str(home) != "~"
+            failed = named and not home.expanduser().is_dir()
+            registry = workspace / VERBOTEN_LITERALS_FILE
+            found = not failed and (registry.is_file() or _hidden_by_windows(registry))
         except (RuntimeError, OSError, ValueError):
             failed = True
         if failed:  # raised outside the handler so no __context__ carries the setting
@@ -146,6 +153,32 @@ def openclaw_workspace_root(root: Path) -> Path:
         if found:
             return workspace
     return root
+
+
+def _hidden_by_windows(path: Path) -> bool:
+    """True when Windows may be calling a path "not found" only because it is too long.
+
+    Ask again in the extended-length form, which has no such limit: anything but a clean
+    "not found" means the path is there, or names something that cannot be checked.
+    """
+    if os.name != "nt":
+        return False
+    full = os.path.abspath(path)
+    if any(len(part) > 255 for part in Path(full).parts[1:]):
+        return True  # no NTFS name is this long; elsewhere the OS says so itself
+    if full.startswith("\\\\?\\"):
+        extended = full
+    elif full.startswith("\\\\"):
+        extended = "\\\\?\\UNC\\" + full[2:]
+    else:
+        extended = "\\\\?\\" + full
+    try:
+        os.stat(extended)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return True
 
 
 def registry_path(root: Path | None = None) -> Path:
@@ -324,6 +357,8 @@ def _read_registry_bytes(path: Path) -> bytes | None:
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0))
     except FileNotFoundError:
+        if _hidden_by_windows(path):
+            raise OSError("registry path cannot be opened") from None
         return None
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -490,6 +525,18 @@ def _is_binary(data: bytes) -> bool:
     return b"\0" in data[:4096]
 
 
+def _wide_text(data: bytes) -> str | None:
+    """Return the text of UTF-16 or UTF-32 data that has a byte order mark, else None.
+
+    Windows PowerShell 5.1 writes such files by default; their NUL bytes look binary.
+    """
+    if data.startswith((b"\xff\xfe\0\0", b"\0\0\xfe\xff")):
+        return data.decode("utf-32", "replace")
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", "replace")
+    return None
+
+
 def escape_path(path: str) -> str:
     """Return ``path`` with control, unprintable and undecodable characters escaped (``\\n``, ``\\x1b``)."""
     out: list[str] = []
@@ -634,22 +681,71 @@ def staged_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, by
         yield path, shown.stdout
 
 
+#: Names Windows opens as something else or not at all: reserved characters (``\\`` is a
+#: separator there, ``:`` a stream), non-UTF-8 bytes, a trailing dot or space, device names.
+_WINDOWS_UNSAFE_NAME = re.compile(
+    r'[<>:"|?*\\\x00-\x1f\udc80-\udcff]|[. ](?=/|$)'
+    r"|(?:^|/)(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?= *(?:\.|/|$))",
+    re.IGNORECASE,
+)
+
+
+def _shared_worktree_files(root: Path, paths: Iterable[str]) -> set[str]:
+    """Return the tracked paths that differ only in case or Unicode form yet open one file."""
+    groups: dict[str, list[str]] = {}
+    for path in paths:
+        groups.setdefault(unicodedata.normalize("NFC", path).casefold(), []).append(path)
+    shared: set[str] = set()
+    for group in groups.values():
+        for index, first in enumerate(group):
+            for second in group[index + 1 :]:
+                try:
+                    if os.path.samefile(root / first, root / second):
+                        shared.update((first, second))
+                except (OSError, ValueError):
+                    continue
+    return shared
+
+
 def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, bytes]]:
-    """Yield (path, worktree bytes) for every ``git ls-files`` path that is a regular file."""
-    listing = _git(root, "ls-files", "-z")
+    """Yield (path, bytes) for every ``git ls-files`` path except gitlinks and symlinks.
+
+    The bytes are the worktree file's. When the worktree cannot give that path its own file
+    (a name the filesystem cannot hold, two names sharing one file, a missing or replaced
+    file), the index blob is read instead, so no tracked content is silently skipped.
+    """
+    listing = _git(root, "ls-files", "--stage", "-z")
     if listing.returncode != 0:
         raise RuntimeError("git ls-files failed")
-    for raw in listing.stdout.split(b"\0"):
-        if not raw:
+    entries: list[tuple[str, str, str]] = []
+    for record in listing.stdout.split(b"\0"):
+        if not record:
             continue
-        path = raw.decode("utf-8", "surrogateescape")
+        meta, _, raw_path = record.partition(b"\t")
+        parts = meta.decode("ascii", "replace").split()
+        if len(parts) != 3 or not _OID.fullmatch(parts[1]):
+            raise RuntimeError("git ls-files returned a malformed index entry")
+        entries.append((parts[0], parts[1], raw_path.decode("utf-8", "surrogateescape")))
+    shared = _shared_worktree_files(root, {path for _mode, _oid, path in entries})
+    from_worktree: set[str] = set()
+    for mode, oid, path in entries:
+        if mode == "160000" or path in from_worktree:
+            continue
         target = root / path
-        if target.is_symlink() or not target.is_file():
-            continue
-        try:
-            yield path, target.read_bytes()
-        except OSError:
-            raise RuntimeError(f"cannot read tracked file {show(path)}") from None
+        if path not in shared and not (os.name == "nt" and _WINDOWS_UNSAFE_NAME.search(path)):
+            if mode == "120000" and os.path.islink(target):
+                continue
+            if os.path.isfile(target) and not os.path.islink(target):
+                from_worktree.add(path)  # an unmerged path has several entries; read it once
+                try:
+                    yield path, target.read_bytes()
+                except OSError:
+                    raise RuntimeError(f"cannot read tracked file {show(path)}") from None
+                continue
+        shown = _git(root, "cat-file", "blob", oid)
+        if shown.returncode != 0:
+            raise RuntimeError(f"cannot read indexed blob for {show(path)}")
+        yield path, shown.stdout
 
 
 def _staged_list_bytes(root: Path, rel: str, label: str, missing_ok: bool = False) -> bytes:
@@ -704,6 +800,16 @@ def _worktree_list_bytes(root: Path, rel: str, label: str) -> bytes:
             raise RuntimeError(f"identity exempt list {label} not found")
         if position == len(parts) - 1 and not stat.S_ISREG(mode):
             raise RuntimeError(f"identity exempt list {label} must be a regular file, not a directory or special file")
+    # A checkout with core.symlinks=false (Git for Windows) holds a tracked symlink as a
+    # plain file, so the index decides too.
+    prefixes = ["/".join(parts[: end + 1]) for end in range(len(parts))]
+    listing = _git(root, "ls-files", "--stage", "-z", "--", *(f":(literal){prefix}" for prefix in prefixes))
+    if listing.returncode != 0:
+        raise RuntimeError(f"identity exempt list {label} could not be looked up in the index")
+    for record in listing.stdout.split(b"\0"):
+        meta, _, raw_path = record.partition(b"\t")
+        if meta.startswith(b"120000 ") and raw_path.decode("utf-8", "surrogateescape") in prefixes:
+            raise RuntimeError(f"identity exempt list {label} must be a regular file (a symlink is in its path)")
     try:
         if not current.resolve().is_relative_to(root.resolve()):
             raise RuntimeError(f"identity exempt list {label} must be inside the checkout")
@@ -751,9 +857,11 @@ def scan_blobs(
     """Scan (path, bytes) pairs, skipping binaries; return (path, line) hits."""
     found: list[tuple[str, int]] = []
     for path, data in blobs:
-        if _is_binary(data):
-            continue
-        text = data.decode("utf-8", "replace")
+        text = _wide_text(data)
+        if text is None:
+            if _is_binary(data):
+                continue
+            text = data.decode("utf-8", "replace")
         for line in scan_text(path, text, registry, identity_exempt_paths):
             found.append((path, line))
     return found

@@ -57,11 +57,23 @@ _is_allowed_key_name_collision() {
   return 1
 }
 
+# Regular tracked files under their real names (-z: git does not quote non-ASCII ones).
+files=()
+while IFS= read -r -d '' rel; do
+  [[ -f "$rel" ]] && files+=("$rel")
+done < <(git ls-files -z)
+
+# The files that hold the token. rg takes many files per process: one process per
+# token and file costs minutes where starting a process is slow (Windows).
+_files_with_token() {
+  [[ "${#files[@]}" -gt 0 ]] || return 0 # rg with no file would search the directory
+  printf '%s\0' "${files[@]}" | xargs -0 -s 30000 rg -F -i -l -0 -- "$1" 2>/dev/null || true
+}
+
 errors=0
 while IFS= read -r token; do
   [[ -n "$token" ]] || continue
-  while IFS= read -r rel; do
-    [[ -f "$rel" ]] || continue
+  while IFS= read -r -d '' rel; do
     while IFS= read -r hit; do
       line="${hit#*:}"
       if _is_allowed_key_name_collision "$rel" "$token" "$line"; then
@@ -71,7 +83,7 @@ while IFS= read -r token; do
       errors=$((errors + 1))
       break
     done < <(rg -F -i -n -- "$token" "$rel" 2>/dev/null || true)
-  done < <(git ls-files)
+  done < <(_files_with_token "$token")
 done < <(list_banned_pattern_tokens "$REPO_ROOT")
 
 if [[ "$errors" -gt 0 ]]; then
