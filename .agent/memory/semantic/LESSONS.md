@@ -284,6 +284,8 @@
 - Move or delete a file only after the commit when that step depends on a database row. A rollback undoes the row but not the file, so a valid record can end up hidden.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_e8f0fc256a96 -->
 - Check that every Git path exists on the scratch volume under exactly its own name before a tool reads it. A volume that ignores case can merge two paths, folders included, and exclusive file creation does not notice every case.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_28544d3e6659 -->
 - Agent PRs for AlphaClaw start from and target clean/macos-26, and those for periscope target merged, never main. clean/macos-26 replaced feature/MacOS-post-install as the AlphaClaw integration branch, so read that name in older notes as clean/macos-26. Name the base explicitly (gh pr create --base clean/macos-26), because GitHub still offers main as the default.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_b1aaa6a6586e -->
+- Before a push, run every test file that names a changed file or function (git grep the name across tests/ and scripts/), in every language, not only the suite that was edited. If one cannot run on this host, say so in the PR. A check that is still pending is unknown, never passed: read it again before calling the push done.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_7a9bf4079220 -->
+- A digest that ties an approval to one record must cover the whole stored row, provenance columns such as lineage included. Build it from the row that is read back, and test each column plus a look-alike that differs only in provenance.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_f02917f23d8e -->
 
 ### 2026-11
 

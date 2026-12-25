@@ -263,10 +263,11 @@ below are in `test_ports.py` unless another file is given.
 - A copy is recognised by all fields plus the original id: a row's own id counts only when it was
   not renumbered. (`test_ic25_two_records_that_differ_only_in_their_number_are_both_kept`,
   `test_ic25_a_look_alike_of_a_renumbered_record_is_kept`)
-- A review names the event id and a SHA-256 over the store id and every field of the row, compared
-  inside the write transaction. The repeat count is not part of it.
+- A review names the event id and a SHA-256 over the store id and every field of the row, `lineage`
+  included, compared inside the write transaction. The repeat count is not part of it.
   (`test_ic25_a_review_counts_only_for_the_record_that_was_shown`,
   `test_ic25_the_digest_covers_every_field_of_the_record`,
+  `test_ic25_a_review_of_a_renumbered_record_does_not_cover_its_look_alike`,
   `test_ic25_a_newer_spool_is_reviewed_once_after_a_real_restore`)
 - Before the lookup answers "none", it imports every shared record in the spool and needs two empty
   listings in a row. After a bounded number of rounds, or if a file cannot be imported, it answers
