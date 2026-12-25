@@ -60,3 +60,33 @@ it first showed that the search would miss malformed requests, so the review cou
 | Put all additions in the open lessons pull request; do not open another (2026-12-25). | Operator |
 | Record dropped designs, why they were dropped and when to look again (2026-12-25). | Operator, lesson_7afaf7e77ba9 |
 | After each push, append one dated line with the commit to the queue-fencing progress tracker in the workspace root. | Operator |
+
+## Added 2026-12-25: review scope and guardrails
+
+From orama-system PR 550, review 6507218595. Each row links the lesson that holds the full rule.
+
+| Rule | Lesson |
+| --- | --- |
+| State what a review covered. A pull request review covers the whole base-to-head diff, not only a plan or one commit. | lesson_22170be0a27b |
+| A rollback does not depend on the check that refused the forward step. | lesson_e983b398dd4d |
+| Test each fallback with its precondition removed and with the later checks failing. | lesson_3889c43a54e2 |
+| Escape at the output boundary; do not rewrite the value. | lesson_41f4afbe009f |
+| Keep the old tool lookup first and add the portable one as its fallback; on macOS `/bin/bash` stays first. | lesson_6af432f25e4b |
+| Run one deterministic check on staged content and again on the whole pull request in CI, on added code only. | lesson_67ca7ffcd11b |
+| Compare each remedy in an external fix plan with the reviewer's words and the repository rules. | lesson_9c88b94916d2 |
+| Read the v2 engineering baseline in orama-system before creating or restructuring an oramasys repository (proposed in PR 550). | lesson_60b1c7db5fc3 |
+| Move a rule that was missed twice to a stronger place: instruction file, then hook or CI check, then permission. | lesson_8c24c0013b67 |
+| Write a hook for one named case, and let its refusal say why. | lesson_4f4c72f4bd91 |
+| Remove a file written in place on any write, flush or close failure. | lesson_f9d3e87cc194 |
+
+From the audit of the orama-system skills:
+
+| Rule | Lesson |
+| --- | --- |
+| A dry run installs, writes and starts nothing; test it with stub tools that log their calls. | lesson_b7fee57ca013 |
+| A check or retry loop exits non-zero when it gives up, gets an error reply or cannot read its input. | lesson_9734ae552fd8 |
+| A hook reads its JSON input as bytes and decodes UTF-8. | lesson_ced7319d9ac6 |
+| When moving a folder by copying, remove the source only after an empty comparison. | lesson_04e3eecb1939 |
+| Check a skill's commands, paths, links and claims about other repositories against the source. | lesson_a178fc4710ae |
+| After each batch commit read git status and the commit's file list; use `git add -u` for tracked files. | lesson_fbd950731f7f |
+| An upward directory search ends when the path stops changing. | lesson_960c23a16536 |
