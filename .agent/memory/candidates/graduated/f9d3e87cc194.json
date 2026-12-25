@@ -1,0 +1,43 @@
+{
+  "id": "f9d3e87cc194",
+  "key": "manual_f9d3e8",
+  "name": "manual_f9d3e8",
+  "claim": "Code that writes a secret or a config file in place must remove the file on any failure of the write, flush or close, not only when access protection is refused.",
+  "conditions": [
+    "disk full",
+    "exclusive create",
+    "partial write",
+    "rollback",
+    "secret file"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:54:01.899680+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:54:01.899680+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:54:01.899680+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:54:02.173464+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Without hard links the new .env was written directly, so a full disk could leave half a secret and also block putting the old file back. Test it with a file object that fails part way. Evidence: orama-system PR 550, session_secrets _fill_private.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:54:01.899680+00:00"
+      ],
+      "lessons_sha": "a62818613398"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:54:02.173453+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Without hard links the new .env was written directly, so a full disk could leave half a secret and also block putting the old file back. Test it with a file object that fails part way. Evidence: orama-system PR 550, session_secrets _fill_private.",
+  "supersedes": null
+}

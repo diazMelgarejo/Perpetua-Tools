@@ -1,0 +1,42 @@
+{
+  "id": "b7fee57ca013",
+  "key": "manual_b7fee5",
+  "name": "manual_b7fee5",
+  "claim": "Test a dry run with stub tools that log their calls: it must install, write and start nothing.",
+  "conditions": [
+    "dry run",
+    "installer",
+    "side effects",
+    "stub tools"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:02:18.406087+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:02:18.406087+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:02:18.406087+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:02:18.694792+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A binder's --dry-run still ran a global package install because the install step came before the dry-run check. Evidence: audit of the orama-system skills on 2026-12-25.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:02:18.406087+00:00"
+      ],
+      "lessons_sha": "5f7baf1fcb67"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:02:18.694781+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A binder's --dry-run still ran a global package install because the install step came before the dry-run check. Evidence: audit of the orama-system skills on 2026-12-25.",
+  "supersedes": null
+}
