@@ -13,6 +13,17 @@ interface ScriptResult {
 export const TEST_SUITES = { full: "test", watchdog: "test:watchdog", coverage: "test:coverage" } as const;
 export type TestSuite = keyof typeof TEST_SUITES;
 
+/** Characters kept of each stream: the end, where the test summary and the failures are. */
+const KEPT_CHARS = 256 * 1024;
+/** How long a killed script gets to close its pipes. */
+const CLOSE_GRACE_MS = 2000;
+
+/** Trimmed only past twice the limit, so that not every chunk copies the whole tail. */
+function append(held: string, chunk: string): string {
+  const next = held + chunk;
+  return next.length > 2 * KEPT_CHARS ? next.slice(-KEPT_CHARS) : next;
+}
+
 /** Stop a script and everything it started. */
 function killTree(pid: number): void {
   if (process.platform === "win32") {
@@ -42,16 +53,33 @@ export function runScript(
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
-    const timer = setTimeout(() => {
-      error = `timed out after ${timeoutMs / 1000}s`;
-      if (child.pid) killTree(child.pid);
-    }, timeoutMs);
+    let grace: NodeJS.Timeout | undefined;
     const finish = (code: number | null) => {
       clearTimeout(timer);
-      resolve({ exit_code: code, success: code === 0 && !error, stdout, stderr, ...(error ? { error } : {}) });
+      clearTimeout(grace);
+      resolve({
+        exit_code: code,
+        success: code === 0 && !error,
+        stdout: stdout.slice(-KEPT_CHARS),
+        stderr: stderr.slice(-KEPT_CHARS),
+        ...(error ? { error } : {}),
+      });
     };
-    child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));
-    child.stderr.setEncoding("utf8").on("data", (text: string) => (stderr += text));
+    const timer = setTimeout(() => {
+      error = `timed out after ${timeoutMs / 1000}s`;
+      const exited = child.exitCode !== null || child.signalCode !== null;
+      // Windows may reuse the PID of an exited script; elsewhere its process group can live on.
+      if (child.pid && !(exited && process.platform === "win32")) killTree(child.pid);
+      // A detached grandchild escapes the kill and would hold the pipes, and so this call, open.
+      grace = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.unref();
+        finish(child.exitCode);
+      }, CLOSE_GRACE_MS);
+    }, timeoutMs);
+    child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout = append(stdout, text)));
+    child.stderr.setEncoding("utf8").on("data", (text: string) => (stderr = append(stderr, text)));
     child.on("error", (reason) => {
       error = reason.message;
       finish(null);
@@ -60,14 +88,35 @@ export function runScript(
   });
 }
 
-export async function buildUi() {
-  const result = await runScript("build:ui", 60_000);
-  return { ...result, stdout: result.stdout.slice(-3000), stderr: result.stderr.slice(-2000) };
+let busy = false;
+
+/** One build or test job per server: they share the checkout. Others are refused, not queued. */
+async function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+  if (busy) throw new Error("Another build or test job is running; try again when it finishes");
+  busy = true;
+  try {
+    return await job();
+  } finally {
+    busy = false;
+  }
 }
 
-export async function runTests(suite: TestSuite) {
-  const { stdout, stderr, ...result } = await runScript(TEST_SUITES[suite], 600_000);
-  const output = stdout + stderr;
-  const summary = output.match(/Tests?\s+\d+[^\n]*/i)?.[0].trim() ?? "see output";
-  return { suite, ...result, summary, output: output.slice(-4000) };
+export function buildUi() {
+  return oneAtATime(async () => {
+    const result = await runScript("build:ui", 60_000);
+    return { ...result, stdout: result.stdout.slice(-3000), stderr: result.stderr.slice(-2000) };
+  });
+}
+
+/** The last match: a runner prints its totals after everything that merely looks like them. */
+const lastSummary = (text: string): string | undefined =>
+  text.match(/Tests?\s+\d+[^\n]*/gi)?.at(-1)?.trim();
+
+export function runTests(suite: TestSuite) {
+  return oneAtATime(async () => {
+    const { stdout, stderr, ...result } = await runScript(TEST_SUITES[suite], 600_000);
+    // The totals go to stdout; stderr is only the fallback.
+    const summary = lastSummary(stdout) ?? lastSummary(stderr) ?? "see output";
+    return { suite, ...result, summary, output: (stdout + stderr).slice(-4000) };
+  });
 }

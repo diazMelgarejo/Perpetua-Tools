@@ -54,10 +54,17 @@ export function readConfigFile(configPath: string, roots: string[]): ConfigResul
   if (!fs.existsSync(gate.abs)) {
     return { configured: false, message: "openclaw.json not found — run setup first." };
   }
+  let text: string;
   try {
-    return { configured: true, config: redact(JSON.parse(fs.readFileSync(gate.abs, "utf8"))) };
+    text = fs.readFileSync(gate.abs, "utf8");
   } catch (error) {
     return { configured: false, error: messageOf(error) };
+  }
+  try {
+    return { configured: true, config: redact(JSON.parse(text)) };
+  } catch {
+    // Node's parse errors quote the file, secrets included.
+    return { configured: false, error: "openclaw.json is not valid JSON" };
   }
 }
 
