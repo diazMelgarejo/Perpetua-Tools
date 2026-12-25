@@ -214,7 +214,7 @@ case_e3_names_the_volume_confuses() {
 local name repo rc says ignores_case=0
 : >"$cr/CaseProbe"
 [[ ! -e "$cr/caseprobe" ]] || ignores_case=1
-for name in config markdown folder alias shared; do
+for name in config markdown folder alias shared directory; do
   repo="$cr/e3-$name"; make_fixture "$repo"
   says='under its own name'
   case "$name" in
@@ -227,10 +227,11 @@ for name in config markdown folder alias shared; do
         x/.MARKDOWNLINT.json '{}' ;;
     shared) stage_blobs "$repo" x/a.md '# A' y/b.md '# B' x/.markdownlint.json '{"extends":"../base.json"}' \
       y/.markdownlint.json '{"extends":"../base.json"}' base.json '{}' ;; # one file, used twice: never a conflict
+    directory) stage_blobs "$repo" x/a.md '# A' x/package.json/notes.md '# B' ;; # a folder is no configuration
   esac || { fail "$name: cannot stage the fixture"; continue; }
   rc=0
   (cd "$repo" && CC_LINT_ARGS="$repo.args" bash scripts/git/check_markdown_lint.sh) >"$repo.out" 2>&1 || rc=$?
-  if [[ "$ignores_case" -eq 1 && "$name" != shared ]]; then
+  if [[ "$ignores_case" -eq 1 && "$name" != shared && "$name" != directory ]]; then
     [[ "$rc" -ne 0 && ! -e "$repo.args" ]] && grep -q "$says" "$repo.out"
   else
     [[ "$rc" -eq 0 && -e "$repo.args" ]]
@@ -352,6 +353,7 @@ git_sees="$(cd "$h/sub" && GIT_INDEX_FILE=rel-index git rev-parse --path-format=
 # Git reports the physical path; on macOS the temp root (/var/folders/...) is a symlink to
 # /private/var/..., so compare against the fixture's physical directory, not the spelled one.
 h_phys="$(cd "$h" && pwd -P)"
+on_windows && h_phys="$(cygpath -m "$h_phys")" # Git reports C:/..., not the /tmp or /c form
 snap_state "$h" "$h/rel-index"
 cc_env=(GIT_INDEX_FILE=rel-index)
 cc_at "$h/sub" "$h.rel" -m "relative alt index"
@@ -379,6 +381,10 @@ fi
 # selected path ends in TWO newlines, next to valid siblings with one and with no trailing newline
 # that hold DIFFERENT staged trees. Run from a subdirectory; the committed tree is the selected
 # index's tree, no index file changes, and stdout is exactly the new id and a newline.
+if on_windows; then
+  skip "newline index path: Windows cannot create a file with a newline in its name"
+  return 0
+fi
 nl_short="$h/.git/idxb"
 nl_mid="$h/.git/idxb"$'\n'
 nl_sel="$h/.git/idxb"$'\n\n'
