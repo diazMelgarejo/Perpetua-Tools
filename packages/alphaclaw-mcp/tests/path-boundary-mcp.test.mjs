@@ -27,7 +27,7 @@ import { createRequire } from "node:module";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
-// Import exported helpers from index.ts (via compiled build)
+// Import exported helpers from index.ts
 import {
   getPathGateConfig,
   evaluatePathGate,
@@ -35,10 +35,10 @@ import {
   readLogTail,
   readEnvVars,
   redactLogText,
-} from "../build/index.js";
+} from "../src/index.ts";
 
-// Load path-boundary.cjs for additional low-level tests
-const { getApprovedRoots } = require("../../local-agents/src/path-boundary.cjs");
+// Load path-boundary.ts for additional low-level tests
+const { getApprovedRoots } = require("../../local-agents/src/path-boundary.ts");
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Shared temp-directory fixture
@@ -153,7 +153,7 @@ describe("getPathGateConfig", () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
-// 3. getApprovedRoots pattern from path-boundary.cjs
+// 3. getApprovedRoots pattern from path-boundary.ts
 // ──────────────────────────────────────────────────────────────────────────────
 
 describe("getApprovedRoots pattern", () => {

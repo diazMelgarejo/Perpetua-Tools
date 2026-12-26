@@ -7,7 +7,7 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { watchdogLogTailBytes } = require("../src/index.js");
+const { watchdogLogTailBytes } = require("../src/index.ts");
 
 describe("watchdogLogTailBytes", () => {
   it("defaults invalid input to 50 lines (~25 KiB)", () => {

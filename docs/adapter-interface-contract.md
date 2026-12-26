@@ -2,24 +2,30 @@
 
 **Status:** Living document — update after every AlphaClaw upstream merge
 **Version:** 0.9.9.9 (aligned with Perpetua-Tools)
-**Last verified:** 2026-04-20 against AlphaClaw `feature/MacOS-post-install`
+**Last verified:** 2026-12-25 against the AlphaClaw source on `clean/macos-26` (read, not run live)
 
 **Cross-repo context:**
-- Architecture authority: [`orama-system/docs/2026-05-14--UNIFIED-ABSORPTION-PLAN.md`](../../orama-system/docs/2026-05-14--UNIFIED-ABSORPTION-PLAN.md)
-- Shared types (PT-owned): `orchestrator/contracts.py` (`OrchestrationSession`, `TaskEnvelope`, `WorkerAssignment`, `WorkerResult`, `VerificationResult`)
+
+- Architecture authority:
+  [`orama-system/docs/2026-05-14--UNIFIED-ABSORPTION-PLAN.md`](../../orama-system/docs/2026-05-14--UNIFIED-ABSORPTION-PLAN.md)
+- Shared types (PT-owned): `orchestrator/contracts.py` (`OrchestrationSession`, `TaskEnvelope`,
+  `WorkerAssignment`, `WorkerResult`, `VerificationResult`)
 - AlphaClaw is L1 (infra) — referenced here but never imported as a module
 
-This is the invariant that Perpetua-Tools tests against. When AlphaClaw's surface changes, update this document first, then update PT adapter code.
+This is the invariant that Perpetua-Tools tests against. When AlphaClaw's surface changes, update
+this document first, then update PT adapter code.
 
 ---
 
 ## 1. Prerequisites
 
 AlphaClaw requires:
-- Node.js ≥ 22.14.0
-- `.env` file with `SETUP_PASSWORD` set
-- `npm install` completed
-- `npm run build:ui` completed (required for UI assets)
+
+- Node.js `>=24.22.1 <25 || >=26.12.1`
+- `SETUP_PASSWORD` set, in the environment or in `.env` in the data folder (§4); without it
+  AlphaClaw exits with 1
+- `pnpm install` completed
+- `pnpm run build:ui` completed (required for UI assets)
 
 ---
 
@@ -30,36 +36,35 @@ AlphaClaw requires:
 node bin/alphaclaw.js start
 
 # Start on custom port
-node bin/alphaclaw.js start --port 3001
+node bin/alphaclaw.js start --port 3001   # not 18789: AlphaClaw refuses the OpenClaw gateway's port
 
 # Version string
 node bin/alphaclaw.js --version
 
 # Build UI assets (required before first run)
-npm run build:ui
+node --run build:ui
 
-# Run full test suite (440 tests)
-npm test
+# Run full test suite
+node --run test
 
-# Run watchdog suite only (14 tests, faster)
-npm run test:watchdog
+# Run watchdog suite only (faster)
+node --run test:watchdog
 
 # Run with coverage
-npm run test:coverage
+node --run test:coverage
 ```
 
 **Environment variable overrides:**
+
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `PORT` | `3000` | HTTP server port |
-| `SETUP_PASSWORD` | (required) | Auth gate for setup and session login |
+| `SETUP_PASSWORD` | (required) | Password for session login |
+| `ALPHACLAW_ROOT_DIR` | `~/.alphaclaw` | Data folder (§4); `--root-dir` wins over it |
 
-**PT sets these via:**
-```javascript
-const ALPHACLAW_ROOT = process.env.ALPHACLAW_ROOT || '../AlphaClaw';
-const env = { ...process.env, PORT: String(port), ALPHACLAW_ROOT };
-spawnSync('node', ['bin/alphaclaw.js', 'start'], { cwd: ALPHACLAW_ROOT, env });
-```
+PT starts AlphaClaw with `startServer()` in `packages/alphaclaw-adapter/src/index.ts`, which sets
+`PORT`.
+`ALPHACLAW_ROOT` is PT's own variable: the AlphaClaw source checkout.
 
 ---
 
@@ -71,72 +76,136 @@ spawnSync('node', ['bin/alphaclaw.js', 'start'], { cwd: ALPHACLAW_ROOT, env });
 
 | Method | Path | Auth | Source file | Response shape |
 |--------|------|------|-------------|----------------|
-| `GET` | `/health` | none | `routes/pages.js:4` | `{status:"ok"}` or `{status:"error"}` |
-| `GET` | `/api/status` | setup¹ | `routes/system.js:530` | server state + uptime |
-| `GET` | `/api/gateway-status` | setup¹ | `routes/system.js:657` | gateway process health |
-| `GET` | `/api/gateway/dashboard` | setup¹ | `routes/system.js:718` | full dashboard data |
-| `POST` | `/api/gateway/restart` | setup¹ | `routes/system.js:760` | `{ok:true}` or error |
-| `GET` | `/api/restart-status` | setup¹ | `routes/system.js:730` | restart state |
-| `POST` | `/api/restart-status/dismiss` | setup¹ | `routes/system.js:744` | dismisses banner |
-| `GET` | `/api/onboard/status` | none | `routes/onboarding.js:161` | `{onboarded:bool,...}` |
-| `GET` | `/api/alphaclaw/version` | setup¹ | `routes/system.js:604` | version string |
-| `GET` | `/api/models` | session² | `routes/models.js:164` | model list |
-| `GET` | `/api/models/config` | session² | `routes/models.js:211` | routing config |
-| `PUT` | `/api/models/config` | session² | `routes/models.js:234` | update routing config |
-| `GET` | `/api/env` | session² | `routes/system.js:369` | env vars (PT must redact) |
-| `PUT` | `/api/env` | session² | `routes/system.js:416` | write env vars |
+| `GET` | `/health` | none | `routes/pages.js:4` | `{status:"healthy"\|"starting", gateway:"running"\|"starting"}`, always 200 |
+| `GET` | `/api/status` | session | `routes/system.js:637` | gateway, versions, channels |
+| `GET` | `/api/gateway-status` | session | `routes/system.js:802` | gateway process health |
+| `GET` | `/api/gateway/dashboard` | session | `routes/system.js:863` | dashboard link; its URL holds a token |
+| `POST` | `/api/gateway/restart` | session | `routes/system.js:913` | `{ok:true}` or error |
+| `GET` | `/api/restart-status` | session | `routes/system.js:883` | restart state |
+| `POST` | `/api/restart-status/dismiss` | session | `routes/system.js:897` | dismisses banner |
+| `GET` | `/api/onboard/status` | session | `routes/onboarding.js:185` | `{onboarded:bool,...}` |
+| `GET` | `/api/alphaclaw/version` | session | `routes/system.js:749` | `{ok, currentVersion, latestVersion,...}` |
+| `GET` | `/api/models` | session | `routes/models.js:182` | model list |
+| `GET` | `/api/models/config` | session | `routes/models.js:277` | routing config; `authProfiles` holds raw credentials (PT must redact) |
+| `PUT` | `/api/models/config` | session | `routes/models.js:300` | update routing config |
+| `GET` | `/api/env` | session | `routes/system.js:472` | `{vars:[{key,value,...}],...}` with raw values (PT must redact) |
+| `PUT` | `/api/env` | session | `routes/system.js:519` | body `{vars:[{key,value}]}`; replaces the whole list |
 
-¹ **setup-allowlisted** — accessible during setup phase via `SETUP_API_PREFIXES` in `lib/server/constants.js:380`. Includes `/api/status`, `/api/gateway`, `/api/restart-status`.
+**session** — needs the cookie from `/api/auth/login`. `routes/auth.js:153` guards all of `/api`
+except
+the three routes in §3.2. (`SETUP_API_PREFIXES` in `lib/server/constants.js` only decides what the
+proxy
+forwards; it does not open any route.)
 
-² **session auth** — requires active login session (cookie from `/api/auth/login`).
+Other programs also answer `/health` with 200, so PT accepts an instance as AlphaClaw only when
+the body has
+a `gateway` field. Otherwise it could send the password to a stranger.
 
 ### 3.2 Auth Endpoints — PT needs these to obtain a session
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/api/auth/login` | none | Body: `{password: SETUP_PASSWORD}` → sets session cookie |
-| `GET` | `/api/auth/status` | none | `{authenticated: bool}` |
+| `POST` | `/api/auth/login` | none | Body: `{password: SETUP_PASSWORD}` → 200 and a session cookie; 401; 429 when locked out |
+| `GET` | `/api/auth/status` | none | `{authEnabled: bool}`: a password is configured, not "you are logged in" |
 | `POST` | `/api/auth/logout` | none | Invalidates session |
 
 **PT login flow:**
-```javascript
-// 1. POST /api/auth/login with SETUP_PASSWORD
-// 2. Store session cookie from response headers
-// 3. Include cookie in all subsequent session² requests
-// 4. On 401, re-login and retry once
-```
+
+1. `POST /api/auth/login` with `SETUP_PASSWORD`.
+2. Keep the session cookie, and the password in memory only.
+3. Send the cookie with every session request.
+4. On 401, log in again and retry once. If that login is refused, forget the password, so that a
+   changed one
+   cannot trigger the lockout.
+
+**Where PT finds the password:** the `SETUP_PASSWORD` variable, then `.env` in the data folder. A
+`.env` in the checkout is ignored, because AlphaClaw does not read it either. The password is never
+printed.
+
+**Sending a stored password:** `loginInstalled()` finds it and logs in on the target the adapter has
+when it is called, but only after that server proved that it is the installation the password belongs
+to. A port, a path or a version does not prove that: two installs can share them.
+
+1. At each start AlphaClaw writes `alphaclaw-instance.json` to its data folder (§4), with a new
+   random key.
+2. PT reads it from the folder that also holds `.env`. The program folder must be `ALPHACLAW_ROOT`,
+   the version must be the one in its `package.json`, and the port must be the target's.
+3. PT sends `GET /instance-proof?nonce=<64 hex characters>`. The server answers `{proof}`: the
+   HMAC-SHA256, with that key, of the JSON array `["alphaclaw-instance-v1", nonce, address, port]`.
+   Address and port are those the request arrived on, so that a program in between cannot pass the
+   question on.
+4. If the proof is right, PT sends the password over the same connection. Otherwise it sends nothing
+   and says why. Each automatic renewal of the session repeats these steps.
+
+This keeps the password from the wrong install, not from a malicious program that runs as the same
+user: that can read the key and `.env`.
+
+- After an update, AlphaClaw must be restarted. A version without the proof needs an explicit
+  password.
+- Another machine cannot prove itself this way. A password from a file is never sent there. One from
+  `SETUP_PASSWORD` is sent only to the server that `ALPHACLAW_HOST` and `ALPHACLAW_PORT` name, if
+  `/health` answers as AlphaClaw.
+- PT reaches `localhost` over IPv4 only, where AlphaClaw listens by default. For an AlphaClaw that
+  listens on another address of this machine, set `ALPHACLAW_HOST` to the `address` in its record.
+- An AlphaClaw in a container sees another address and port than PT does, so its proof does not match.
+  Pass the password explicitly.
+
+For any other target, pass the password to `login(password)`. The MCP tool `alphaclaw_login` does
+both.
+
+**PID file:** `startServer()` writes `alphaclaw-server.pid` in the checkout (`ALPHACLAW_PID_FILE`
+overrides the path) with two lines, the PID and the port. `stopServer()` uses it to find a server
+that an earlier process started, and refuses when no AlphaClaw answers on that port. A file with
+only a PID is still read.
 
 ### 3.3 Watchdog — PT observability hooks
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `GET` | `/api/watchdog/status` | session² | Watchdog health state |
-| `GET` | `/api/watchdog/events` | session² | Recent watchdog events |
-| `GET` | `/api/watchdog/logs` | session² | Log tail (last N lines) |
-| `POST` | `/api/watchdog/repair` | session² | Trigger self-repair |
+| `GET` | `/api/watchdog/status` | session | Watchdog health state |
+| `GET` | `/api/watchdog/events` | session | Recent watchdog events |
+| `GET` | `/api/watchdog/logs` | session | Log tail as text; `?tail=` counts bytes |
+| `POST` | `/api/watchdog/repair` | session | Trigger self-repair |
 
 ---
 
 ## 4. Config File Schema
 
-### `.env` (AlphaClaw project root)
+AlphaClaw keeps its files in its **data folder**: `--root-dir`, else `ALPHACLAW_ROOT_DIR`, else
+`~/.alphaclaw`.
+That is usually not the source checkout. PT's own bootstrap names it `ALPHACLAW_INSTALL_DIR`.
 
-```
+### `.env` (data folder)
+
+```text
 SETUP_PASSWORD=<required>
-PORT=3000               # optional, default 3000
+PORT=3000
 ```
 
-PT reads this to know the password for auth. Never log or expose `SETUP_PASSWORD`.
+Everything after `=` is the value, so do not add comments to a line. PT reads this to know the
+password for auth. Never log or expose `SETUP_PASSWORD`.
 
-### `.openclaw/openclaw.json`
+### `alphaclaw-instance.json` (data folder)
+
+Written by AlphaClaw at each start, with the same protection as `.env` or better: `key`, `pid`,
+`address`, `port`, `version` and `appDir` (the program folder). It holds a secret, so never log it.
+§3.2 says how PT uses it.
+
+### `alphaclaw.lock` (data folder)
+
+A running AlphaClaw holds an operating system lock on this file, so one data folder has at most one
+server on a host. A second start on the folder exits with 1 before it writes anything, and only the
+owner writes `alphaclaw-instance.json`. The system frees the lock when the server ends, however it
+ends. PT must not open, copy or delete the file.
+
+### `.openclaw/openclaw.json` (data folder)
 
 ```json
 {
-  "gateway": {
+  "models": {
     "providers": {
       "<provider-name>": {
-        "enabled": true,
-        "models": ["<model-id>", ...],
+        "models": [{ "id": "<model-id>", ... }],
         "apiKey": "<redact-in-PT>"
       }
     }
@@ -146,13 +215,21 @@ PT reads this to know the password for auth. Never log or expose `SETUP_PASSWORD
 }
 ```
 
-PT reads this via `GET /api/models/config` (authenticated) or via the MCP tool `alphaclaw_read_config` (which redacts secrets automatically).
+PT reads this via `GET /api/models/config` (authenticated) or via the MCP tool
+`alphaclaw_read_config` (which redacts secrets automatically).
 
-**Redaction rule:** PT must strip any key matching `/token|secret|password|key|auth|credential/i` before logging, storing, or passing to orama-system.
+**Redaction rule:** PT must strip any key matching `/token|secret|password|key|auth|credential/i`
+before logging, storing, or passing to orama-system.
+
+Older files kept providers under `gateway.providers`; the MCP server still reads those.
+
+### `.openclaw/hourly-sync.log` (data folder)
+
+The hourly sync log. On Linux it is `/var/log/openclaw-hourly-sync.log`.
 
 ### LaunchAgent (macOS only)
 
-```
+```text
 ~/Library/LaunchAgents/com.alphaclaw.hourly-sync.plist
 ```
 
@@ -162,10 +239,12 @@ PT does not manage LaunchAgents directly. AlphaClaw manages its own LaunchAgent 
 
 ## 5. Log Format (OTel target — Gate 3)
 
-AlphaClaw currently logs unstructured stdout. PT's process wrapper will parse and forward as OTel spans.
+AlphaClaw currently logs unstructured stdout. PT's process wrapper will parse and forward as OTel
+spans.
 
 **Current stdout pattern (examples):**
-```
+
+```text
 [alphaclaw] git auth shim installed
 [alphaclaw] Setup complete -- starting server
 [alphaclaw] gateway started on port 3001
@@ -173,11 +252,13 @@ AlphaClaw currently logs unstructured stdout. PT's process wrapper will parse an
 ```
 
 **Target format after PT wrapping:**
+
 ```json
 {"ts":"2026-04-20T00:00:00Z","level":"info","service":"alphaclaw","component":"gateway","msg":"gateway started","port":3001,"traceId":"...","spanId":"..."}
 ```
 
-The OTel emitter lives in orama-system: `plugins/alphaclaw_otel_emitter.py`. It reads PT's structured output via OTLP gRPC → otel-collector → Tempo + Prometheus.
+The OTel emitter lives in orama-system: `plugins/alphaclaw_otel_emitter.py`. It reads PT's
+structured output via OTLP gRPC → otel-collector → Tempo + Prometheus.
 
 ---
 
@@ -191,7 +272,8 @@ grep -rn "app\.\(get\|post\|put\|delete\|patch\)" lib/server/routes/ \
   | sort
 ```
 
-Then diff against §3 above and update this document. Any change to the control-plane endpoints in §3.1 requires a corresponding update to `packages/alphaclaw-adapter/src/index.js`.
+Then diff against §3 above and update this document. Any change to the control-plane endpoints in
+§3.1 requires a corresponding update to `packages/alphaclaw-adapter/src/index.ts`.
 
 ---
 
@@ -201,7 +283,7 @@ This contract tracks AlphaClaw version. Breaking changes require a semver bump i
 
 | AlphaClaw version | Contract version | Breaking changes |
 |-------------------|------------------|-----------------|
-| `0.9.9` (upstream) | `0.9.9.9` | Initial enumeration |
+| `0.9.9` (upstream) | `0.9.9.9` | Initial enumeration; corrected against the source on 2026-12-25 |
 
 ---
 
@@ -209,5 +291,5 @@ This contract tracks AlphaClaw version. Breaking changes require a semver bump i
 
 - System design: `../../../AlphaClaw/docs/system-design-three-repo-architecture.md` §3
 - AlphaClaw routes: `lib/server/routes/` (18 route files)
-- Auth allowlist: `lib/server/constants.js:380` (`SETUP_API_PREFIXES`)
-- MCP server: `packages/alphaclaw-adapter/src/mcp/server.js`
+- Auth guard: `lib/server/routes/auth.js:153`
+- MCP server: `packages/alphaclaw-mcp/src/index.ts`

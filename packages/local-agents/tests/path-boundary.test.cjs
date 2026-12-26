@@ -15,7 +15,7 @@ const {
   getApprovedRoots,
   resolveAllowedPath,
   redactLogText,
-} = require("../src/path-boundary.cjs");
+} = require("../src/path-boundary.ts");
 
 const REDACTED = "[REDACTED]";
 

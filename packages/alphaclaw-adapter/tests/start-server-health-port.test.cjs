@@ -13,13 +13,14 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
+const { DEFAULT_PORT, createAdapter } = require("../src/index.ts");
 
 function listenHealthServer(port) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       if (req.url === "/health") {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end('{"ok":true}');
+        res.end('{"status":"healthy","gateway":"running"}');
         return;
       }
       res.writeHead(404);
@@ -35,12 +36,6 @@ function closeServer(server) {
     if (!server) return resolve();
     server.close(() => resolve());
   });
-}
-
-function loadFreshAdapter() {
-  const adapterPath = require.resolve("../src/index.js");
-  delete require.cache[adapterPath];
-  return require("../src/index.js");
 }
 
 describe("startServer health probe port alignment", () => {
@@ -71,8 +66,8 @@ describe("startServer health probe port alignment", () => {
 
   it("commandeers on explicit port when module _port is still default", async () => {
     explicitPortServer = await listenHealthServer(EXPLICIT_PORT);
-    const fresh = loadFreshAdapter();
-    assert.equal(fresh.DEFAULT_PORT, DEFAULT_MODULE_PORT);
+    const fresh = createAdapter();
+    assert.equal(DEFAULT_PORT, DEFAULT_MODULE_PORT);
 
     let spawnCalled = false;
     const origSpawn = cp.spawn;
@@ -93,7 +88,6 @@ describe("startServer health probe port alignment", () => {
       assert.equal(spawnCalled, false);
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[require.resolve("../src/index.js")];
     }
   });
 
@@ -105,7 +99,7 @@ describe("startServer health probe port alignment", () => {
       return { pid: 919191, unref() {} };
     };
 
-    const fresh = loadFreshAdapter();
+    const fresh = createAdapter();
 
     try {
       const result = await fresh.startServer({
@@ -120,12 +114,11 @@ describe("startServer health probe port alignment", () => {
       assert.equal(spawnCalled, true);
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[require.resolve("../src/index.js")];
     }
   });
 
   it("waitForReady polls explicit spawn port after startServer", async () => {
-    const fresh = loadFreshAdapter();
+    const fresh = createAdapter();
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 828282, unref() {} });
 
@@ -157,7 +150,6 @@ describe("startServer health probe port alignment", () => {
       assert.equal(ready.ready, true);
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[require.resolve("../src/index.js")];
     }
   });
 });

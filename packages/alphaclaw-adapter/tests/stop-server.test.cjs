@@ -13,14 +13,14 @@ const os = require("os");
 
 const cp = require("child_process");
 const http = require("http");
-const adapter = require("../src/index.js");
+const { default: adapter, createAdapter } = require("../src/index.ts");
 
 function listenHealthServer(port) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       if (req.url === "/health") {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end('{"ok":true}');
+        res.end('{"status":"healthy","gateway":"running"}');
         return;
       }
       res.writeHead(404);
@@ -67,29 +67,20 @@ describe("stopServer PID file", () => {
   });
 
   it("stopServer returns already when pid file missing and health fails", async () => {
-    const adapterPath = require.resolve("../src/index.js");
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.configure({ port: 59999 });
-    try {
-      const result = await fresh.stopServer({ pidFile });
-      assert.equal(result.ok, true);
-      assert.equal(result.already, true);
-    } finally {
-      delete require.cache[adapterPath];
-      require("../src/index.js");
-    }
+    const result = await fresh.stopServer({ pidFile });
+    assert.equal(result.ok, true);
+    assert.equal(result.already, true);
   });
 
   it("startServer writes pid file after spawn (no ReferenceError on opts)", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({
       pid: 424242,
       unref() {},
     });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // startServer probes module-level _port via health(); align before spawn.
     fresh.configure({ host: "127.0.0.1", port: 39999 });
     try {
@@ -101,22 +92,18 @@ describe("stopServer PID file", () => {
       assert.equal(result.ok, true);
       assert.equal(result.pid, 424242);
       assert.equal(result.pidFile, pidFile);
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "424242");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "424242\n39999\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer uses defaultPidFile when no pidFile param supplied", async () => {
     // Regression: before the fix, `opts.pidFile` caused ReferenceError; without
     // an explicit pidFile the path must still resolve via defaultPidFile().
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 777888, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // Set module-internal _port to 39997 so health() probes an unoccupied port
     // (returns {ok:false} naturally, without needing to stub exports.health).
     fresh.configure({ host: "127.0.0.1", port: 39997 });
@@ -134,28 +121,24 @@ describe("stopServer PID file", () => {
       assert.equal(result.ok, true);
       assert.equal(result.pid, 777888);
       assert.equal(result.pidFile, defaultPath);
-      assert.equal(fs.readFileSync(defaultPath, "utf8"), "777888");
+      assert.equal(fs.readFileSync(defaultPath, "utf8"), "777888\n39997\n");
     } finally {
       if (prev === undefined) delete process.env.ALPHACLAW_PID_FILE;
       else process.env.ALPHACLAW_PID_FILE = prev;
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer short-circuits when server already healthy (commandeer path)", async () => {
     const COMMANDEER_PORT = 39998;
     const healthServer = await listenHealthServer(COMMANDEER_PORT);
-    const adapterPath = require.resolve("../src/index.js");
     let spawnCalled = false;
     const origSpawn = cp.spawn;
     cp.spawn = (...args) => {
       spawnCalled = true;
       return origSpawn(...args);
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     try {
       const result = await fresh.startServer({
         pidFile,
@@ -169,17 +152,13 @@ describe("stopServer PID file", () => {
     } finally {
       cp.spawn = origSpawn;
       await closeServer(healthServer);
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer returns ok:false on spawn error", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => { throw new Error("spawn ENOENT"); };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39996 });
@@ -188,18 +167,14 @@ describe("stopServer PID file", () => {
       assert.equal(fs.existsSync(pidFile), false, "pid file must not be written after spawn error");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer returns correct port when explicit port param supplied", async () => {
     // Regression: the port value in the return must reflect the param, not a stale default.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 55555, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     const EXPLICIT_PORT = 12345;
     const prev = process.env.ALPHACLAW_PID_FILE;
@@ -215,19 +190,15 @@ describe("stopServer PID file", () => {
       if (prev === undefined) delete process.env.ALPHACLAW_PID_FILE;
       else process.env.ALPHACLAW_PID_FILE = prev;
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer result shape: ok+pid+port+pidFile on successful spawn", async () => {
     // The return object from a successful spawn must include all four fields
     // and no unexpected extras (no 'already', no 'error').
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 66666, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     const prev = process.env.ALPHACLAW_PID_FILE;
     process.env.ALPHACLAW_PID_FILE = pidFile;
@@ -243,19 +214,15 @@ describe("stopServer PID file", () => {
       if (prev === undefined) delete process.env.ALPHACLAW_PID_FILE;
       else process.env.ALPHACLAW_PID_FILE = prev;
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer error result includes port and no pidFile", async () => {
     // On spawn failure, the returned shape must include port (for diagnostics)
     // but must not include pidFile (no file was written).
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => { throw new Error("EACCES: permission denied"); };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39994 });
@@ -265,8 +232,6 @@ describe("stopServer PID file", () => {
       assert.equal(result.pidFile, undefined, "pidFile must not be in error result");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -316,11 +281,9 @@ describe("startServer — pidFile destructuring fix", () => {
   });
 
   it("startServer uses defaultPidFile(alphaclawRoot) when no pidFile arg given", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 111111, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ alphaclawRoot: tmpDir, port: 39998 });
@@ -329,21 +292,17 @@ describe("startServer — pidFile destructuring fix", () => {
       // pidFile must be the default: <alphaclawRoot>/alphaclaw-server.pid
       const expectedPidFile = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(result.pidFile, expectedPidFile);
-      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "111111");
+      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "111111\n39998\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer with no port arg still returns a numeric port in result", async () => {
     // Verifies that the refactored pidFile destructuring did not break the port fallback path.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 99999, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile, alphaclawRoot: tmpDir });
@@ -352,17 +311,13 @@ describe("startServer — pidFile destructuring fix", () => {
       assert.ok(result.port > 0, "port should be positive");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer returns ok:false with error when spawn throws", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => { throw new Error("spawn ENOENT"); };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39996 });
@@ -373,17 +328,13 @@ describe("startServer — pidFile destructuring fix", () => {
       assert.equal(fs.existsSync(pidFile), false, "no pid file on spawn failure");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer returns port in result for both success and already-running paths", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 222222, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
 
     // already-running path
     fresh.health = async () => ({ ok: true });
@@ -396,16 +347,12 @@ describe("startServer — pidFile destructuring fix", () => {
     assert.equal(spawnResult.port, 39994);
 
     cp.spawn = origSpawn;
-    delete require.cache[adapterPath];
-    require("../src/index.js");
   });
 
   it("startServer pidFile arg takes precedence over defaultPidFile (regression)", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 333333, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     const customPidFile = path.join(tmpDir, "custom.pid");
     try {
@@ -419,11 +366,9 @@ describe("startServer — pidFile destructuring fix", () => {
       // default path must NOT be written
       const defaultPath = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(fs.existsSync(defaultPath), false, "default pidFile must not be written when custom pidFile is specified");
-      assert.equal(fs.readFileSync(customPidFile, "utf8"), "333333");
+      assert.equal(fs.readFileSync(customPidFile, "utf8"), "333333\n39993\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 });
@@ -447,52 +392,43 @@ describe("startServer — return shape and edge cases", () => {
 
   it("ALPHACLAW_PID_FILE env var is honoured when no pidFile arg given", async () => {
     const envPidFile = path.join(tmpDir, "env-override.pid");
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 555555, unref() {} });
     const prevEnv = process.env.ALPHACLAW_PID_FILE;
     process.env.ALPHACLAW_PID_FILE = envPidFile;
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ alphaclawRoot: tmpDir, port: 39991 });
       assert.equal(result.ok, true);
       assert.equal(result.pidFile, envPidFile, "should use ALPHACLAW_PID_FILE env var");
-      assert.equal(fs.readFileSync(envPidFile, "utf8"), "555555");
+      assert.equal(fs.readFileSync(envPidFile, "utf8"), "555555\n39991\n");
     } finally {
       if (prevEnv === undefined) delete process.env.ALPHACLAW_PID_FILE;
       else process.env.ALPHACLAW_PID_FILE = prevEnv;
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("explicit pidFile: undefined still falls back to defaultPidFile", async () => {
     // Passing pidFile: undefined explicitly must behave identically to omitting it.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 666666, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile: undefined, alphaclawRoot: tmpDir, port: 39990 });
       assert.equal(result.ok, true);
       const expectedPidFile = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(result.pidFile, expectedPidFile);
-      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "666666");
+      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "666666\n39990\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("pidFile and logFile together: pidFile is written correctly when logFile is also set", async () => {
     // Regression: logFile opens a file descriptor; this must not interfere with pidFile resolution.
-    const adapterPath = require.resolve("../src/index.js");
     const logFilePath = path.join(tmpDir, "server.log");
     const origSpawn = cp.spawn;
     // Stub spawn to avoid actually opening the logFile fd; capture stdio arg
@@ -501,8 +437,7 @@ describe("startServer — return shape and edge cases", () => {
       capturedStdio = spawnOpts.stdio;
       return { pid: 777777, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({
@@ -514,24 +449,20 @@ describe("startServer — return shape and edge cases", () => {
       assert.equal(result.ok, true);
       assert.equal(result.pid, 777777);
       assert.equal(result.pidFile, pidFile, "pidFile must not be corrupted by logFile option");
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "777777");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "777777\n39989\n");
       // stdio[0] should be 'ignore', stdio[1] and [2] should be the fd (number)
       assert.equal(capturedStdio[0], "ignore");
       assert.equal(typeof capturedStdio[1], "number", "stdout should be a file descriptor when logFile set");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer result contains only expected keys on success (spawn path)", async () => {
     // Guards against unintended extra properties leaking into the return shape.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 888888, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39988 });
@@ -544,17 +475,13 @@ describe("startServer — return shape and edge cases", () => {
       assert.equal(result.error, undefined, "error must be absent on spawn success");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer ok:false result contains only expected keys (spawn throws)", async () => {
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => { throw new Error("spawn EPERM"); };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39987 });
@@ -566,8 +493,6 @@ describe("startServer — return shape and edge cases", () => {
       assert.equal(result.pidFile, undefined, "pidFile must be absent on spawn failure");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 });
@@ -591,11 +516,9 @@ describe("startServer — boundary and regression cases", () => {
 
   it("startServer writes pidFile in a deeply nested path (writePidFile mkdir -p behavior)", async () => {
     // writePidFile calls mkdirSync with recursive:true — verify nested dirs are created.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 101010, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     const nestedPidFile = path.join(tmpDir, "a", "b", "c", "server.pid");
     try {
@@ -606,22 +529,18 @@ describe("startServer — boundary and regression cases", () => {
       });
       assert.equal(result.ok, true);
       assert.equal(result.pidFile, nestedPidFile);
-      assert.equal(fs.readFileSync(nestedPidFile, "utf8"), "101010");
+      assert.equal(fs.readFileSync(nestedPidFile, "utf8"), "101010\n39985\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer called with empty options {} still returns a valid result", async () => {
     // Regression: the old code read opts.pidFile which would ReferenceError;
     // calling with {} (no properties) exercises the full fallback path.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 202020, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     // Use tmpDir as alphaclawRoot so defaultPidFile() writes within the cleaned-up tmpDir.
     fresh.configure({ host: "127.0.0.1", port: 39992 });
@@ -634,18 +553,14 @@ describe("startServer — boundary and regression cases", () => {
       assert.equal(typeof result.port, "number");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer null pidFile falls back to defaultPidFile (falsy coercion)", async () => {
     // null is falsy — `pidFile || defaultPidFile(root)` must resolve to default.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 303030, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       const result = await fresh.startServer({ pidFile: null, alphaclawRoot: tmpDir, port: 39983 });
@@ -653,26 +568,22 @@ describe("startServer — boundary and regression cases", () => {
       // null should fall back to the default pid file path
       const expectedPidFile = path.join(tmpDir, "alphaclaw-server.pid");
       assert.equal(result.pidFile, expectedPidFile);
-      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "303030");
+      assert.equal(fs.readFileSync(expectedPidFile, "utf8"), "303030\n39983\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer already-running path does NOT write a pidFile", async () => {
     const COMMANDEER_PORT = 39982;
     const healthServer = await listenHealthServer(COMMANDEER_PORT);
-    const adapterPath = require.resolve("../src/index.js");
     let spawnCalled = false;
     const origSpawn = cp.spawn;
     cp.spawn = () => {
       spawnCalled = true;
       return { pid: 404040, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     try {
       const result = await fresh.startServer({
         pidFile,
@@ -686,66 +597,54 @@ describe("startServer — boundary and regression cases", () => {
     } finally {
       cp.spawn = origSpawn;
       await closeServer(healthServer);
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer passes PORT env var to spawn as string (env propagation)", async () => {
     // Verify that the PORT env variable is set to the correct port string in the child env.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 505050, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39981 });
       assert.equal(capturedEnv.PORT, "39981", "PORT env must be the requested port as a string");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer uses detached:true so parent can exit independently", async () => {
     // The adapter spawns detached so PT process can exit without killing AlphaClaw.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedOpts;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedOpts = spawnOpts;
       return { pid: 606060, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39980 });
       assert.equal(capturedOpts.detached, true, "child must be spawned with detached:true");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
   it("startServer with no logFile uses ignore stdio for all streams", async () => {
     // Without logFile, all stdio streams should be 'ignore'.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedStdio;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedStdio = spawnOpts.stdio;
       return { pid: 707070, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     try {
       await fresh.startServer({ pidFile, alphaclawRoot: tmpDir, port: 39979 });
@@ -756,8 +655,6 @@ describe("startServer — boundary and regression cases", () => {
       );
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 });
@@ -790,11 +687,9 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // Core of the PR change: configure() before startServer() makes the health
     // probe target port 39978 which has no server, so health returns ok:false
     // and startServer proceeds to spawn — no health stub needed.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 909090, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // Align module _port to an unoccupied port via configure() — no health stub.
     fresh.configure({ host: "127.0.0.1", port: 39978 });
     try {
@@ -806,11 +701,9 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.ok, true, "startServer must succeed when health probe naturally returns ok:false");
       assert.equal(result.pid, 909090);
       assert.equal(result.pidFile, pidFile);
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "909090");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "909090\n39978\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -818,15 +711,13 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // Verifies configure({ host, port }) sets _port: when startServer() is called
     // without an explicit port arg, it falls back to _port (= configured value),
     // and the PORT env var passed to spawn reflects the configured port.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 121212, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.configure({ host: "127.0.0.1", port: 39977 });
     try {
       // No explicit port — startServer falls back to _port set by configure()
@@ -837,8 +728,6 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.port, 39977, "returned port must match the configured port");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -846,15 +735,13 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // configure({ port }) must not reset _host.
     // Verified by: set both, then call configure({ port: X }) — startServer without
     // explicit port should use port X (showing _port was updated) and still pass.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 131313, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // First call: set both
     fresh.configure({ host: "127.0.0.1", port: 9999 });
     // Second call: only port — host must remain 127.0.0.1, _port must become 39976
@@ -867,8 +754,6 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.port, 39976, "returned port must equal the most recently configured port");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -876,15 +761,13 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // configure({ host }) must not reset _port.
     // Verified by: configure({ host, port: X }), then configure({ host }) alone —
     // startServer without explicit port must still use port X.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 141414, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // Set port + host
     fresh.configure({ host: "127.0.0.1", port: 39975 });
     // host-only call must not clear _port
@@ -897,8 +780,6 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.port, 39975, "returned port must be unchanged by host-only configure()");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -906,15 +787,13 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // configure({}) must leave _port intact.
     // Verified by: configure({ port: X }), configure({}) — startServer without
     // explicit port must still see _port = X in the spawn env.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 151515, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.configure({ host: "127.0.0.1", port: 39974 });
     fresh.configure({}); // explicit no-op
     try {
@@ -925,8 +804,6 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.port, 39974, "returned port must be unchanged after configure({}) no-op");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -935,15 +812,13 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // before the health probe.  Verified by: even without a pre-configure() call,
     // the PORT env passed to spawn equals the explicit port argument — proving
     // configure() was called internally with the right value.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 161616, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     fresh.health = async () => ({ ok: false });
     // No pre-configure() — startServer must call configure() internally
     try {
@@ -958,8 +833,6 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.port, 39973);
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -967,11 +840,9 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // When configure({ port: p }) is called before startServer({ port: p }),
     // startServer() will call configure({ port: p }) again internally — this
     // double-configure must be idempotent and produce the same correct outcome.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     cp.spawn = () => ({ pid: 333444, unref() {} });
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // Pre-configure (mirrors the PR change pattern)
     fresh.configure({ host: "127.0.0.1", port: 39972 });
     try {
@@ -984,11 +855,9 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.pid, 333444);
       assert.equal(result.port, 39972, "port in result must match configured/spawned port after double-configure");
       assert.equal(result.pidFile, pidFile);
-      assert.equal(fs.readFileSync(pidFile, "utf8"), "333444");
+      assert.equal(fs.readFileSync(pidFile, "utf8"), "333444\n39972\n");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 
@@ -996,15 +865,13 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
     // Boundary / regression: calling configure() multiple times in sequence must
     // honour last-write-wins semantics.  The final _port value must appear in the
     // PORT env var passed to spawn, not an earlier intermediate value.
-    const adapterPath = require.resolve("../src/index.js");
     const origSpawn = cp.spawn;
     let capturedEnv;
     cp.spawn = (_cmd, _args, spawnOpts) => {
       capturedEnv = spawnOpts.env;
       return { pid: 171717, unref() {} };
     };
-    delete require.cache[adapterPath];
-    const fresh = require("../src/index.js");
+    const fresh = createAdapter();
     // Multiple configure() calls — only the last port value should survive
     fresh.configure({ host: "127.0.0.1", port: 11111 });
     fresh.configure({ port: 22222 });
@@ -1018,8 +885,6 @@ describe("startServer — configure() alignment (PR: stop-server probe uses conf
       assert.equal(result.port, 39971, "returned port must be the last configured port");
     } finally {
       cp.spawn = origSpawn;
-      delete require.cache[adapterPath];
-      require("../src/index.js");
     }
   });
 });

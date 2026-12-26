@@ -91,5 +91,5 @@ else
 fi
 
 echo ""
-echo "Done. Claude Code: cd packages/alphaclaw-mcp && npm run build"
-echo "      claude mcp add --transport stdio alphaclaw -- node packages/alphaclaw-mcp/build/index.js"
+echo "Done. Claude Code: cd packages/alphaclaw-mcp && npm ci"
+echo "      claude mcp add --transport stdio alphaclaw -- node packages/alphaclaw-mcp/src/index.ts"
