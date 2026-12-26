@@ -92,8 +92,40 @@ def staged_dirs(work: str) -> tuple[list[str], set[str]]:
     return staged, dirs
 
 
-def fetch(path: str, snap: str, index: Index, unmerged: set[str]) -> str:
-    """Materialize one stage-zero regular blob; returns its text."""
+def require_own_names(snap: str, paths: list[str]) -> set[str]:
+    """Refuse unless every path is in SNAP under exactly its Git name; returns the names in SNAP.
+
+    Git tells ``a.json`` from ``A.json`` and ``docs/`` from ``Docs/``, but a volume that ignores case
+    keeps one file under the name that was written first. A later path would then replace it, and the
+    linter would read other rules or another document than the staged ones. Asking the volume what it
+    holds covers every such rule (case, Unicode form, trailing dots) without guessing any of them.
+    """
+    held = {os.path.relpath(os.path.join(directory, name), snap).replace(os.sep, "/")
+            for directory, _dirs, names in os.walk(snap) for name in names}
+    for path in paths:
+        if path not in held:
+            die("the scratch volume does not hold staged path %s under its own name (another staged path "
+                "may differ from it only in case); rename one" % ascii(path))
+    return held
+
+
+def refuse_aliased_config(snap: str, dirs: set[str], held: set[str]) -> None:
+    """Refuse a file that the linter would open as a configuration although Git names it otherwise.
+
+    An ``extends`` target ``.MARKDOWNLINT.json`` is no active configuration in Git, but on a volume
+    that ignores case the linter finds it as ``.markdownlint.json``. HELD are the names in SNAP. A
+    folder with such a name is no configuration.
+    """
+    for directory in sorted(dirs):
+        for name in (*CLI2, *MDL, "package.json"):
+            path = posixpath.join(directory, name)
+            if path not in held and os.path.isfile(os.path.join(snap, path)):
+                die("the scratch volume opens a staged file as the markdownlint configuration %s, but its "
+                    "staged name differs; rename that file" % ascii(path))
+
+
+def fetch(path: str, snap: str, index: Index, unmerged: set[str], fetched: set[str]) -> str:
+    """Materialize one stage-zero regular blob and note it in FETCHED; returns its text."""
     if path in unmerged and path not in index:
         die("config file %r is unmerged in the index; resolve it first" % path)
     entry = index.get(path)
@@ -113,11 +145,12 @@ def fetch(path: str, snap: str, index: Index, unmerged: set[str]) -> str:
             handle.write(data)
     except OSError as error:
         die("cannot materialize %r: %s" % (path, error))
+    fetched.add(path)
     return data.decode("utf-8", "replace")
 
 
 def walk(path: str, kind: str, chain: tuple[str, ...], snap: str, index: Index, unmerged: set[str],
-         staged: frozenset[str] = frozenset()):
+         staged: frozenset[str], fetched: set[str]):
     """Materialize a configuration file and its `extends` chain; returns the file's options (or None).
 
     A Markdown `extends` target that is not itself staged is refused: the snapshot is enumerated with
@@ -132,9 +165,9 @@ def walk(path: str, kind: str, chain: tuple[str, ...], snap: str, index: Index, 
         die("config dependency %r is a Markdown file that is not staged; the snapshot would lint it as a "
             "document of this commit. Point extends at a .json/.jsonc/.yaml file, or stage the Markdown "
             "file" % path)
-    options, refs = read_config(fetch(path, snap, index, unmerged), path, kind)
+    options, refs = read_config(fetch(path, snap, index, unmerged, fetched), path, kind)
     for ref in refs:
-        walk(resolve_extends(path, ref), "dep", chain + (path,), snap, index, unmerged, staged)
+        walk(resolve_extends(path, ref), "dep", chain + (path,), snap, index, unmerged, staged, fetched)
     return options
 
 
@@ -217,11 +250,12 @@ def materialize(snap: str, work: str) -> None:
     index, unmerged = load_index()
     staged, dirs = staged_dirs(work)
     staged_set = frozenset(staged)
+    fetched: set[str] = set()
     root_options = None
     for directory in sorted(dirs):
         options_path = active(directory, CLI2, index, unmerged)
         if options_path:
-            found_options = walk(options_path, "cli2", (), snap, index, unmerged, staged_set)
+            found_options = walk(options_path, "cli2", (), snap, index, unmerged, staged_set, fetched)
             if directory == "":
                 root_options = found_options
         elif directory == "" and "package.json" in index:
@@ -231,11 +265,14 @@ def materialize(snap: str, work: str) -> None:
             except ValueError:
                 die("cannot parse the root package.json")
             if isinstance(package, dict) and "markdownlint-cli2" in package:
-                root_options = walk("package.json", "pkg", (), snap, index, unmerged, staged_set)
+                root_options = walk("package.json", "pkg", (), snap, index, unmerged, staged_set, fetched)
                 write_package_options(snap, root_options)
         config = active(directory, MDL, index, unmerged)
         if config:
-            walk(config, "mdl", (), snap, index, unmerged, staged_set)
+            walk(config, "mdl", (), snap, index, unmerged, staged_set, fetched)
+    # One scan for all names; the wrapper wrote the staged Markdown before this ran.
+    held = require_own_names(snap, [*staged, *sorted(fetched)])
+    refuse_aliased_config(snap, dirs, held)
 
     # Progress. The linter prints "Linting: N file(s)" unless the ROOT options say noProgress (nested
     # options never do). The root options override --config (measured: mergeOptions(argv, root)), so the
@@ -252,6 +289,20 @@ def refuse(message: str) -> NoReturn:
     """Refuse the run: the linter's account of itself does not match what was staged."""
     print("check_markdown_lint: " + message + "; refusing", file=sys.stderr)
     sys.exit(1)
+
+
+def staged_name(snap: str, path: str) -> str | None:
+    """Return ``path`` relative to the resolved snapshot, or ``None`` if it is outside it.
+
+    On Windows the linter reports ``C:/...`` while Python resolves ``C:\\...``, and the case of the
+    prefix may differ. A backslash cannot be part of a Windows file name, so both become ``/``.
+    """
+    if os.name == "nt":
+        snap, path = snap.replace("\\", "/"), path.replace("\\", "/")
+        inside = path.lower().startswith(snap.lower() + "/")
+    else:
+        inside = path.startswith(snap + "/")
+    return path[len(snap) + 1:] if inside else None
 
 
 def verify(snap: str, work: str) -> None:
@@ -284,9 +335,10 @@ def verify(snap: str, work: str) -> None:
 
     relative = []
     for path in processed:
-        if not path.startswith(snap + "/"):
+        name = staged_name(snap, path)
+        if name is None:
             refuse("linter processed a path outside the staged snapshot: %r" % path)
-        relative.append(path[len(snap) + 1:])
+        relative.append(name)
     known = set(staged)
     seen = set(relative)
     unexpected = [path for path in relative if path not in known]
@@ -337,7 +389,7 @@ def classify(snap: str, work: str) -> None:
         refuse("the second linter run (configuration removed) never loaded the gate's recorder, so the "
                "%d skipped file(s) cannot be accounted for" % len(skipped))
     with open(os.path.join(work, "linted2.z"), "rb") as handle:
-        second = {item.decode("utf-8", "surrogateescape")[len(snap) + 1:]
+        second = {staged_name(snap, item.decode("utf-8", "surrogateescape"))
                   for item in handle.read().split(b"\0") if item}
     missed = [path for path in skipped if path not in second]
     if missed:
