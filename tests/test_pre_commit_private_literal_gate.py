@@ -182,8 +182,11 @@ def test_without_head_only_the_episodic_gate_is_skipped(repo: Path) -> None:
     assert "PASS: private-literal" in result.stdout
 
 
-def test_hook_is_executable_in_the_repo() -> None:
+def test_hook_is_executable_in_the_repo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Git records .githooks/pre-commit as executable (a Windows filesystem has no execute bit)."""
+    # An inherited GIT_DIR (pytest run from a hook) would read another repository's index.
+    for name in _local_env_vars():
+        monkeypatch.delenv(name, raising=False)
     entry = _git(ROOT, "ls-files", "--stage", "--", ".githooks/pre-commit")
     assert entry.split()[0] == "100755", entry
 
