@@ -67,7 +67,6 @@ and byte-identical in downstream repos (see scripts/git/guard-sync-manifest.sh).
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
@@ -752,7 +751,8 @@ def check(repo: Path, diff_args: list[str]) -> list[str]:
         if change.mode not in SCANNED_MODES:
             continue
         blob = _git(repo, "cat-file", "blob", change.oid)
-        path = os.fsdecode(change.path)
+        # Not os.fsdecode: on Windows it raises on a name that is not UTF-8.
+        path = change.path.decode("utf-8", "surrogateescape")
         if not is_shell_path(path, blob[:HEAD_BYTES]):
             continue
         added = _added_lines(repo, change, blob)

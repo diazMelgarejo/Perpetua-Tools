@@ -31,7 +31,7 @@ import posixpath
 import re
 import subprocess
 import sys
-from typing import NoReturn
+from typing import Any, NoReturn
 
 # python3 -I (isolated mode, as the wrapper runs it) leaves the script directory off sys.path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -150,7 +150,7 @@ def fetch(path: str, snap: str, index: Index, unmerged: set[str], fetched: set[s
 
 
 def walk(path: str, kind: str, chain: tuple[str, ...], snap: str, index: Index, unmerged: set[str],
-         staged: frozenset[str], fetched: set[str]):
+         staged: frozenset[str], fetched: set[str]) -> dict[str, Any] | None:
     """Materialize a configuration file and its `extends` chain; returns the file's options (or None).
 
     A Markdown `extends` target that is not itself staged is refused: the snapshot is enumerated with

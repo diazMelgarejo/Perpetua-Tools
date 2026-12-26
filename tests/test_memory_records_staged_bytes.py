@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -145,3 +146,17 @@ def test_supersedes_target_is_resolved_from_index_blobs(repo: Path) -> None:
     result = _gate(repo)
     assert result.returncode == 0, result.stderr
 
+
+
+def test_path_selection_uses_gits_slashes_whatever_the_path_flavour(repo: Path) -> None:
+    """With a Windows-style memory root the gate must still select files, never check nothing."""
+    _stage(repo, CANDIDATE, _record("Invented claim for path selection."))
+    code = (
+        "import pathlib, sys; sys.path.insert(0, 'scripts/hooks'); import check_memory_records as c; "
+        "c.MEMORY_ROOT = pathlib.PureWindowsPath(c.MEMORY_ROOT.as_posix()); "
+        "print([p.as_posix() for p in c.staged_files()], len(c._indexed_candidate_oids()))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=repo, capture_output=True, text=True, check=True,
+    )
+    assert result.stdout.strip() == f"['{CANDIDATE}'] 1"

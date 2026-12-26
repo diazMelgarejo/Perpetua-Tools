@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import stat
 import subprocess
 from pathlib import Path
 from typing import NamedTuple
@@ -184,9 +183,9 @@ def test_without_head_only_the_episodic_gate_is_skipped(repo: Path) -> None:
 
 
 def test_hook_is_executable_in_the_repo() -> None:
-    """The tracked .githooks/pre-commit file has the owner execute bit set."""
-    mode = (ROOT / ".githooks/pre-commit").stat().st_mode
-    assert mode & stat.S_IXUSR
+    """Git records .githooks/pre-commit as executable (a Windows filesystem has no execute bit)."""
+    entry = _git(ROOT, "ls-files", "--stage", "--", ".githooks/pre-commit")
+    assert entry.split()[0] == "100755", entry
 
 
 def test_a_staged_bash4_line_is_refused(repo: Path) -> None:
@@ -258,7 +257,7 @@ def test_inherited_git_dir_does_not_leak_into_the_fixture_or_hook(
     assert result.returncode == 0, result.stdout + result.stderr
     assert "GIT_DIR" not in os.environ
     assert _snapshot(foreign_repo.path) == foreign_repo.baseline
-    assert _git(repo, "rev-parse", "--show-toplevel") == str(repo.resolve())
+    assert Path(_git(repo, "rev-parse", "--show-toplevel")).resolve() == repo.resolve()
 
 
 # --- owner identity runs against the frozen staged blobs (needs canonical sync) ---------------
@@ -315,6 +314,14 @@ def _run_private_literal_route(repo: Path, trace: Path) -> subprocess.CompletedP
     )
 
 
+def _stage_index_only(repo: Path, name: str, text: str, blob: Path) -> None:
+    """Stage ``text`` as ``name`` without creating that file, via the scratch file ``blob``."""
+    blob.write_bytes(text.encode("utf-8"))
+    oid = _git(repo, "hash-object", "-w", str(blob))
+    # Git for Windows refuses such names unless protectNTFS is off for this one command.
+    _git(repo, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", f"100644,{oid},{name}")
+
+
 @pytest.mark.parametrize("repo", ["sha1", "sha256"], indirect=True)
 def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -348,9 +355,11 @@ def test_owner_identity_route_reads_staged_bytes_by_full_id_under_short_abbrev(
     assert clean.returncode == 0, clean.stdout + clean.stderr
 
     odd = "nl\nname.md"
-    (repo / odd).write_text(f"owner {OWNER}\n", encoding="utf-8")
-    _git(repo, "add", "--", odd)
-    (repo / odd).write_text("clean\n", encoding="utf-8")
+    _stage_index_only(repo, odd, f"owner {OWNER}\n", tmp_path / "odd-blob")
+    try:
+        (repo / odd).write_text("clean\n", encoding="utf-8")
+    except OSError:
+        pass  # Windows cannot hold this name on disk; the index entry is what the gate reads
     trace.write_text("", encoding="utf-8")
     refused = _run_private_literal_route(repo, trace)
     out = refused.stdout + refused.stderr

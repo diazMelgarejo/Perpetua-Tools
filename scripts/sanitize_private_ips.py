@@ -123,7 +123,7 @@ def _build_mapping(hosts: List[str], cidrs: List[str]) -> Dict[str, str]:
 
 
 def _should_process(path: Path) -> bool:
-    rel = str(path)
+    rel = path.as_posix()  # the skip lists use "/", on Windows too
     for part in _SKIP_PATH_PARTS:
         if part in rel:
             return False

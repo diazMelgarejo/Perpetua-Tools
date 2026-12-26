@@ -3,9 +3,9 @@
 Companion plan: docs/next/2026-07-24-plan-windows-acl-alphaclaw-tls-proxy.md.
 
 Windows ACL logic (_secure_path_win32) is tested here with a mocked
-win32security so it runs on any CI runner. It has NOT been independently
-verified against real Windows ACL behavior on actual hardware this
-session -- see the plan doc's provenance note and the module docstring.
+win32security so it runs on any CI runner, plus one test against real ACLs
+that runs only where pywin32 is importable. See the module docstring of
+alphaclaw_tls_proxy for what has and has not been verified on Windows.
 """
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ def mock_win32() -> Iterator[tuple[MagicMock, MagicMock]]:
     mock_con = MagicMock()
     mock_con.FILE_ALL_ACCESS = 0x1F01FF
     mock_con.FILE_DELETE_CHILD = 0x0040
+    mock_con.OBJECT_INHERIT_ACE = 0x1
+    mock_con.CONTAINER_INHERIT_ACE = 0x2
 
     mock_win32 = MagicMock()
     mock_win32.ACL_REVISION = 2
@@ -82,11 +84,69 @@ def test_secure_path_win32_directory_includes_delete_child(mock_win32: tuple[Mag
 
     tls_proxy._secure_path_win32(test_path, is_directory=True)
 
-    # Every AddAccessAllowedAce call's access_mask argument (2nd positional)
-    # must include the FILE_DELETE_CHILD bit for a directory.
-    for call in mock_acl.AddAccessAllowedAce.call_args_list:
-        access_mask = call.args[1]
+    # AddAccessAllowedAceEx(revision, ace_flags, access_mask, sid): every directory
+    # ACE must be object+container inheritable, or existing children lose all access.
+    mock_acl.AddAccessAllowedAce.assert_not_called()
+    assert mock_acl.AddAccessAllowedAceEx.call_count == 2
+    for call in mock_acl.AddAccessAllowedAceEx.call_args_list:
+        _, ace_flags, access_mask, _ = call.args
+        assert ace_flags == 0x1 | 0x2, "directory ACE is not inheritable"
         assert access_mask & 0x0040, "FILE_DELETE_CHILD bit missing for directory ACE"
+
+
+def _dacl_sids(path: Path) -> set[str]:
+    """SIDs named by the path's real DACL."""
+    sec = tls_proxy.win32security
+    dacl = sec.GetNamedSecurityInfo(
+        str(path), sec.SE_FILE_OBJECT, sec.DACL_SECURITY_INFORMATION
+    ).GetSecurityDescriptorDacl()
+    return {sec.ConvertSidToStringSid(dacl.GetAce(i)[-1]) for i in range(dacl.GetAceCount())}
+
+
+@pytest.mark.skipif(not tls_proxy._WIN32_AVAILABLE, reason="needs real Windows ACLs via pywin32")
+@pytest.mark.parametrize("locked_by_old_code", [False, True])
+def test_secure_path_win32_keeps_existing_children_usable(
+    tmp_path: Path, locked_by_old_code: bool,
+) -> None:
+    """Securing a directory leaves old and new children readable by owner + Administrators only.
+
+    ``locked_by_old_code`` first applies the former non-inheritable directory DACL, which
+    left existing children with an empty DACL; securing again must restore them.
+    """
+    sec, con = tls_proxy.win32security, tls_proxy.con
+    owner = sec.ConvertSidToStringSid(
+        sec.LookupAccountName("", tls_proxy.win32api.GetUserName())[0]
+    )
+    allowed = {owner, "S-1-5-32-544"}
+    root = tmp_path / "state"
+    (root / "jobs" / "one").mkdir(parents=True)
+    children = [root / "jobs.jsonl", root / "jobs" / "one" / "result.json"]
+    for child in children:
+        child.write_text("before", encoding="utf-8")
+
+    if locked_by_old_code:
+        dacl = sec.ACL()
+        for sid in allowed:
+            dacl.AddAccessAllowedAce(
+                sec.ACL_REVISION, con.FILE_ALL_ACCESS, sec.ConvertStringSidToSid(sid)
+            )
+        sec.SetNamedSecurityInfo(
+            str(root), sec.SE_FILE_OBJECT,
+            sec.DACL_SECURITY_INFORMATION | sec.PROTECTED_DACL_SECURITY_INFORMATION,
+            None, None, dacl, None,
+        )
+        with pytest.raises(PermissionError):
+            children[0].read_text(encoding="utf-8")
+
+    tls_proxy._secure_path(root, is_directory=True)
+
+    for child in children:
+        assert child.read_text(encoding="utf-8") == "before"
+    (root / "jobs" / "two").mkdir()
+    new_file = root / "jobs" / "two" / "result.json"
+    new_file.write_text("after", encoding="utf-8")
+    for path in (root, root / "jobs", root / "jobs" / "two", *children, new_file):
+        assert _dacl_sids(path) == allowed, path
 
 
 def test_secure_path_dispatches_to_win32_when_available(mock_win32: tuple[MagicMock, MagicMock]) -> None:
