@@ -145,8 +145,10 @@ user: that can read the key and `.env`.
 - Another machine cannot prove itself this way. A password from a file is never sent there. One from
   `SETUP_PASSWORD` is sent only to the server that `ALPHACLAW_HOST` and `ALPHACLAW_PORT` name, if
   `/health` answers as AlphaClaw.
-- PT reaches `localhost` over IPv4 only, where AlphaClaw listens by default. For an AlphaClaw on
-  another address, set `ALPHACLAW_HOST`.
+- PT reaches `localhost` over IPv4 only, where AlphaClaw listens by default. For an AlphaClaw that
+  listens on another address of this machine, set `ALPHACLAW_HOST` to the `address` in its record.
+- An AlphaClaw in a container sees another address and port than PT does, so its proof does not match.
+  Pass the password explicitly.
 
 For any other target, pass the password to `login(password)`. The MCP tool `alphaclaw_login` does
 both.
@@ -185,7 +187,7 @@ password for auth. Never log or expose `SETUP_PASSWORD`.
 
 ### `alphaclaw-instance.json` (data folder)
 
-Written by AlphaClaw at each start, readable by its user only: `key`, `pid`, `address`, `port`,
+Written by AlphaClaw at each start, with the same protection as `.env` or better: `key`, `pid`, `address`, `port`,
 `version` and `appDir` (the program folder). It holds a secret, so never log it. §3.2 says how PT uses
 it.
 

@@ -92,9 +92,14 @@ const writeRecord = (record) =>
 const writeVersion = (version) =>
   fs.writeFileSync(path.join(dir, "checkout", "package.json"), JSON.stringify({ version }));
 
+const ipv6Loopback = () =>
+  Object.values(os.networkInterfaces())
+    .flat()
+    .find(({ internal, family }) => internal && family === "IPv6")?.address;
+
 /** A running install, with the record it would have written. */
-async function install(change = {}) {
-  const fake = await server();
+async function install(change = {}, host = LOOPBACK_ADDRESS) {
+  const fake = await server(host);
   fake.key = newKey();
   writeEnv("data", fake.port);
   writeVersion(VERSION);
@@ -300,9 +305,7 @@ describe("loginInstalled() with a running AlphaClaw", { timeout: 20_000 }, () =>
   });
 
   it("does not confuse a program on the same port of the IPv6 loopback address", async (t) => {
-    const ipv6 = Object.values(os.networkInterfaces())
-      .flat()
-      .find(({ internal, family }) => internal && family === "IPv6")?.address;
+    const ipv6 = ipv6Loopback();
     if (!ipv6) return t.skip("no IPv6 loopback address here");
     const own = await install();
     const other = http.createServer((_req, res) => res.end('{"status":"healthy","gateway":"running"}'));
@@ -347,5 +350,50 @@ describe("loginInstalled() with a running AlphaClaw", { timeout: 20_000 }, () =>
     gate.release();
     assert.equal((await login).ok, true);
     assert.equal((await status).ok, true);
+  });
+
+  it("ends when the server cuts its answer short", async () => {
+    const { port, close } = await install();
+    await close();
+    const broken = http.createServer((_req, res) => {
+      res.writeHead(200, { "Content-Length": 100 });
+      res.write("{", () => res.destroy());
+    });
+    await new Promise((resolve) => broken.listen(port, LOOPBACK_ADDRESS, resolve));
+    try {
+      const result = await Promise.race([
+        adapterFor(port).loginInstalled(),
+        new Promise((resolve) => setTimeout(resolve, 3000, { error: "still waiting" })),
+      ]);
+      assert.match(result.error, /No AlphaClaw answers/);
+    } finally {
+      broken.close();
+      broken.closeAllConnections();
+    }
+  });
+
+  it("does not let an older login undo a newer one", async () => {
+    const fake = await install();
+    fs.writeFileSync(path.join(dir, "data", ".env"), "SETUP_PASSWORD=outdated\n");
+    const adapter = adapterFor(fake.port);
+    const gate = fake.hold(PROOF);
+    const older = adapter.loginInstalled();
+    await gate.arrived;
+    writeEnv("data");
+    const newer = adapter.loginInstalled();
+    setTimeout(gate.release, 100);
+    assert.deepEqual([(await older).ok, (await newer).ok], [false, true]);
+    fake.session = "expired";
+    assert.equal((await adapter.status()).ok, true); // the working password is still known
+  });
+
+  it("accepts the address that the running server recorded", async (t) => {
+    const ipv6 = ipv6Loopback();
+    if (!ipv6) return t.skip("no IPv6 loopback address here");
+    const fake = await install({ address: ipv6 }, ipv6);
+    assert.equal((await adapterFor(fake.port, ipv6).loginInstalled()).ok, true);
+    fake.key = newKey();
+    fake.requests.length = 0;
+    await assertNotSent(adapterFor(fake.port, ipv6), fake, /another program or AlphaClaw install/, [PROOF]);
   });
 });

@@ -276,6 +276,7 @@ export function createAdapter() {
         ...(target.host === "localhost" ? { family: 4 } : {}),
       };
       const req = http.request({ ...address, path: urlPath, method, headers, agent: connection?.agent }, (res) => {
+        res.on("close", () => reject(new Error(`HTTP error — the answer was cut short: ${method} ${urlPath}`)));
         const setCookie = res.headers["set-cookie"];
         // Only the session's own server may set its cookie, not one that is merely probed, and
         // not with a refusal: that is no new session.
@@ -376,13 +377,14 @@ export function createAdapter() {
   async function whyNotSend(own: Session, envFile: string | undefined, connection: Connection): Promise<string | null> {
     const server = `${own.host}:${own.port}`;
     const elsewhere = `The stored password is not for ${server}; pass an explicit password`;
-    if (!isLoopback(own.host)) {
+    const expected = expectedInstance();
+    const isLocal = isLoopback(own.host) || ("instance" in expected && own.host === expected.instance.address);
+    if (!isLocal) {
       // Another machine's record is out of reach. A password from a file never leaves this one.
       if (envFile || !isNamedByEnvironment(own)) return elsewhere;
       const answer = await probe(own).catch(() => null);
       return answer && isAlphaClaw(answer) ? null : `No AlphaClaw answers on ${server}`;
     }
-    const expected = expectedInstance();
     if ("refusal" in expected) return `The stored password is not for ${server}: ${expected.refusal}, or pass an explicit password`;
     const { instance } = expected;
     if (own.port !== instance.port) return elsewhere;
@@ -435,8 +437,7 @@ export function createAdapter() {
     return { ...result, ok: false, authenticated: false };
   }
 
-  const authenticate = (own: Session, password: string, stored?: SetupPassword) =>
-    track(own, postPassword(own, password, stored));
+  const authenticate = (own: Session, password: string) => track(own, postPassword(own, password));
 
   /** Log in with SETUP_PASSWORD. The session lasts for later calls and renews itself. */
   function login(password: string): Promise<LoginResult> {
@@ -451,7 +452,10 @@ export function createAdapter() {
   function loginInstalled(): Promise<LoginResult> {
     const stored = findSetupPasswordSource();
     if (!stored) return Promise.resolve(refused("SETUP_PASSWORD is not configured; password required"));
-    return authenticate(session, stored.password, stored);
+    // One at a time, so that an older attempt cannot undo a newer one.
+    const own = session;
+    const attempt = Promise.resolve(own.login).then(() => postPassword(own, stored.password, stored));
+    return track(own, attempt);
   }
 
   /** Rejects when AlphaClaw cannot be reached, but always forgets the session. */

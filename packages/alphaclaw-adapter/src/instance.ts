@@ -17,6 +17,8 @@ const HEX_256 = /^[0-9a-f]{64}$/;
 
 export interface Instance {
   key: string;
+  /** Where the server listens, as a client on this machine reaches it. */
+  address?: string;
   port: number;
 }
 /** The running install to expect, or the reason not to trust any. */
@@ -58,7 +60,7 @@ export function expectedInstance(): ExpectedInstance {
   if (record.version !== readJson(path.join(checkout, "package.json"))?.version) {
     return refusal("AlphaClaw was updated after it started; restart it");
   }
-  return { instance: { key: record.key, port: record.port } };
+  return { instance: { key: record.key, address: record.address, port: record.port } };
 }
 
 export const newNonce = (): string => crypto.randomBytes(32).toString("hex");
