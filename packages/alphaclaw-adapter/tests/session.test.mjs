@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { afterEach, describe, it } from "node:test";
 import { createAdapter } from "../src/index.ts";
-import { PASSWORD, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
+import { LOOPBACK_ADDRESS, PASSWORD, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
 
 const LOGIN = "POST /api/auth/login";
 const STATUS = "GET /api/status";
@@ -170,7 +170,7 @@ it("a cookie sent with a 401 does not stand in for a new login", async () => {
     }
     res.end("{}");
   });
-  await new Promise((resolve) => server.listen(0, "localhost", resolve));
+  await new Promise((resolve) => server.listen(0, LOOPBACK_ADDRESS, resolve));
   try {
     const adapter = createAdapter();
     adapter.configure({ host: "localhost", port: server.address().port });

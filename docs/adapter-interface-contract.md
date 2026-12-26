@@ -118,18 +118,35 @@ a `gateway` field. Otherwise it could send the password to a stranger.
    changed one
    cannot trigger the lockout.
 
-**Where PT finds the password:** the `SETUP_PASSWORD` variable, then `.env` in the AlphaClaw
-checkout, then `.env`
-in the data folder. It is never printed.
+**Where PT finds the password:** the `SETUP_PASSWORD` variable, then `.env` in the data folder. A
+`.env` in the checkout is ignored, because AlphaClaw does not read it either. The password is never
+printed.
 
-**Sending a stored password:** `loginInstalled()` finds it, checks that `/health` answers as
-AlphaClaw and logs in, all on the target the adapter has when it is called. It refuses a target that
-is not the installation's:
+**Sending a stored password:** `loginInstalled()` finds it and logs in on the target the adapter has
+when it is called, but only after that server proved that it is the installation the password belongs
+to. A port, a path or a version does not prove that: two installs can share them.
 
-- The port must be `ALPHACLAW_PORT`, else the `PORT` in the `.env` file that holds the password,
-  else 3000.
-- The host must be this machine. Only a password from the environment may also go to
-  `ALPHACLAW_HOST`.
+1. At each start AlphaClaw writes `alphaclaw-instance.json` to its data folder (§4), with a new
+   random key.
+2. PT reads it from the folder that also holds `.env`. The program folder must be `ALPHACLAW_ROOT`,
+   the version must be the one in its `package.json`, and the port must be the target's.
+3. PT sends `GET /instance-proof?nonce=<64 hex characters>`. The server answers `{proof}`: the
+   HMAC-SHA256, with that key, of the JSON array `["alphaclaw-instance-v1", nonce, address, port]`.
+   Address and port are those the request arrived on, so that a program in between cannot pass the
+   question on.
+4. If the proof is right, PT sends the password over the same connection. Otherwise it sends nothing
+   and says why. Each automatic renewal of the session repeats these steps.
+
+This keeps the password from the wrong install, not from a malicious program that runs as the same
+user: that can read the key and `.env`.
+
+- After an update, AlphaClaw must be restarted. A version without the proof needs an explicit
+  password.
+- Another machine cannot prove itself this way. A password from a file is never sent there. One from
+  `SETUP_PASSWORD` is sent only to the server that `ALPHACLAW_HOST` and `ALPHACLAW_PORT` name, if
+  `/health` answers as AlphaClaw.
+- PT reaches `localhost` over IPv4 only, where AlphaClaw listens by default. For an AlphaClaw on
+  another address, set `ALPHACLAW_HOST`.
 
 For any other target, pass the password to `login(password)`. The MCP tool `alphaclaw_login` does
 both.
@@ -165,6 +182,12 @@ PORT=3000
 
 Everything after `=` is the value, so do not add comments to a line. PT reads this to know the
 password for auth. Never log or expose `SETUP_PASSWORD`.
+
+### `alphaclaw-instance.json` (data folder)
+
+Written by AlphaClaw at each start, readable by its user only: `key`, `pid`, `address`, `port`,
+`version` and `appDir` (the program folder). It holds a secret, so never log it. §3.2 says how PT uses
+it.
 
 ### `.openclaw/openclaw.json` (data folder)
 

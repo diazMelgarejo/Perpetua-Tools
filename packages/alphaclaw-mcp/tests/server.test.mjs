@@ -1,5 +1,6 @@
 /** The MCP server through a real MCP client, with AlphaClaw's folders in a temporary place. */
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -178,10 +179,18 @@ describe("a running AlphaClaw", () => {
   beforeEach(() => (fake.requests.length = 0));
 
   const writeEnv = (...lines) => fs.writeFileSync(path.join(dataDir, ".env"), `${lines.join("\n")}\n`);
+  /** What a running AlphaClaw leaves in its data folder to prove its install. */
+  const writeRecord = () => {
+    fake.key = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(path.join(checkout, "package.json"), '{"version":"1.2.3"}');
+    const record = { key: fake.key, port: fake.port, version: "1.2.3", appDir: checkout };
+    fs.writeFileSync(path.join(dataDir, "alphaclaw-instance.json"), JSON.stringify(record));
+  };
   const logins = () => fake.requests.filter(({ route }) => route === "POST /api/auth/login");
 
   it("login finds the configured password, and results are redacted", async () => {
-    writeEnv(`SETUP_PASSWORD=${PASSWORD}`, `PORT=${fake.port}`);
+    writeEnv(`SETUP_PASSWORD=${PASSWORD}`);
+    writeRecord();
     assert.equal((await call("alphaclaw_login")).structuredContent.authenticated, true);
     const status = (await call("alphaclaw_status")).structuredContent;
     assert.deepEqual(status.body, { gateway: "running", gatewayToken: "[REDACTED]" });
@@ -190,8 +199,9 @@ describe("a running AlphaClaw", () => {
   });
 
   it("the stored password is not sent to a server it does not belong to", async () => {
-    // No PORT: this .env belongs to the server on 3000, not to the one the adapter points at.
     writeEnv(`SETUP_PASSWORD=${PASSWORD}`);
+    writeRecord();
+    fake.key = crypto.randomBytes(32).toString("hex"); // another install answers on the port
     const result = await call("alphaclaw_login");
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /stored password is not for/);
@@ -205,7 +215,8 @@ describe("a running AlphaClaw", () => {
   });
 
   it("a password the server refuses is a result, not a tool error", async () => {
-    writeEnv("SETUP_PASSWORD=outdated", `PORT=${fake.port}`);
+    writeEnv("SETUP_PASSWORD=outdated");
+    writeRecord();
     const result = await call("alphaclaw_login");
     assert.equal(result.isError, undefined);
     assert.deepEqual([result.structuredContent.authenticated, result.structuredContent.status], [false, 401]);

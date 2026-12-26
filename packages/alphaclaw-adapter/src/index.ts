@@ -10,6 +10,7 @@ import childProcess from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
+import type { Socket } from "node:net";
 import path from "node:path";
 import {
   ALPHACLAW_ROOT,
@@ -17,10 +18,12 @@ import {
   defaultPidFile,
   findSetupPassword,
   findSetupPasswordSource,
+  type SetupPassword,
   readEnvValue,
   readPidRecord,
   writePidFile,
 } from "./install.ts";
+import { expectedInstance, isProofFor, newNonce } from "./instance.ts";
 import { REDACTED, isSecretName, redact } from "./redact.ts";
 
 export {
@@ -143,6 +146,8 @@ interface Session extends Target {
   cookie: string | null;
   /** Kept in memory only, to log in again when the session expires. */
   password: string | null;
+  /** The password was found on this machine, so each login first checks who receives it. */
+  stored?: SetupPassword;
   /** A login in progress. */
   login?: Promise<LoginResult>;
 }
@@ -163,6 +168,13 @@ interface RequestOptions {
   withCookie?: boolean;
   /** Ask this server instead of the adapter's own. */
   target?: Target;
+  connection?: Connection;
+}
+/** One kept-open connection, so that what was proved about the server still holds for the login. */
+interface Connection {
+  agent: http.Agent;
+  /** Set by the first request; a later one is not sent over any other socket. */
+  socket?: Socket;
 }
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────
@@ -192,16 +204,10 @@ const SUPERSEDED = "Login superseded: the adapter was logged out, logged in agai
 const isLoopback = (host: string): boolean =>
   host === "localhost" || /^127(\.\d{1,3}){3}$/.test(host);
 
-/**
- * Whether a password stored on this machine may go to `target`. ALPHACLAW_HOST and
- * ALPHACLAW_PORT name its server; otherwise it is on this machine, on the port stored beside
- * the password. A password from a file never leaves this machine.
- */
-function mayReceiveStoredPassword({ host, port }: Target, envFile?: string): boolean {
+/** Whether the environment, which holds the password, also names `target` as its server. */
+function isNamedByEnvironment({ host, port }: Target): boolean {
   const { ALPHACLAW_HOST: namedHost, ALPHACLAW_PORT: namedPort } = process.env;
-  const rightHost = isLoopback(host) || (!envFile && host === namedHost);
-  const filePort = envFile && readEnvValue(envFile, "PORT");
-  return rightHost && port === Number(namedPort || filePort || 3000);
+  return host === namedHost && port === Number(namedPort || 3000);
 }
 
 function isRunning(pid: number): boolean {
@@ -252,7 +258,7 @@ export function createAdapter() {
   }
 
   function request(method: string, urlPath: string, options: RequestOptions = {}): Promise<HttpResponse> {
-    const { body, timeout = 8000, withCookie = true, session: own = session, target = own } = options;
+    const { body, timeout = 8000, withCookie = true, session: own = session, target = own, connection } = options;
     const payload = body === undefined ? null : JSON.stringify(body);
     const headers: http.OutgoingHttpHeaders = {
       "Content-Type": "application/json",
@@ -262,7 +268,14 @@ export function createAdapter() {
     };
 
     return new Promise((resolve, reject) => {
-      const req = http.request({ hostname: target.host, port: target.port, path: urlPath, method, headers }, (res) => {
+      const address = {
+        hostname: target.host,
+        port: target.port,
+        // AlphaClaw listens on IPv4 unless told otherwise. Another program can hold the same port on
+        // the IPv6 loopback address, and "localhost" may mean either.
+        ...(target.host === "localhost" ? { family: 4 } : {}),
+      };
+      const req = http.request({ ...address, path: urlPath, method, headers, agent: connection?.agent }, (res) => {
         const setCookie = res.headers["set-cookie"];
         // Only the session's own server may set its cookie, not one that is merely probed, and
         // not with a refusal: that is no new session.
@@ -288,8 +301,14 @@ export function createAdapter() {
       req.on("error", (error) => 
         reject(new Error(`HTTP error — ${error.message}: ${method} http://${target.host}:${target.port}${urlPath}`))
       );
-      if (payload) req.write(payload);
-      req.end();
+      const finish = () => req.end(payload ?? undefined);
+      if (!connection) return finish();
+      // Nothing is written before the socket is known.
+      req.on("socket", (socket) => {
+        connection.socket ??= socket;
+        if (socket === connection.socket) finish();
+        else req.destroy(new Error("the connection was replaced"));
+      });
     });
   }
 
@@ -353,11 +372,54 @@ export function createAdapter() {
     return (own.login = tracked);
   }
 
-  async function postPassword(own: Session, password: string): Promise<LoginResult> {
+  /** Why the server at the other end of `connection` may not have the stored password, or null. */
+  async function whyNotSend(own: Session, envFile: string | undefined, connection: Connection): Promise<string | null> {
+    const server = `${own.host}:${own.port}`;
+    const elsewhere = `The stored password is not for ${server}; pass an explicit password`;
+    if (!isLoopback(own.host)) {
+      // Another machine's record is out of reach. A password from a file never leaves this one.
+      if (envFile || !isNamedByEnvironment(own)) return elsewhere;
+      const answer = await probe(own).catch(() => null);
+      return answer && isAlphaClaw(answer) ? null : `No AlphaClaw answers on ${server}`;
+    }
+    const expected = expectedInstance();
+    if ("refusal" in expected) return `The stored password is not for ${server}: ${expected.refusal}, or pass an explicit password`;
+    const { instance } = expected;
+    if (own.port !== instance.port) return elsewhere;
+    const nonce = newNonce();
+    const answer = await request("GET", `/instance-proof?nonce=${nonce}`, {
+      session: own,
+      withCookie: false,
+      timeout: 4000,
+      connection,
+    }).catch(() => null);
+    if (!answer) return `No AlphaClaw answers on ${server}`;
+    const { remoteAddress: address, remotePort: port } = connection.socket!;
+    if (answer.status === 200 && isProofFor(instance, nonce, answer.body?.proof, { address, port })) return null;
+    return `The stored password is not for ${server}: another program or AlphaClaw install answers there; pass an explicit password`;
+  }
+
+  async function postPassword(own: Session, password: string, stored = own.stored): Promise<LoginResult> {
+    if (!stored) return sendPassword(own, password);
+    const connection: Connection = { agent: new http.Agent({ keepAlive: true, maxSockets: 1 }) };
+    try {
+      const reason = await whyNotSend(own, stored.envFile, connection);
+      if (own !== session) return refused(SUPERSEDED);
+      if (reason) return refused(reason);
+      const result = await sendPassword(own, password, connection.socket && connection);
+      if (result.ok) own.stored = stored;
+      return result;
+    } finally {
+      connection.agent.destroy();
+    }
+  }
+
+  async function sendPassword(own: Session, password: string, connection?: Connection): Promise<LoginResult> {
     const result: ApiResult = await call("POST", "/api/auth/login", plain, {
       body: { password },
       withCookie: false,
       session: own,
+      connection,
     });
     if (own !== session) {
       own.cookie = own.password = null;
@@ -373,7 +435,8 @@ export function createAdapter() {
     return { ...result, ok: false, authenticated: false };
   }
 
-  const authenticate = (own: Session, password: string) => track(own, postPassword(own, password));
+  const authenticate = (own: Session, password: string, stored?: SetupPassword) =>
+    track(own, postPassword(own, password, stored));
 
   /** Log in with SETUP_PASSWORD. The session lasts for later calls and renews itself. */
   function login(password: string): Promise<LoginResult> {
@@ -382,24 +445,13 @@ export function createAdapter() {
   }
 
   /**
-   * Log in with the password stored on this machine, but only to a server it belongs to.
+   * Log in with the password stored on this machine, but only to the install it belongs to.
    * The target is fixed here: if it changes during the check, no password is sent.
    */
   function loginInstalled(): Promise<LoginResult> {
-    const own = session;
-    const check = async (): Promise<LoginResult> => {
-      const stored = findSetupPasswordSource();
-      if (!stored) return refused("SETUP_PASSWORD is not configured; password required");
-      const server = `${own.host}:${own.port}`;
-      if (!mayReceiveStoredPassword(own, stored.envFile)) {
-        return refused(`The stored password is not for ${server}; pass an explicit password`);
-      }
-      const answer = await probe(own).catch(() => null);
-      if (own !== session) return refused(SUPERSEDED);
-      if (!answer || !isAlphaClaw(answer)) return refused(`No AlphaClaw answers on ${server}`);
-      return postPassword(own, stored.password);
-    };
-    return track(own, check());
+    const stored = findSetupPasswordSource();
+    if (!stored) return Promise.resolve(refused("SETUP_PASSWORD is not configured; password required"));
+    return authenticate(session, stored.password, stored);
   }
 
   /** Rejects when AlphaClaw cannot be reached, but always forgets the session. */

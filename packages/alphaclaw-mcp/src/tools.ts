@@ -79,8 +79,8 @@ export const TOOLS: readonly Tool[] = [
     name: "alphaclaw_login",
     description:
       "Log in to AlphaClaw, which the authenticated tools need first. Leave the password out: it is then read " +
-      "from SETUP_PASSWORD or AlphaClaw's .env file, stays out of the conversation and is sent only to the " +
-      "AlphaClaw it belongs to (ALPHACLAW_HOST/ALPHACLAW_PORT, or this machine on the configured port).",
+      "from SETUP_PASSWORD or the .env file in AlphaClaw's data folder, stays out of the conversation and is sent " +
+      "only to the AlphaClaw it belongs to, which has to prove its install when it runs on this machine.",
     inputSchema: input({
       password: text("SETUP_PASSWORD, only if none is stored here or the stored one is not for this server"),
     }),

@@ -7,11 +7,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createAdapter } from "../src/index.ts";
-import { startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
+import { LOOPBACK_ADDRESS, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
 
 const SERVE = `require("node:http")
   .createServer((req, res) => res.end('{"gateway":"running"}'))
-  .listen(Number(process.env.PORT), "localhost");\n`;
+  .listen(Number(process.env.PORT), "${LOOPBACK_ADDRESS}");\n`;
 /** Runs, but never listens. */
 const HANG = "setInterval(() => {}, 1000);\n";
 
@@ -63,7 +63,7 @@ function checkout(name, script) {
 }
 async function freePort() {
   const server = http.createServer();
-  await new Promise((resolve) => server.listen(0, "localhost", resolve));
+  await new Promise((resolve) => server.listen(0, LOOPBACK_ADDRESS, resolve));
   const { port } = server.address();
   await new Promise((resolve) => server.close(resolve));
   return port;

@@ -1,12 +1,13 @@
 /** loginInstalled(): where a password stored on this machine may be sent. */
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createAdapter } from "../src/index.ts";
-import { PASSWORD, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
+import { LOOPBACK_ADDRESS, PASSWORD, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
 
 const NAMES = [
   "SETUP_PASSWORD",
@@ -16,9 +17,6 @@ const NAMES = [
   "ALPHACLAW_HOST",
   "ALPHACLAW_PORT",
 ];
-const LOOPBACK_ADDRESS = Object.values(os.networkInterfaces())
-  .flat()
-  .find(({ internal, family }) => internal && family === "IPv4").address;
 const NOT_CONFIGURED = "SETUP_PASSWORD is not configured; password required";
 const routes = { "GET /api/status": { gateway: "running" } };
 
@@ -83,103 +81,251 @@ async function assertRefused(adapter) {
   assert.deepEqual(tried, []);
 }
 
-describe("loginInstalled()", { timeout: 20_000 }, () => {
+const VERSION = "1.2.3";
+const newKey = () => crypto.randomBytes(32).toString("hex");
+const routesOf = (fake) => fake.requests.map(({ route }) => route);
+const LOGIN = "POST /api/auth/login";
+const PROOF = "GET /instance-proof";
+
+const writeRecord = (record) =>
+  fs.writeFileSync(path.join(dir, "data", "alphaclaw-instance.json"), JSON.stringify(record));
+const writeVersion = (version) =>
+  fs.writeFileSync(path.join(dir, "checkout", "package.json"), JSON.stringify({ version }));
+
+/** A running install, with the record it would have written. */
+async function install(change = {}) {
+  const fake = await server();
+  fake.key = newKey();
+  writeEnv("data", fake.port);
+  writeVersion(VERSION);
+  writeRecord({
+    key: fake.key,
+    port: fake.port,
+    version: VERSION,
+    appDir: path.join(dir, "checkout"),
+    ...change,
+  });
+  return fake;
+}
+async function assertNotSent(adapter, fake, reason, routes) {
+  const result = await adapter.loginInstalled();
+  assert.equal(result.ok, false);
+  assert.match(result.error, reason);
+  assert.match(result.error, /^The stored password is not for .*explicit password$/);
+  assert.deepEqual(routesOf(fake), routes);
+}
+
+describe("loginInstalled() before the proof", { timeout: 20_000 }, () => {
   it("says so when no password is configured", async () => {
+    await install();
+    fs.rmSync(path.join(dir, "data", ".env"));
     const { result, tried } = await attempt(adapterFor(3000));
     assert.deepEqual(result, { ok: false, authenticated: false, error: NOT_CONFIGURED });
     assert.deepEqual(tried, []);
   });
 
-  it("logs in on the PORT of the .env file that holds the password", async () => {
+  it("ignores a password in the checkout, which AlphaClaw does not read", async () => {
+    writeEnv("checkout", 3000);
+    assert.equal((await attempt(adapterFor(3000))).result.error, NOT_CONFIGURED);
+  });
+
+  it("asks nothing when no running AlphaClaw has left a record", async () => {
     const fake = await server();
     writeEnv("data", fake.port);
-    const adapter = adapterFor(fake.port);
-    assert.deepEqual(await adapter.loginInstalled(), { ok: true, authenticated: true });
-    assert.equal((await adapter.status()).ok, true);
+    await assertNotSent(adapterFor(fake.port), fake, /update or restart it/, []);
   });
 
-  it("accepts a loopback address as well as the name", async () => {
-    const fake = await server(LOOPBACK_ADDRESS);
-    writeEnv("checkout", fake.port);
-    assert.equal((await adapterFor(fake.port, LOOPBACK_ADDRESS).loginInstalled()).ok, true);
-  });
-
-  it("uses port 3000 when the file names none", async () => {
-    writeEnv("data");
-    assert.deepEqual((await attempt(adapterFor(3000))).tried, ["localhost 3000 /health"]);
-    await assertRefused(adapterFor(3001));
-  });
-
-  it("refuses another port than the file's", async () => {
-    writeEnv("data", 4100);
-    await assertRefused(adapterFor(3000));
-    await assertRefused(adapterFor(4101));
+  it("does not send it to another local AlphaClaw named by ALPHACLAW_PORT", async () => {
+    const own = await install();
+    const other = await server();
+    process.env.ALPHACLAW_PORT = String(other.port);
+    await assertRefused(adapterFor(other.port));
+    process.env.SETUP_PASSWORD = PASSWORD;
+    await assertRefused(adapterFor(other.port));
+    assert.deepEqual([...own.requests, ...other.requests], []);
   });
 
   it("never sends a password from a file off this machine", async () => {
-    writeEnv("data", 4100);
+    const { port } = await install();
+    process.env.ALPHACLAW_PORT = String(port);
     for (const host of ["alphaclaw.invalid", "127.example.invalid"]) {
       delete process.env.ALPHACLAW_HOST;
-      await assertRefused(adapterFor(4100, host));
+      await assertRefused(adapterFor(port, host));
       process.env.ALPHACLAW_HOST = host;
-      await assertRefused(adapterFor(4100, host));
+      await assertRefused(adapterFor(port, host));
     }
   });
 
-  it("sends an environment password to port 3000 on loopback only, unless a target is named", async () => {
+  it("sends one from the environment only to the other machine named there", async () => {
     process.env.SETUP_PASSWORD = PASSWORD;
-    assert.deepEqual((await attempt(adapterFor(3000))).tried, ["localhost 3000 /health"]);
-    await assertRefused(adapterFor(4100));
     await assertRefused(adapterFor(3000, "alphaclaw.invalid"));
-  });
-
-  it("sends it to the server named by ALPHACLAW_HOST and ALPHACLAW_PORT", async () => {
-    process.env.SETUP_PASSWORD = PASSWORD;
     process.env.ALPHACLAW_HOST = "alphaclaw.invalid";
     const { tried } = await attempt(adapterFor(3000, "alphaclaw.invalid"));
     assert.deepEqual(tried, ["alphaclaw.invalid 3000 /health"]);
     await assertRefused(adapterFor(4100, "alphaclaw.invalid"));
+    process.env.ALPHACLAW_PORT = "4100";
+    assert.deepEqual((await attempt(adapterFor(4100, "alphaclaw.invalid"))).tried, [
+      "alphaclaw.invalid 4100 /health",
+    ]);
+  });
+});
 
-    delete process.env.ALPHACLAW_HOST;
-    const fake = await server();
-    process.env.ALPHACLAW_PORT = String(fake.port);
+describe("loginInstalled() with a running AlphaClaw", { timeout: 20_000 }, () => {
+  it("logs in after the proof, over the same connection", async () => {
+    const fake = await install();
+    const sockets = new Set();
+    fake.onSocket = (socket) => sockets.add(socket);
+    const adapter = adapterFor(fake.port);
+    assert.deepEqual(await adapter.loginInstalled(), { ok: true, authenticated: true });
+    assert.deepEqual(routesOf(fake), [PROOF, LOGIN]);
+    assert.equal(sockets.size, 1);
+    assert.equal((await adapter.status()).ok, true);
+  });
+
+  it("follows the running server when it was started on another port than the file says", async () => {
+    const fake = await install();
+    writeEnv("data", 3000);
     assert.equal((await adapterFor(fake.port).loginInstalled()).ok, true);
-    await assertRefused(adapterFor(3000));
   });
 
-  it("prefers ALPHACLAW_PORT to the port in the file", async () => {
-    writeEnv("data", 4100);
-    process.env.ALPHACLAW_PORT = "4200";
-    assert.deepEqual((await attempt(adapterFor(4200))).tried, ["localhost 4200 /health"]);
-    await assertRefused(adapterFor(4100));
+  it("proves it for a password from the environment as well", async () => {
+    const fake = await install();
+    process.env.SETUP_PASSWORD = PASSWORD;
+    assert.equal((await adapterFor(fake.port).loginInstalled()).ok, true);
+    fake.key = newKey();
+    fake.requests.length = 0;
+    await assertNotSent(adapterFor(fake.port), fake, /another program or AlphaClaw install/, [PROOF]);
   });
 
-  it("sends nothing to a program whose /health is not AlphaClaw's", async () => {
+  it("sends nothing to a second install on the recorded port", async () => {
+    const fake = await install();
+    fake.key = newKey();
+    await assertNotSent(adapterFor(fake.port), fake, /another program or AlphaClaw install/, [PROOF]);
+  });
+
+  it("sends nothing to an older install that cannot prove itself", async () => {
+    const fake = await install();
+    fake.key = undefined;
+    await assertNotSent(adapterFor(fake.port), fake, /another program or AlphaClaw install/, [PROOF]);
+  });
+
+  it("sends nothing to a program that passes the question on to the real server", async () => {
+    const real = await install();
     const seen = [];
-    const imposter = http.createServer((req, res) => {
-      seen.push(req.url);
-      res.end('{"ok":true}');
+    const relay = http.createServer((req, res) => {
+      seen.push(req.url.split("?")[0]);
+      http.get({ host: LOOPBACK_ADDRESS, port: real.port, path: req.url }, (answer) => answer.pipe(res));
     });
-    await new Promise((resolve) => imposter.listen(0, "localhost", resolve));
+    await new Promise((resolve) => relay.listen(0, LOOPBACK_ADDRESS, resolve));
     try {
-      const { port } = imposter.address();
-      writeEnv("data", port);
+      const { port } = relay.address();
+      writeRecord({ key: real.key, port, version: VERSION, appDir: path.join(dir, "checkout") });
       const result = await adapterFor(port).loginInstalled();
-      assert.equal(result.ok, false);
-      assert.match(result.error, /AlphaClaw/);
-      assert.deepEqual(seen, ["/health"]);
+      assert.match(result.error, /another program or AlphaClaw install/);
+      assert.deepEqual(seen, ["/instance-proof"]);
     } finally {
-      imposter.close();
-      imposter.closeAllConnections();
+      relay.close();
+      relay.closeAllConnections();
     }
   });
 
-  it("sends no password when the target changes during the health check", async () => {
-    const fake = await server();
+  it("sends nothing over a new connection when the proved one is closed", async () => {
+    const fake = await install();
+    fake.closeAfterProof = true;
+    const result = await adapterFor(fake.port).loginInstalled();
+    assert.equal(result.ok, false);
+    assert.ok(!routesOf(fake).includes(LOGIN));
+  });
+
+  it("asks nothing on another port than the recorded one", async () => {
+    await install();
     const other = await server();
-    writeEnv("data", fake.port);
+    await assertRefused(adapterFor(other.port));
+  });
+
+  it("refuses an install that runs from another folder", async () => {
+    const other = path.join(dir, "other");
+    fs.mkdirSync(other);
+    const fake = await install({ appDir: other });
+    await assertNotSent(adapterFor(fake.port), fake, /from another folder than ALPHACLAW_ROOT/, []);
+  });
+
+  it("finds the same folder through a link", async () => {
+    const link = path.join(dir, "link");
+    fs.symlinkSync(path.join(dir, "checkout"), link, "junction");
+    const fake = await install({ appDir: link });
+    assert.equal((await adapterFor(fake.port).loginInstalled()).ok, true);
+  });
+
+  it("asks for a restart when the version on disk is another one", async () => {
+    const fake = await install();
+    writeVersion("1.2.4");
+    await assertNotSent(adapterFor(fake.port), fake, /updated after it started; restart it/, []);
+  });
+
+  it("refuses a damaged record", async () => {
+    for (const change of [{ key: "short" }, { port: "3000" }, { appDir: undefined }]) {
+      const fake = await install(change);
+      await assertNotSent(adapterFor(fake.port), fake, /damaged/, []);
+    }
+  });
+
+  it("proves it again before a renewal, and keeps a working login when a check refuses", async () => {
+    const fake = await install();
     const adapter = adapterFor(fake.port);
-    const gate = fake.hold("GET /health");
+    await adapter.loginInstalled();
+    const { key } = fake;
+    fake.key = newKey();
+    assert.equal((await adapter.loginInstalled()).ok, false);
+    assert.equal((await adapter.status()).ok, true);
+
+    fake.session = "expired";
+    fake.requests.length = 0;
+    assert.equal((await adapter.status()).status, 401);
+    assert.deepEqual(routesOf(fake), ["GET /api/status", PROOF]);
+    fake.key = key;
+    assert.equal((await adapter.status()).ok, true);
+  });
+
+  it("an explicit password needs no proof", async () => {
+    const fake = await install();
+    fake.key = newKey();
+    assert.equal((await adapterFor(fake.port).login(PASSWORD)).ok, true);
+    assert.deepEqual(routesOf(fake), [LOGIN]);
+  });
+
+  it("accepts a loopback address as well as the name", async () => {
+    const fake = await install();
+    assert.equal((await adapterFor(fake.port, LOOPBACK_ADDRESS).loginInstalled()).ok, true);
+  });
+
+  it("does not confuse a program on the same port of the IPv6 loopback address", async (t) => {
+    const ipv6 = Object.values(os.networkInterfaces())
+      .flat()
+      .find(({ internal, family }) => internal && family === "IPv6")?.address;
+    if (!ipv6) return t.skip("no IPv6 loopback address here");
+    const own = await install();
+    const other = http.createServer((_req, res) => res.end('{"status":"healthy","gateway":"running"}'));
+    const seen = [];
+    other.on("request", ({ url }) => seen.push(url));
+    await new Promise((resolve, reject) => {
+      other.once("error", reject);
+      other.listen(own.port, ipv6, resolve);
+    });
+    try {
+      assert.equal((await adapterFor(own.port).loginInstalled()).ok, true);
+      assert.deepEqual(seen, []);
+    } finally {
+      other.close();
+      other.closeAllConnections();
+    }
+  });
+
+  it("sends no password when the target changes during the check", async () => {
+    const fake = await install();
+    const other = await server();
+    const adapter = adapterFor(fake.port);
+    const gate = fake.hold(PROOF);
     const pending = adapter.loginInstalled();
     await gate.arrived;
     adapter.configure({ port: other.port });
@@ -187,15 +333,14 @@ describe("loginInstalled()", { timeout: 20_000 }, () => {
     const result = await pending;
     assert.equal(result.ok, false);
     assert.match(result.error, /superseded/);
-    assert.deepEqual(fake.requests.map(({ route }) => route), ["GET /health"]);
+    assert.deepEqual(routesOf(fake), [PROOF]);
     assert.equal(other.requests.length, 0);
   });
 
   it("makes a call that arrives meanwhile wait for the session", async () => {
-    const fake = await server();
-    writeEnv("data", fake.port);
+    const fake = await install();
     const adapter = adapterFor(fake.port);
-    const gate = fake.hold("GET /health");
+    const gate = fake.hold(PROOF);
     const login = adapter.loginInstalled();
     const status = adapter.status();
     await gate.arrived;

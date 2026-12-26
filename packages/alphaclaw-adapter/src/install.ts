@@ -43,16 +43,16 @@ export interface SetupPassword {
   envFile?: string;
 }
 
-/** SETUP_PASSWORD from the environment, else the checkout's `.env`, else the data folder's. */
+/**
+ * SETUP_PASSWORD from the environment, else from the data folder's `.env`. AlphaClaw reads no
+ * other file: a `.env` in the checkout can belong to another install.
+ */
 export function findSetupPasswordSource(): SetupPassword | undefined {
   const fromEnvironment = process.env.SETUP_PASSWORD?.trim();
   if (fromEnvironment) return { password: fromEnvironment };
-  for (const folder of [process.env.ALPHACLAW_ROOT || ALPHACLAW_ROOT, alphaclawDataDir()]) {
-    const envFile = path.join(folder, ".env");
-    const password = readEnvValue(envFile, "SETUP_PASSWORD");
-    if (password) return { password, envFile };
-  }
-  return undefined;
+  const envFile = path.join(alphaclawDataDir(), ".env");
+  const password = readEnvValue(envFile, "SETUP_PASSWORD");
+  return password ? { password, envFile } : undefined;
 }
 
 export function findSetupPassword(): string | undefined {

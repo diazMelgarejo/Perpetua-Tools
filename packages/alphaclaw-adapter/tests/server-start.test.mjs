@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { alphaclawDataDir, createAdapter, findSetupPassword } from "../src/index.ts";
-import { startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
+import { LOOPBACK_ADDRESS, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
 
 let dir;
 beforeEach(() => (dir = fs.mkdtempSync(path.join(os.tmpdir(), "ac-start-"))));
@@ -14,7 +14,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 async function freePort() {
   const server = http.createServer();
-  await new Promise((resolve) => server.listen(0, "localhost", resolve));
+  await new Promise((resolve) => server.listen(0, LOOPBACK_ADDRESS, resolve));
   const { port } = server.address();
   await new Promise((resolve) => server.close(resolve));
   return port;
@@ -25,7 +25,7 @@ describe("another program on the port", () => {
   let port;
   before(async () => {
     other = http.createServer((_req, res) => res.end('{"ok":true}'));
-    await new Promise((resolve) => other.listen(0, "localhost", resolve));
+    await new Promise((resolve) => other.listen(0, LOOPBACK_ADDRESS, resolve));
     ({ port } = other.address());
   });
   after(() => other.close());
@@ -127,12 +127,11 @@ describe("AlphaClaw's folders and password", () => {
   });
   const writeEnv = (folder, text) => fs.writeFileSync(path.join(dir, folder, ".env"), text);
 
-  it("the password comes from the environment, then the checkout, then the data folder", () => {
+  it("the password comes from the environment, then the data folder, and never from the checkout", () => {
+    writeEnv("checkout", "SETUP_PASSWORD=from-checkout\n");
     assert.equal(findSetupPassword(), undefined);
-    writeEnv("data", "SETUP_PASSWORD=from-data\n");
+    writeEnv("data", "OTHER=1\r\nSETUP_PASSWORD=from-data\r\n");
     assert.equal(findSetupPassword(), "from-data");
-    writeEnv("checkout", "OTHER=1\r\nSETUP_PASSWORD=from-checkout\r\n");
-    assert.equal(findSetupPassword(), "from-checkout");
     process.env.SETUP_PASSWORD = "from-environment";
     assert.equal(findSetupPassword(), "from-environment");
   });
