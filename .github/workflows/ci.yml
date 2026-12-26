@@ -126,6 +126,10 @@ jobs:
         # below. Files live in runner temp, mode 600; values are never echoed. Emptiness
         # is checked in the shell because a step's own env is invisible to its `if:`.
         # Forked PRs receive no secrets, so the step is a no-op there.
+        # The scanner comes from the pull request itself, so a stacked pull request (any base
+        # but main) runs without the registry. It is scanned once it targets main: GitHub does
+        # not rerun checks when only the base changes, so push or reopen it after that.
+        if: github.event_name != 'pull_request' || github.base_ref == 'main'
         env:
           LITERALS_REVIEWED: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12 }}
           LITERALS_PREVIOUS: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
