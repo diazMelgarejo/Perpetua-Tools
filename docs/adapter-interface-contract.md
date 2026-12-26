@@ -191,6 +191,13 @@ Written by AlphaClaw at each start, with the same protection as `.env` or better
 `address`, `port`, `version` and `appDir` (the program folder). It holds a secret, so never log it.
 §3.2 says how PT uses it.
 
+### `alphaclaw.lock` (data folder)
+
+A running AlphaClaw holds an operating system lock on this file, so one data folder has at most one
+server on a host. A second start on the folder exits with 1 before it writes anything, and only the
+owner writes `alphaclaw-instance.json`. The system frees the lock when the server ends, however it
+ends. PT must not open, copy or delete the file.
+
 ### `.openclaw/openclaw.json` (data folder)
 
 ```json

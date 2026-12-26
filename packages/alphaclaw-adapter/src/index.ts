@@ -590,7 +590,7 @@ export function createAdapter() {
       const pidFile = options.pidFile || defaultPidFile(root);
       const started: StartedServer = { pid: child.pid, host: target.host, pidFile: path.resolve(pidFile), exit: null };
       child.once?.("exit", (code, signal) => {
-        started.exit = `AlphaClaw stopped (${signal ?? `exit code ${code}`}); is SETUP_PASSWORD set?`;
+        started.exit = `AlphaClaw stopped (${signal ?? `exit code ${code}`}); is SETUP_PASSWORD set, and is no other AlphaClaw using its data folder?`;
       });
       child.unref();
       servers.set(port, started);
