@@ -91,7 +91,12 @@ def test_untracked_posix_termination_does_not_signal_a_pid_reused_group(
         kill=lambda: calls.append("kill"),
         wait=lambda timeout: None,
     )
-    monkeypatch.setattr(win_exec.os, "getpgid", lambda pid: (_ for _ in ()).throw(AssertionError(pid)))
-    monkeypatch.setattr(win_exec.os, "killpg", lambda pgid, sig: (_ for _ in ()).throw(AssertionError(pgid)))
+    # raising=False: Windows has neither call, and the function must not reach them.
+    monkeypatch.setattr(
+        win_exec.os, "getpgid", lambda pid: (_ for _ in ()).throw(AssertionError(pid)), raising=False
+    )
+    monkeypatch.setattr(
+        win_exec.os, "killpg", lambda pgid, sig: (_ for _ in ()).throw(AssertionError(pgid)), raising=False
+    )
     assert win_exec._terminate_tree_posix(proc, 0.1) == win_exec.UNKNOWN
     assert calls == ["kill"]
