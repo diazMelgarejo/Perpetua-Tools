@@ -187,9 +187,9 @@ password for auth. Never log or expose `SETUP_PASSWORD`.
 
 ### `alphaclaw-instance.json` (data folder)
 
-Written by AlphaClaw at each start, with the same protection as `.env` or better: `key`, `pid`, `address`, `port`,
-`version` and `appDir` (the program folder). It holds a secret, so never log it. §3.2 says how PT uses
-it.
+Written by AlphaClaw at each start, with the same protection as `.env` or better: `key`, `pid`,
+`address`, `port`, `version` and `appDir` (the program folder). It holds a secret, so never log it.
+§3.2 says how PT uses it.
 
 ### `.openclaw/openclaw.json` (data folder)
 
