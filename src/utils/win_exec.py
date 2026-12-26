@@ -427,17 +427,18 @@ def _nt_resume_process(handle) -> int:
     return int(ntdll.NtResumeProcess(handle))
 
 
-def _launch_suspended_in_job(argv: Sequence[str], **kwargs) -> "subprocess.Popen":
+def _launch_suspended_in_job(argv: Sequence[str], require_job: bool = False, **kwargs) -> "subprocess.Popen":
     """Windows: start ``argv`` suspended, assign it to a new kill-on-close job, then resume it.
 
     The child therefore runs its first instruction already inside the job, so
     every descendant started from it (including re-parented ones) is a job
     member. If only the job is unavailable (create or assign fails) the child
     is still resumed and runs without membership, so ``terminate_tree`` reports
-    ``unknown``. Any other failure after the suspended start (an exception or a
-    non-zero NTSTATUS from the resume) kills the child and raises
-    ``LaunchError``: a suspended child is never left behind. The job handle is
-    closed by a finalizer when the Popen is collected (see ``launch_tree``).
+    ``unknown``; with ``require_job`` that is a failure too. Any other failure
+    after the suspended start (an exception or a non-zero NTSTATUS from the
+    resume) kills the child and raises ``LaunchError``: a suspended child is
+    never left behind. The job handle is closed by a finalizer when the Popen is
+    collected (see ``launch_tree``).
     """
     from ctypes import wintypes
 
@@ -451,6 +452,8 @@ def _launch_suspended_in_job(argv: Sequence[str], **kwargs) -> "subprocess.Popen
         if job is not None and not k.AssignProcessToJobObject(job, handle):
             _close_job_handle(job)
             job = None
+        if job is None and require_job:
+            raise LaunchError("no job object could hold the process; it was not started")
         status = _nt_resume_process(handle)
         if status != 0:
             raise LaunchError("NtResumeProcess failed with NTSTATUS 0x%08X" % (status & 0xFFFFFFFF))
@@ -471,15 +474,17 @@ def _launch_suspended_in_job(argv: Sequence[str], **kwargs) -> "subprocess.Popen
     return proc
 
 
-def launch_tree(argv: Sequence[str], **kwargs) -> "subprocess.Popen":
+def launch_tree(argv: Sequence[str], *, require_job: bool = False, **kwargs) -> "subprocess.Popen":
     """``subprocess.Popen`` whose whole tree ``terminate_tree`` can contain authoritatively.
 
     Windows: suspended start, Job Object (KILL_ON_JOB_CLOSE) assignment, then
-    NtResumeProcess, so no descendant can predate the job. POSIX: new session
-    (the child leads its own process group). Other Popen kwargs pass through.
+    NtResumeProcess, so no descendant can predate the job. Without a job the
+    child runs uncontained, unless ``require_job``: then it is killed before its
+    first instruction and ``LaunchError`` is raised. POSIX: new session (the
+    child leads its own process group). Other Popen kwargs pass through.
     """
     if _win():
-        return _launch_suspended_in_job(argv, **kwargs)
+        return _launch_suspended_in_job(argv, require_job, **kwargs)
     kwargs.setdefault("start_new_session", True)
     proc = subprocess.Popen(list(argv), **kwargs)
     if kwargs.get("start_new_session"):
