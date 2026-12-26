@@ -7,8 +7,8 @@ name: OramaSys Security Invariants
 # step from the monitor bot is kept, not dropped.
 
 on:
+  # Any base: a stacked pull request targets its parent branch, and needs the same checks.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
