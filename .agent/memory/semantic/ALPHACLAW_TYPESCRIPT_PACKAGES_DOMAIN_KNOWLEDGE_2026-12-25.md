@@ -15,7 +15,7 @@ their state before you rely on it. The rules themselves are lessons and are only
 | Only a refusal by the server (4xx) forgets the password | `lesson_f907e29fe16a` |
 | Calls that need a session wait for a login in progress | `lesson_af5590916afd` |
 | `loginInstalled()` finds the password, checks `/health` and logs in on one fixed session | `lesson_55c0ed788971` |
-| Servers are kept by port; starts and stops take turns | `lesson_08fbcefa2f3a` |
+| Servers are kept by port and matched by host and port; starts and stops take turns | `lesson_08fbcefa2f3a`, `lesson_fa9d522dbbcb` |
 | The PID file keeps its name and holds two lines, the PID and the port | `lesson_9b4dc57db6ab` |
 | A PID file named by the caller beats the adapter's own child, unless that child uses it | `lesson_9b4dc57db6ab` |
 | `waitForReady()` fixes its target and child when it is called | `lesson_08fbcefa2f3a` |
@@ -31,7 +31,7 @@ Where a stored password may go:
 
 | Decision | Lesson |
 | --- | --- |
-| Build and test tools keep the last 256 KiB of each stream; the last summary line wins | `lesson_f83a6e33d05f` |
+| Build and test tools keep the last 256 KiB of each stream; the totals are read as output arrives | `lesson_f83a6e33d05f` |
 | One build or test job at a time; a second one is refused, not queued | `lesson_f83a6e33d05f` |
 | A timeout always settles, also when a grandchild holds the pipes | `lesson_4e5760f3764a` |
 | Fixed message for invalid JSON; read errors stay distinct | `lesson_88760ca37c22` |
@@ -60,7 +60,7 @@ Where a stored password may go:
 | Epoch counter for late answers | Needs a check after every `await`; one missed check brings the bug back | One session must survive a change of server |
 | Stop only with a token held in memory | A later process could not stop an earlier one's server | Every stop comes from the process that started the server |
 | One PID file per port | Renames a file that other tools may read; recording the port was enough | Several servers must be stoppable from a later process |
-| Keep the first bytes of output | Drops the failures and the summary, which come last | Never for test output; perhaps for a log whose start matters |
+| Keep the first bytes of output | Drops the failures, which come late | Never for test output; perhaps for a log whose start matters |
 | Queue a second job | Could outlast the client's own timeout | Clients can wait for a job by id |
 | Path, line, column and reason for bad JSON | The reason is where Node quotes the content | A parser gives positions without content |
 | JavaScript entry files | The MCP package imports sibling folders by relative path, so it still could not be installed | Someone publishes the packages; then add a build |
@@ -71,6 +71,10 @@ The full epoch design also lost against the first prototype, which was then repl
 a login in flight undo a logout, and it could stop its own server when told to stop another.
 
 ## Known limits
+
+- **Open review finding, not fixed at `6075028d`:** `ALPHACLAW_PORT` wins over the `PORT` beside a
+  password in a file. That password can then go to another AlphaClaw on the same machine
+  (`lesson_17a45cbd7c8a`, `lesson_55c0ed788971`).
 
 - A program on this machine that imitates AlphaClaw's `/health` on the expected port is trusted.
 - An AlphaClaw started with `--port` needs its password typed, or `ALPHACLAW_PORT` set.
@@ -94,3 +98,60 @@ a login in flight undo a logout, and it could stop its own server when told to s
 - macOS, and Cygwin itself. The Cygwin cases were run with stand-ins.
 - A supported Node version on the Windows host: it has 25.5, and the packages ask for 24.22.1 or
   26.12.1 and newer. CI is that check.
+
+## Added 2026-12-26: more domain knowledge from PR 547 (`6075028d`)
+
+### AlphaClaw's API
+
+From the pull request's contract document, which was written from AlphaClaw's source. Not run live.
+
+- `/health` needs no session and always answers 200. Other programs do too, so the `gateway` field
+  is the identity test.
+- Login answers 200 with a cookie, 401, or 429 when locked out. `authEnabled` in the login status
+  means that a password is configured, not that the caller is logged in.
+- Saving the environment replaces the whole list (`lesson_d81dc1ff9310`). Reading it, or the models
+  configuration, returns raw credentials.
+- `tail` in the watchdog log call counts bytes, not lines. The dashboard link holds a token.
+- Without `SETUP_PASSWORD` it exits with code 1. It refuses the gateway's port 18789.
+- In its `.env` everything after `=` is the value, so a comment on the same line breaks it.
+- Its data folder usually differs from the checkout: `--root-dir`, then `ALPHACLAW_ROOT_DIR`, then a
+  default in the home folder.
+- Providers live under `models.providers`; older files use `gateway.providers`.
+
+### Limits read in the code
+
+- Calls time out after 8 s, health after 4 s, restart, repair and dashboard after 60 s. Waiting for
+  readiness takes at most 30 s. A stop waits 5 s and then kills.
+- Logs return at most 200 lines. A build may run 60 s, a test job 600 s.
+- Structured redaction goes by property name. It hides whole branches such as `authProfiles` and
+  misses a secret under an innocent name. The dashboard call returns its body unredacted, and no MCP
+  tool offers it.
+- A file is cut before it is redacted, so a secret that is split by the cut could escape the
+  patterns. The model's 12,000-character limit keeps it out of the prompt at the default size.
+- On Windows an exited process is not killed by number, because the number may be reused. Elsewhere
+  its process group can live on.
+
+### More rules from this pull request
+
+| Rule | Lesson |
+| --- | --- |
+| A named backend is the only one used | `lesson_3964252768ca` |
+| Automatic model choice leaves out embedding models and forgets a failed choice | `lesson_05a668d02f4a` |
+| Input is reported as truncated when any layer cut it | `lesson_f6d06bd73f8e` |
+| File tools use no shell and refuse `.env` files | `lesson_99cf08fe588f` |
+| Tools that run project scripts are not read-only | `lesson_ab41e09b44f1` |
+| A failed start is awaited and returned | `lesson_038a68256725` |
+| A PID file from before the last boot is ignored | `lesson_78dab8a503d7` |
+| Installers and CI check the exact Node range | `lesson_6478dc39c6fb` |
+| A registered entry point starts from a fresh clone | `lesson_65502f9ecf47` |
+
+### More dropped designs
+
+| Design | Why it was dropped | Look again if |
+| --- | --- | --- |
+| Find the totals in the kept end of the output | A coverage table follows them | The runner writes a structured report |
+| Match a started server by port only | Wrong after a change of host | The adapter can never change host |
+| A committed JavaScript build with a hygiene exemption | It failed from a fresh clone | The packages are published; then build in CI |
+
+Not recorded as a lesson: "the old tests still judge the ported code". One old test file was largely
+rewritten, so the pull request supports it only in part.

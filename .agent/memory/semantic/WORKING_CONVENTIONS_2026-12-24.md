@@ -90,3 +90,12 @@ From the audit of the orama-system skills:
 | Check a skill's commands, paths, links and claims about other repositories against the source. | lesson_a178fc4710ae |
 | After each batch commit read git status and the commit's file list; use `git add -u` for tracked files. | lesson_fbd950731f7f |
 | An upward directory search ends when the path stops changing. | lesson_960c23a16536 |
+
+## Added 2026-12-26
+
+| Rule | Lesson |
+| --- | --- |
+| Look for the code on the fetched base branch before you call work done. | lesson_fc83b51337a7 |
+| Run a plan's key commands once before review. | lesson_ccccbc882e6e |
+| A pull request does not decide which of its own checks may be skipped. | lesson_315a61615e99 |
+| An evidence backup refuses an existing file, has a deadline and prints a success line. | lesson_2e907afdaed3 |
