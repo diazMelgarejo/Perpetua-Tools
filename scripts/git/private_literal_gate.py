@@ -42,7 +42,7 @@ Keys and matching:
 CLI::
 
     private_literal_gate.py --staged    # full staged blob of every staged path
-    private_literal_gate.py --tracked   # git ls-files (CI): worktree bytes, else the index blob
+    private_literal_gate.py --tracked   # git ls-files (CI): worktree bytes, else the index blob; shared files both
     private_literal_gate.py --status    # registry status only
     private_literal_gate.py --staged --identity-exempt-list FILE   # also check owner identity
 
@@ -715,9 +715,11 @@ def _shared_worktree_files(root: Path, paths: Iterable[str]) -> set[str]:
 def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, bytes]]:
     """Yield (path, bytes) for every ``git ls-files`` path except gitlinks and symlinks.
 
-    The bytes are the worktree file's. When the worktree cannot give that path its own file
-    (a name the filesystem cannot hold, two names sharing one file, a missing or replaced
-    file), the index blob is read instead, so no tracked content is silently skipped.
+    The bytes are the worktree file's. When the worktree cannot give that path a file (a name
+    the filesystem cannot hold, a missing or replaced file), the index blob is read instead,
+    so no tracked content is silently skipped. Names sharing one worktree file yield that
+    file and then their own index blob (unless the bytes are equal), so a path can come more
+    than once.
     """
     listing = _git(root, "ls-files", "--stage", "-z")
     if listing.returncode != 0:
@@ -732,25 +734,32 @@ def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, b
             raise RuntimeError("git ls-files returned a malformed index entry")
         entries.append((parts[0], parts[1], raw_path.decode("utf-8", "surrogateescape")))
     shared = _shared_worktree_files(root, {path for _mode, _oid, path in entries})
-    from_worktree: set[str] = set()
+    # Paths whose worktree file was read; bytes are kept only to compare a shared path's blob.
+    from_worktree: dict[str, bytes | None] = {}
     for mode, oid, path in entries:
-        if mode == "160000" or path in from_worktree:
+        if mode == "160000":
             continue
         target = root / path
-        if path not in shared and not (os.name == "nt" and _WINDOWS_UNSAFE_NAME.search(path)):
-            if mode == "120000" and os.path.islink(target):
+        alone = path not in shared
+        if not (os.name == "nt" and _WINDOWS_UNSAFE_NAME.search(path)):
+            if alone and mode == "120000" and os.path.islink(target):
                 continue
             if os.path.isfile(target) and not os.path.islink(target):
-                from_worktree.add(path)  # an unmerged path has several entries; read it once
-                try:
-                    yield path, target.read_bytes()
-                except OSError:
-                    raise RuntimeError(f"cannot read tracked file {show(path)}") from None
-                continue
+                if path not in from_worktree:  # an unmerged path has several entries; read it once
+                    try:
+                        data = target.read_bytes()
+                    except OSError:
+                        raise RuntimeError(f"cannot read tracked file {show(path)}") from None
+                    from_worktree[path] = None if alone else data
+                    yield path, data
+                if alone:
+                    continue
+        # A shared file holds at most one name's indexed content, so read each blob too.
         shown = _git(root, "cat-file", "blob", oid)
         if shown.returncode != 0:
             raise RuntimeError(f"cannot read indexed blob for {show(path)}")
-        yield path, shown.stdout
+        if shown.stdout != from_worktree.get(path):
+            yield path, shown.stdout
 
 
 def _staged_list_bytes(root: Path, rel: str, label: str, missing_ok: bool = False) -> bytes:
@@ -859,7 +868,7 @@ def scan_blobs(
     registry: Registry,
     identity_exempt_paths: Collection[str] | None = None,
 ) -> list[tuple[str, int]]:
-    """Scan (path, bytes) pairs, skipping binaries; return (path, line) hits."""
+    """Scan (path, bytes) pairs, skipping binaries; return each (path, line) hit once."""
     found: list[tuple[str, int]] = []
     for path, data in blobs:
         text = _wide_text(data)
@@ -869,7 +878,7 @@ def scan_blobs(
             text = data.decode("utf-8", "replace")
         for line in scan_text(path, text, registry, identity_exempt_paths):
             found.append((path, line))
-    return found
+    return list(dict.fromkeys(found))  # one path can come with several contents
 
 
 def main(argv: list[str] | None = None) -> int:
