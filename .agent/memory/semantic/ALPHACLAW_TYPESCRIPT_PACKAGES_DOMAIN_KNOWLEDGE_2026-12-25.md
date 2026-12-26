@@ -20,7 +20,7 @@ their state before you rely on it. The rules themselves are lessons and are only
 | A PID file named by the caller beats the adapter's own child, unless that child uses it | `lesson_9b4dc57db6ab` |
 | `waitForReady()` fixes its target and child when it is called | `lesson_08fbcefa2f3a` |
 
-Where a stored password may go:
+Where a stored password may go (until `6075028d`; see "Added 2026-12-26: proof of the install"):
 
 - The port must be `ALPHACLAW_PORT`, else `PORT` in the file that holds the password, else 3000.
 - The host must be this machine. Only a password from the environment may also go to
@@ -72,12 +72,12 @@ a login in flight undo a logout, and it could stop its own server when told to s
 
 ## Known limits
 
-- **Open review finding, not fixed at `6075028d`:** `ALPHACLAW_PORT` wins over the `PORT` beside a
-  password in a file. That password can then go to another AlphaClaw on the same machine
-  (`lesson_17a45cbd7c8a`, `lesson_55c0ed788971`).
+The first three were true until `6075028d` and are fixed by the proof of the install, described below.
 
-- A program on this machine that imitates AlphaClaw's `/health` on the expected port is trusted.
-- An AlphaClaw started with `--port` needs its password typed, or `ALPHACLAW_PORT` set.
+- `ALPHACLAW_PORT` won over the `PORT` beside a password in a file. That password could then go to
+  another AlphaClaw on the same machine (`lesson_17a45cbd7c8a`, `lesson_55c0ed788971`).
+- A program on this machine that imitated AlphaClaw's `/health` on the expected port was trusted.
+- An AlphaClaw started with `--port` needed its password typed, or `ALPHACLAW_PORT` set.
 - With one shared PID file, a later process can only stop the server that wrote it last.
 - `logout()` during a login does not end the session that AlphaClaw makes for that login. The
   adapter only drops the cookie.
@@ -155,3 +155,30 @@ From the pull request's contract document, which was written from AlphaClaw's so
 
 Not recorded as a lesson: "the old tests still judge the ported code". One old test file was largely
 rewritten, so the pull request supports it only in part.
+
+## Added 2026-12-26: proof of the install (Perpetua-Tools 547, AlphaClaw 44)
+
+Both are drafts. The adapter needs the AlphaClaw side before a stored password works again.
+
+- AlphaClaw writes `alphaclaw-instance.json` to its data folder at each start: a random key, address,
+  port, version and program folder. `GET /instance-proof` signs a nonce with the key and with the
+  address and port the request arrived on (`lesson_55c0ed788971`).
+- The adapter checks the program folder and version, then the proof, and sends the password over the
+  same connection. Without the proof it sends nothing.
+- AlphaClaw reads only the `.env` in its data folder, so the adapter ignores one in the checkout.
+- AlphaClaw refuses to start while another server uses the data folder. An update starts the new
+  process just before the old one exits, so it waits up to 5 seconds.
+
+| Dropped design | Why it was dropped | Look again if |
+| --- | --- | --- |
+| The port in the `.env` file decides | A second install can hold the same port on another loopback address | Never on its own |
+| Fall back to the settings for an AlphaClaw without the proof | That is the gap the proof closes | Never; type the password |
+| Read the folder from the process list | A relative command line does not show it on Windows | The system reports a process's working folder |
+| Report path and version in `/health` | Any program can claim them, and everyone could read them | Never as proof |
+| A lock file on the data folder | Stale locks after a crash, and rolling updates that share a volume would block | Two containers must be kept apart |
+| Stop when the record cannot be written | Breaks deployments that work today; clients already refuse without it | The record becomes needed for more than logins |
+
+Limits: a malicious program of the same user can read the key and `.env`. A server in a container sees
+another address than its client, so the proof does not match. Two servers that open a new data folder
+at the same instant can both stop on AlphaClaw's locked database. macOS, Linux and Docker were not
+tested.

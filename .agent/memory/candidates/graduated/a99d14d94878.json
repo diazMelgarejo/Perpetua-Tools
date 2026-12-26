@@ -1,0 +1,43 @@
+{
+  "id": "a99d14d94878",
+  "key": "manual_a99d14",
+  "name": "manual_a99d14",
+  "claim": "Let a stand-in server listen on the address where the real server listens. The name localhost can mean the IPv6 loopback address while the real server uses IPv4, so the tests pass against a server that does not exist.",
+  "conditions": [
+    "double",
+    "ipv4",
+    "ipv6",
+    "localhost",
+    "test"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:40:09.194438+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:40:09.194438+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:40:09.194438+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:40:09.510732+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Stand-ins on localhost hid that the adapter could reach another program on the same port.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:40:09.194438+00:00"
+      ],
+      "lessons_sha": "fb56351e665f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:40:09.510719+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Stand-ins on localhost hid that the adapter could reach another program on the same port.",
+  "supersedes": null
+}
