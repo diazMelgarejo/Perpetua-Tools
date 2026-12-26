@@ -130,6 +130,45 @@ def test_concurrent_creator_adopts_the_winning_identifier(tmp_path: Path) -> Non
     assert load_or_create_producer_id(id_path, sibling_ids=frozenset()) == winner
 
 
+def _refusing_open(monkeypatch: pytest.MonkeyPatch, refusals: int) -> list[str]:
+    """Make the first ``refusals`` opens of the id file raise PermissionError; return the attempts."""
+    real_open = os.open
+    attempts: list[str] = []
+
+    def fake_open(path, *args, **kwargs):
+        if str(path).endswith(producer_identity.ID_FILE_NAME):
+            attempts.append(str(path))
+            if len(attempts) <= refusals:
+                raise PermissionError(13, "Permission denied")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(producer_identity.os, "open", fake_open)
+    monkeypatch.setattr(producer_identity.time, "sleep", lambda _delay: None)
+    return attempts
+
+
+def test_read_retries_a_briefly_refused_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Windows sharing violation during publication does not lose the identity."""
+    id_path = tmp_path / producer_identity.ID_FILE_NAME
+    stored = "ptp-" + "c" * 32
+    id_path.write_text(stored + "\n", encoding="utf-8")
+    attempts = _refusing_open(monkeypatch, refusals=2)
+
+    assert load_or_create_producer_id(id_path, sibling_ids=frozenset()) == stored
+    assert len(attempts) == 3
+
+
+def test_read_gives_up_on_a_lasting_permission_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The retry is bounded: a real permission problem still surfaces."""
+    id_path = tmp_path / producer_identity.ID_FILE_NAME
+    id_path.write_text("ptp-" + "c" * 32 + "\n", encoding="utf-8")
+    attempts = _refusing_open(monkeypatch, refusals=1000)
+
+    with pytest.raises(PermissionError):
+        load_or_create_producer_id(id_path, sibling_ids=frozenset())
+    assert len(attempts) == len(producer_identity._READ_RETRY_DELAYS) + 1
+
+
 def test_reader_threads_stop_when_creator_fails(tmp_path: Path) -> None:
     """A creator exception cannot strand reader threads in executor shutdown."""
     script = """
@@ -169,7 +208,9 @@ def test_concurrent_readers_never_observe_empty_or_truncated_file(tmp_path: Path
         while not stop:
             if id_path.exists():
                 try:
-                    txt = id_path.read_text(encoding="utf-8")
+                    # The production reader: rejects empty or truncated content and
+                    # tolerates Windows refusing the open during publication.
+                    txt = producer_identity._read_existing(id_path)
                     reader_observations.append(txt)
                 except Exception as exc:
                     errors.append(exc)

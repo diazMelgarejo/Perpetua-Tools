@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,35 +14,67 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "install-openclaw-runtime.sh"
 
 
+def _find_bash() -> str:
+    """/bin/bash where it exists, else Git for Windows' bash; never the WSL launcher in System32."""
+    if Path("/bin/bash").exists():
+        return "/bin/bash"
+    git = shutil.which("git")
+    for root in Path(git).resolve().parents if git else ():
+        # usr/bin, not bin: the bin/ wrapper prepends Git's tool directories to PATH.
+        if (root / "usr" / "bin" / "bash.exe").is_file():
+            return str(root / "usr" / "bin" / "bash.exe")
+    return "/bin/bash"
+
+
+BASH = _find_bash()
+
+
+def _shell_path(path: Path) -> str:
+    """Spell a path for a bash PATH list (Git Bash: C:/x becomes /c/x)."""
+    posix = path.as_posix()
+    return f"/{path.drive[0].lower()}{posix[len(path.drive):]}" if path.drive else posix
+
+
+def _stub(bin_dir: Path, name: str, target: str) -> None:
+    """Forward ``name`` to ``target`` with a script, which needs no symlink privilege."""
+    bin_dir.mkdir(exist_ok=True)
+    stub = bin_dir / name
+    stub.write_text(f'#!/bin/sh\nexec "{target}" "$@"\n', encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+
+
 def _run(home: Path, *args: str, path: str | None = None) -> subprocess.CompletedProcess[str]:
     env = {
         "HOME": str(home),
         "PATH": path if path is not None else "/usr/bin:/bin:/usr/sbin:/sbin",
         "NVM_DIR": str(home / ".nvm"),
     }
+    if sys.platform == "win32":
+        # Native children need SYSTEMROOT, and Python's Path.home() reads USERPROFILE, not HOME.
+        env.update(SYSTEMROOT=os.environ["SYSTEMROOT"], USERPROFILE=str(home))
+        if path is None:
+            # Git Bash ships no python3; macOS and Linux have one in /usr/bin.
+            _stub(home / "py-bin", "python3", Path(sys.executable).as_posix())
+            env["PATH"] = f"{_shell_path(home / 'py-bin')}:{env['PATH']}"
     # Absolute bash so PATH can omit python3 without losing the test runner's shell.
-    return subprocess.run(["/bin/bash", str(SCRIPT), *args], capture_output=True, text=True, env=env)
+    return subprocess.run([BASH, SCRIPT.as_posix(), *args], capture_output=True, text=True, env=env)
 
 
 def _path_without_python(home: Path) -> str:
     """Coreutils-only PATH so `command -v python3` fails while dirname/pwd still work."""
-    import os
-
     bin_dir = home / "path-bin"
-    bin_dir.mkdir(exist_ok=True)
     for name in ("dirname", "pwd", "awk", "basename", "grep", "mkdir", "mv", "cp", "date", "id", "env", "true", "false"):
         for root in ("/usr/bin", "/bin"):
-            src = Path(root) / name
+            # Git Bash's /usr/bin is the directory bash.exe lives in.
+            src = Path(BASH).parent / f"{name}.exe" if sys.platform == "win32" else Path(root) / name
             if src.exists() and os.access(src, os.X_OK):
-                dest = bin_dir / name
-                if not dest.exists():
-                    dest.symlink_to(src)
+                _stub(bin_dir, name, f"{root}/{name}")
                 break
-    return str(bin_dir)
+    return _shell_path(bin_dir)
 
 
 def test_the_script_parses_under_the_macos_system_bash() -> None:
-    assert subprocess.run(["/bin/bash", "-n", str(SCRIPT)], capture_output=True).returncode == 0
+    assert subprocess.run([BASH, "-n", SCRIPT.as_posix()], capture_output=True).returncode == 0
 
 
 def test_check_is_the_default_read_only_and_reports_drift_on_an_empty_home(tmp_path: Path) -> None:

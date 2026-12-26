@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -323,7 +324,9 @@ def test_attest_writes_a_complete_record_from_an_interactive_terminal(policy, tm
     path = pl.attestation_path("wandb-inference")
     record = json.loads(path.read_text())
     assert pl.attestation_status(policy, record, datetime.now(timezone.utc))["ok"] is True
-    assert record["attested_by"] == "operator" and oct(path.stat().st_mode & 0o777) == "0o600"
+    assert record["attested_by"] == "operator"
+    if os.name != "nt":  # Windows has no mode bits; the folder's access list decides there
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
 
 
 def test_attest_refuses_without_a_terminal_and_never_reads_input(tmp_path: Path, monkeypatch, capsys) -> None:
