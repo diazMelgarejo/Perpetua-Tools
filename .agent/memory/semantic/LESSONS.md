@@ -350,6 +350,8 @@
 - [PROVISIONAL] A check before a start does not stop two servers that start together. Let each write its claim, wait a moment, and stop if the claim is no longer its own, before anything boots. Measure such a race with real simultaneous starts before calling it rare.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_bc35e96b672b -->
 - [PROVISIONAL] Handle the close of an HTTP response as well as its end. When the server cuts an answer short, Node emits close without end, and a promise that waits for end never settles.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_f240dca455de -->
 - [PROVISIONAL] Run the linters that CI runs on every changed file before the push, also after a small wording change. A one-line edit after the last lint run cost a second push.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_624ec0017c66 -->
+- Decide who owns a shared folder with a lock the operating system frees on exit, taken before the first write. A liveness probe over HTTP cannot: a slow owner looks dead, and the refused process has already changed files.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_b30106fa8dcc -->
+- Before you stack pull requests on each other's branches, check each workflow's pull_request branches filter. A filter on main skips the checks for a child, and the child still looks green.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_b0fef0a70c63 -->
 
 ### 2026-11
 

@@ -166,8 +166,11 @@ Both are drafts. The adapter needs the AlphaClaw side before a stored password w
 - The adapter checks the program folder and version, then the proof, and sends the password over the
   same connection. Without the proof it sends nothing.
 - AlphaClaw reads only the `.env` in its data folder, so the adapter ignores one in the checkout.
-- AlphaClaw refuses to start while another server uses the data folder. An update starts the new
+- AlphaClaw refuses to start while another server uses the data folder: it holds an exclusive SQLite
+  lock on `alphaclaw.lock` for its whole life (`lesson_b30106fa8dcc`). An update starts the new
   process just before the old one exits, so it waits up to 5 seconds.
+- On macOS and Linux a process drops its own lock when it opens and closes that file again (POSIX
+  `fcntl`). Nothing else in AlphaClaw may open it.
 
 | Dropped design | Why it was dropped | Look again if |
 | --- | --- | --- |
@@ -175,10 +178,10 @@ Both are drafts. The adapter needs the AlphaClaw side before a stored password w
 | Fall back to the settings for an AlphaClaw without the proof | That is the gap the proof closes | Never; type the password |
 | Read the folder from the process list | A relative command line does not show it on Windows | The system reports a process's working folder |
 | Report path and version in `/health` | Any program can claim them, and everyone could read them | Never as proof |
-| A lock file on the data folder | Stale locks after a crash, and rolling updates that share a volume would block | Two containers must be kept apart |
+| A lock file that only exists, or holds a PID | Stale after a crash, and a PID can be reused | Never; the lock used now is one the system frees |
+| Ask the recorded server over HTTP whether it lives (`0217e64`, replaced in `097b9c2`) | A slow owner lost its folder, and the refused start had already written | Owners on several hosts or in containers must be kept apart; then use a service with leases |
 | Stop when the record cannot be written | Breaks deployments that work today; clients already refuse without it | The record becomes needed for more than logins |
 
-Limits: a malicious program of the same user can read the key and `.env`. A server in a container sees
-another address than its client, so the proof does not match. Two servers that open a new data folder
-at the same instant can both stop on AlphaClaw's locked database. macOS, Linux and Docker were not
-tested.
+Limits: a malicious program of the same user can read the key and `.env`. A server in a container
+sees another address than its client, so the proof does not match. The lock covers one host, and a
+server from before it is not noticed. macOS, Linux and Docker were not tested.

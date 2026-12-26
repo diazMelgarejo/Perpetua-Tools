@@ -1,0 +1,44 @@
+{
+  "id": "b30106fa8dcc",
+  "key": "manual_b30106",
+  "name": "manual_b30106",
+  "claim": "Decide who owns a shared folder with a lock the operating system frees on exit, taken before the first write. A liveness probe over HTTP cannot: a slow owner looks dead, and the refused process has already changed files.",
+  "conditions": [
+    "data folder",
+    "liveness probe",
+    "os lock",
+    "ownership",
+    "single instance",
+    "sqlite begin exclusive"
+  ],
+  "evidence_ids": [
+    "2026-12-26T17:10:47.221044+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T17:10:47.221044+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-26T17:10:47.221044+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T17:10:47.677391+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw PR 44 asked the recorded server for a signed proof within 1.5 seconds. A silent but live owner lost the folder, and a refused start had already pruned databases. An exclusive SQLite transaction held for the life of the process fixed both; tests kill a real owner and start real pairs.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-26T17:10:47.221044+00:00"
+      ],
+      "lessons_sha": "d729c3bdfe63"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T17:10:47.677377+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw PR 44 asked the recorded server for a signed proof within 1.5 seconds. A silent but live owner lost the folder, and a refused start had already pruned databases. An exclusive SQLite transaction held for the life of the process fixed both; tests kill a real owner and start real pairs.",
+  "supersedes": null
+}
