@@ -13,19 +13,23 @@ git checkout the file lives in the runtime state directory instead.
 """
 from __future__ import annotations
 
+import functools
 import os
 import re
 import secrets
 import stat
 import subprocess
+import time
 import uuid
 from pathlib import Path
-from typing import Callable, FrozenSet, Optional
+from typing import Callable, FrozenSet, Optional, TypeVar
 
 ID_PREFIX = "ptp-"
 ID_FILE_NAME = "pt-producer-id"
 UNAVAILABLE_PRODUCER_ID = "ptp-unavailable"
 _MAX_ATTEMPTS = 5
+_READ_RETRY_DELAYS = (0.01, 0.02, 0.04, 0.08, 0.16)
+_T = TypeVar("_T")
 _ID_RE = re.compile(r"^ptp-[0-9a-f]{32}$")
 _GIT_LOCATION_ENV = frozenset({
     "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
@@ -47,6 +51,19 @@ def is_opaque_producer_id(value: object) -> bool:
 def _default_token() -> str:
     """Return 128 bits of randomness as 32 lowercase hex characters."""
     return secrets.token_hex(16)
+
+
+def _retry_permission(action: Callable[[], _T]) -> _T:
+    """Run ``action``, retrying briefly on PermissionError before letting it through.
+
+    Windows can refuse to open a file while another process is publishing it.
+    """
+    for delay in _READ_RETRY_DELAYS:
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(delay)
+    return action()
 
 
 def _git_path(flag: str) -> Optional[Path]:
@@ -98,7 +115,7 @@ def sibling_producer_ids(id_path: Path) -> FrozenSet[str]:
         if candidate.resolve() == id_path.resolve():
             continue
         try:
-            value = candidate.read_text(encoding="utf-8").strip()
+            value = _retry_permission(functools.partial(candidate.read_text, encoding="utf-8")).strip()
         except FileNotFoundError:
             continue
         except (OSError, UnicodeError) as exc:
@@ -118,7 +135,7 @@ def _read_existing(id_path: Path, sibling_ids: FrozenSet[str] = frozenset()) -> 
     if not stat.S_ISREG(before.st_mode):
         raise ProducerIdError("producer id must be a regular file, not a symlink")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(str(id_path), flags)
+    fd = _retry_permission(lambda: os.open(str(id_path), flags))
     try:
         opened = os.fstat(fd)
         if not stat.S_ISREG(opened.st_mode) or (before.st_dev, before.st_ino) != (

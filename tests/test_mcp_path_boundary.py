@@ -11,7 +11,7 @@ _NODE_TEST = _REPO / "packages" / "local-agents" / "tests" / "path-boundary.test
 
 
 def test_node_path_boundary_suite_passes() -> None:
-    """Run the canonical JS path-boundary tests (node --test)."""
+    """Run the canonical path-boundary tests (node --test)."""
     assert _NODE_TEST.is_file(), f"missing {_NODE_TEST}"
     proc = subprocess.run(
         ["node", "--test", str(_NODE_TEST)],

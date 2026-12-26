@@ -72,7 +72,7 @@ def _replace(text: str) -> str:
 
 
 def _should_process(path: Path) -> bool:
-    rel = str(path)
+    rel = path.as_posix()  # the skip lists use "/", on Windows too
     # Skip only root-level memory/history files.
     if "/" not in rel and path.name in _SKIP_BASENAMES:
         return False

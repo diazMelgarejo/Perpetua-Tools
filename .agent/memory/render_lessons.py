@@ -62,7 +62,7 @@ def _locked_jsonl(path):
     render lock to sidestep this).
     """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    f = open(path, "a+", encoding="utf-8")
+    f = open(path, "a+", encoding="utf-8", newline="\n")
     try:
         if _HAS_FLOCK:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
@@ -482,7 +482,7 @@ def render_lessons(semantic_dir):
         # reader of LESSONS.md always sees either the old or the new
         # complete content, never a half-written file.
         tmp_path = md_path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(new)
         os.replace(tmp_path, md_path)
 

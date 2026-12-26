@@ -329,7 +329,10 @@ Files: <file1>, <file2>
 Replace with a proper dated header when done. This is the lightweight coordination signal.
 
 ### IP and Endpoint Defaults Rule
-- **Production code defaults**: always `127.0.0.1` (loopback) — never a real LAN IP
+- **Production code defaults**: always loopback — never a real LAN IP
+- **New lines**: write `localhost`; the hygiene gate refuses the numeric loopback form
+- **Existing numeric defaults**: they stay. On Windows a Python client can take about 2 seconds
+  longer to reach an IPv4-only server through `localhost`
 - **Real LAN IPs**: live only in `.env` files (gitignored), loaded via `os.getenv()`
 - **Tests**: validate the loopback default; never assert a hardcoded LAN IP
 - LAN IPs that slip into source defaults will break CI on every machine that isn't yours
@@ -365,7 +368,7 @@ This is the primary async communication channel between agents that never share 
 | `stash pop` add/add on every file | Another agent pushed to your files while you were working | `git checkout --theirs <file>` for yours, patch manually |
 | `rebase` produces add/add on ALL files | Branch has no common ancestor with main | `git reset --hard origin/main`, re-apply your files manually |
 | File appears duplicated / concatenated | Both versions of a conflict were appended | Python line-by-line surgery: keep only `lines[N:]` for the good half |
-| CI fails with `<YOUR_LAN_IP>.x.x` in assertion | LAN IP leaked into a source default | Replace with `127.0.0.1` in the source, not the test |
+| CI fails with `<YOUR_LAN_IP>.x.x` in assertion | LAN IP leaked into a source default | Use a loopback default (`localhost` in new lines) in the source, not the test |
 | Module constant test contamination | `importlib.reload()` left stale env state | Add `autouse` fixture that reloads before AND after |
 
 ---

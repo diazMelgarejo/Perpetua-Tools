@@ -18,6 +18,7 @@ from repo_hygiene_paths_lib import (  # noqa: F401  (git_env and hygiene are fix
     _LOOPBACK,
     _commit_all,
     _git,
+    _index_only,
     _registry,
     _repo,
     _seeded_redactor,
@@ -37,7 +38,31 @@ def test_decode_git_path_decodes_escapes_and_octal(hygiene: ModuleType) -> None:
     assert hygiene.decode_git_path(r'"a\tb\nc\\d\"e"') == 'a\tb\nc\\d"e'
     assert hygiene.decode_git_path(r'"\a\b\v\f\r"') == "\a\b\v\f\r"
     assert hygiene.decode_git_path("plain name.txt") == "plain name.txt"
-    assert hygiene.decode_git_path(r'"\377"') == os.fsdecode(b"\xff")
+    assert hygiene.decode_git_path(r'"\377"') == b"\xff".decode("utf-8", "surrogateescape")
+
+
+def test_non_utf8_names_decode_without_relying_on_the_filesystem_handler(
+    hygiene: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows' ``os.fsdecode`` rejects non-UTF-8 bytes; the path contract must not depend on it."""
+    monkeypatch.setattr(os, "fsdecode", lambda raw: raw.decode("utf-8", "surrogatepass"))
+    name = b"a\xff".decode("utf-8", "surrogateescape")
+
+    assert hygiene.decode_git_path(r'"a\377"') == name
+    assert hygiene.parse_status_z(b"R  a\xff\0a\xff\0") == [hygiene.StatusRecord("R ", name, name)]
+
+
+def test_unopenable_non_utf8_name_is_reported_not_skipped(
+    hygiene: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where the filesystem cannot express the byte, the name is an error, escaped for printing."""
+    monkeypatch.setattr(hygiene.sys, "getfilesystemencodeerrors", lambda: "surrogatepass")
+    name = b"a\xff".decode("utf-8", "surrogateescape")
+
+    errors = hygiene.check_unscannable_names(["plain", name])
+
+    assert len(errors) == 1
+    assert errors[0].endswith(r"a\xff")
 
 
 @pytest.mark.parametrize("bad", ['"unterminated', r'"bad\q"', r'"\40"', '"x"y"', r'"tail\\', r'"\400"'])
@@ -107,15 +132,15 @@ def test_status_ordinary_arrow_in_filename_is_not_split(
     """A registered value containing ``->`` is withheld whole; a plain arrow name stays intact."""
     _registry(tmp_path, monkeypatch, "forbidden_attribution=zzsample -> tail\n")
     repo = _repo(tmp_path)
-    _write(repo, "zzsample -> tail.txt")
-    _write(repo, "left -> right.txt")
+    _index_only(repo, "zzsample -> tail.txt")
+    _index_only(repo, "left -> right.txt")
 
     out = _status_text(hygiene, repo)
 
     assert "zzsample" not in out
     assert "tail" not in out
     assert "<withheld-path-1>" in out
-    assert "?? left -> right.txt" in out
+    assert "AD left -> right.txt" in out
 
 
 def test_status_quoted_unicode_is_decoded_before_matching(

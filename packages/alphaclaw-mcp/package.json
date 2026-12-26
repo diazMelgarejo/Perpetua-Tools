@@ -1,23 +1,22 @@
 {
   "name": "@diazmelgarejo/alphaclaw-mcp",
   "version": "0.9.16.9",
+  "private": true,
   "description": "TypeScript MCP server — 14 custom tools from diazMelgarejo/AlphaClaw v0.9.16.9 (none in upstream chrysb/alphaclaw:main)",
-  "main": "build/index.js",
+  "main": "src/index.ts",
   "exports": {
-    ".": "./build/index.js"
+    ".": "./src/index.ts"
   },
   "bin": {
-    "alphaclaw-mcp": "build/index.js"
+    "alphaclaw-mcp": "src/index.ts"
   },
   "type": "module",
   "scripts": {
-    "build": "tsc",
-    "start": "node build/index.js",
-    "dev": "tsx src/index.ts",
-    "test": "npm run build && node --test tests/mcp-profiles.test.mjs"
+    "start": "node src/index.ts",
+    "typecheck": "tsc",
+    "test": "tsc && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "@diazmelgarejo/alphaclaw-adapter": "file:../alphaclaw-adapter",
     "@hono/node-server": "2.1.6",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "fast-uri": "3.1.9",
@@ -25,10 +24,12 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.20",
-    "tsx": "^4.22.4",
     "typescript": "^5.9.3"
   },
   "overrides": {
     "qs": "6.16.1"
+  },
+  "engines": {
+    "node": ">=24.22.1 <25 || >=26.12.1"
   }
 }

@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Any base: a stacked pull request targets its parent branch, and needs the same checks.
   pull_request:
-    branches: [main]
 
 jobs:
   git-hygiene:
@@ -298,6 +298,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+
+      # tests/test_mcp_path_boundary.py runs TypeScript with Node.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
 
       - name: Install dependencies
         run: |

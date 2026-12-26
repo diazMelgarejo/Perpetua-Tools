@@ -98,6 +98,21 @@ def test_needs_rebuild_true_when_indexed_file_deleted(monkeypatch, tmp_path):
     assert mod.needs_rebuild() is True
 
 
+def test_index_with_old_backslash_rows_is_rebuilt_without_duplicates(monkeypatch, tmp_path):
+    """Rows stored with Windows separators are replaced, not kept beside the new ones."""
+    mod, memory_dir = _load_module(monkeypatch, tmp_path)
+    (memory_dir / "semantic").mkdir()
+    (memory_dir / "semantic" / "a.md").write_text("hello", encoding="utf-8")
+    _build_index(mod, ["semantic\\a.md"])
+    time.sleep(0.01)
+    mod.INDEX_PATH.touch()
+    assert mod.needs_rebuild() is True
+    mod.build_index()
+    with sqlite3.connect(mod.INDEX_PATH) as conn:
+        assert [row[0] for row in conn.execute("SELECT filename FROM memories")] == ["semantic/a.md"]
+    assert mod.needs_rebuild() is False
+
+
 def test_needs_rebuild_true_when_filesystem_file_never_indexed(monkeypatch, tmp_path):
     """current - indexed: regression case for the CR fix.
 

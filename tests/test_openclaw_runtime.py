@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import plistlib
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -73,6 +73,37 @@ def _paths(home: Path) -> rt.Paths:
     return rt.Paths.under(home)
 
 
+def _can_symlink(directory: Path) -> bool:
+    probe = directory / "symlink-probe"
+    try:
+        probe.symlink_to(directory, target_is_directory=True)
+    except OSError:
+        return False
+    probe.unlink()
+    return True
+
+
+def _fake_launchd_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    if not hasattr(rt.os, "getuid"):  # launchd domains are keyed by uid, which Windows lacks
+        monkeypatch.setattr(rt.os, "getuid", lambda: 501, raising=False)
+
+
+@pytest.fixture
+def symlinks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests that assert on the stable link itself."""
+    if not _can_symlink(tmp_path):
+        pytest.skip("this account may not create symbolic links, and the stable node link is one")
+    _fake_launchd_user(monkeypatch)
+
+
+@pytest.fixture
+def reload_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests of the launchd reload: they assert nothing about the link, so stub it if it cannot be made."""
+    if not _can_symlink(tmp_path):
+        monkeypatch.setattr(rt, "_atomic_symlink", lambda target, link: None)
+    _fake_launchd_user(monkeypatch)
+
+
 @pytest.mark.parametrize(("raw", "ok"), [("24.22.1", True), ("24.22.3", True), ("24.22.0", False), ("24.14.1", False),
                                           ("25.0.0", False), ("26.12.1", True), ("26.13.0", True), ("22.22.2", False)])
 def test_engines_range_matches_the_alphaclaw_and_openclaw_requirement(raw: str, ok: bool) -> None:
@@ -103,12 +134,25 @@ def test_plist_arguments_lose_every_version_literal_and_rewriting_twice_changes_
     assert not any("/versions/node/v" in a for a in once) and rt.rewrite_arguments(once, link, nvm) == once
 
 
-def test_a_fresh_install_reports_drift_and_apply_fixes_it_idempotently(tmp_path: Path) -> None:
+def test_backslash_arguments_under_a_windows_nvm_root_are_rewritten() -> None:
+    nvm = PureWindowsPath("C:/h/.nvm/versions/node")
+    link = PureWindowsPath("C:/h/.local/share/openclaw-node")
+    node = str(nvm / "v24.22.3" / "bin" / "node")
+    assert rt.rewrite_arguments([node, "gateway"], link, nvm) == [f"{link}/bin/node", "gateway"]
+
+
+def test_a_fresh_install_reports_drift(tmp_path: Path) -> None:
+    _plist(tmp_path, _node(tmp_path, "24.22.3"))
+    _pin(tmp_path)
+    assert {f.code for f in rt.inspect(_paths(tmp_path))} == {"link-missing", "plist-hardwired"}
+
+
+@pytest.mark.usefixtures("symlinks")
+def test_apply_fixes_a_fresh_install_idempotently(tmp_path: Path) -> None:
     prefix = _node(tmp_path, "24.22.3")
     plist = _plist(tmp_path, prefix)
     _pin(tmp_path)
     paths, fake = _paths(tmp_path), Fake()
-    assert {f.code for f in rt.inspect(paths)} == {"link-missing", "plist-hardwired"}
     rt.apply(paths, run=fake.run, probe=fake.probe)
     assert paths.link.is_symlink() and paths.link.resolve() == prefix.resolve()
     args = plistlib.loads(plist.read_bytes())["ProgramArguments"]
@@ -119,6 +163,7 @@ def test_a_fresh_install_reports_drift_and_apply_fixes_it_idempotently(tmp_path:
     assert len(fake.calls) == before, "an already-correct install must not reload the service"
 
 
+@pytest.mark.usefixtures("symlinks")
 def test_a_node_upgrade_is_one_repoint_and_one_reload(tmp_path: Path) -> None:
     old = _node(tmp_path, "24.22.3")
     _plist(tmp_path, old)
@@ -133,6 +178,7 @@ def test_a_node_upgrade_is_one_repoint_and_one_reload(tmp_path: Path) -> None:
     assert rt.inspect(paths) == []
 
 
+@pytest.mark.usefixtures("symlinks")
 def test_removing_the_linked_node_is_reported_as_a_dangling_link(tmp_path: Path) -> None:
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
@@ -154,6 +200,7 @@ def test_apply_touches_nothing_when_no_node_satisfies_the_pinned_openclaw(tmp_pa
     assert plist.read_bytes() == before and fake.calls == [] and not paths.link.exists()
 
 
+@pytest.mark.usefixtures("reload_only")
 def test_a_bootstrap_that_fails_while_the_old_service_is_torn_down_is_retried(tmp_path: Path) -> None:
     """Regression 2026-11-25: bootout is asynchronous, so the first bootstrap can fail; it must be retried."""
     prefix = _node(tmp_path, "24.22.3")
@@ -164,6 +211,7 @@ def test_a_bootstrap_that_fails_while_the_old_service_is_torn_down_is_retried(tm
     assert fake.count("bootstrap") == 3 and fake.loaded
 
 
+@pytest.mark.usefixtures("reload_only")
 def test_a_bootstrap_that_never_succeeds_is_an_error_that_says_the_service_is_unloaded(tmp_path: Path) -> None:
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
@@ -173,6 +221,7 @@ def test_a_bootstrap_that_never_succeeds_is_an_error_that_says_the_service_is_un
         rt.apply(paths, run=fake.run, probe=fake.probe, retry_delay=0)
 
 
+@pytest.mark.usefixtures("reload_only")
 def test_the_probe_is_not_trusted_until_the_old_service_has_released_the_port(tmp_path: Path) -> None:
     """Regression 2026-11-25: a probe taken before the old process died passed and hid an unloaded service."""
     prefix = _node(tmp_path, "24.22.3")
@@ -195,6 +244,7 @@ def test_the_probe_is_not_trusted_until_the_old_service_has_released_the_port(tm
     assert order.index("bootout") < order.index("probe:False") < order.index("bootstrap") < order.index("probe:True")
 
 
+@pytest.mark.usefixtures("reload_only")
 def test_a_gateway_that_does_not_answer_after_the_reload_is_an_error(tmp_path: Path) -> None:
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
@@ -228,12 +278,18 @@ def test_bootstrap_step_reports_drift_without_raising_or_changing_anything(
     assert capsys.readouterr().out == "", "no launch agent exists off macOS, so the step stays silent"
 
 
-def test_cli_check_exits_nonzero_on_drift_and_zero_when_clean(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_check_exits_nonzero_on_drift(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
     _pin(tmp_path)
     assert rt.main(["--check", "--home", str(tmp_path)]) == 1
     assert "plist-hardwired" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("symlinks")
+def test_cli_check_exits_zero_when_clean(tmp_path: Path) -> None:
+    _plist(tmp_path, _node(tmp_path, "24.22.3"))
+    _pin(tmp_path)
     rt.apply(_paths(tmp_path), run=Fake().run, probe=Fake().probe)
     assert rt.main(["--check", "--home", str(tmp_path)]) == 0
 
@@ -285,6 +341,7 @@ def test_homebrew_node_alias_is_rewritten_to_link(tmp_path: Path) -> None:
     assert rewritten == ["/bin/sh", "/path/wrapper.sh", f"{link}/bin/node", "--max-old-space-size=8192", "gateway"]
 
 
+@pytest.mark.usefixtures("symlinks")
 def test_apply_reloads_when_service_is_unloaded_despite_consistent_files(tmp_path: Path) -> None:
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
