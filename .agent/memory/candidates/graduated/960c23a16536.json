@@ -1,0 +1,43 @@
+{
+  "id": "960c23a16536",
+  "key": "manual_960c23",
+  "name": "manual_960c23",
+  "claim": "End an upward directory search when dirname stops changing the path, not only at the root slash: a Windows drive path never reaches it and the search loops forever.",
+  "conditions": [
+    "dirname",
+    "loop",
+    "root",
+    "search",
+    "windows"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:20:14.502325+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:20:14.502325+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:20:14.502325+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:20:14.896408+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama_git_root hung on Windows when Bash inherited a drive-letter PWD, because dirname settled on a dot; comparing each parent with its child ends the search on every platform.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:20:14.502325+00:00"
+      ],
+      "lessons_sha": "ec2587b8ac83"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:20:14.896395+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama_git_root hung on Windows when Bash inherited a drive-letter PWD, because dirname settled on a dot; comparing each parent with its child ends the search on every platform.",
+  "supersedes": null
+}

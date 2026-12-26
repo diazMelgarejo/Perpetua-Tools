@@ -1,0 +1,42 @@
+{
+  "id": "ced7319d9ac6",
+  "key": "manual_ced731",
+  "name": "manual_ced731",
+  "claim": "A hook that reads JSON from stdin must read bytes and decode them as UTF-8; a crash must not let a denied command through.",
+  "conditions": [
+    "Windows",
+    "fail open",
+    "hook stdin",
+    "locale encoding"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:02:19.482139+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:02:19.482139+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:02:19.482139+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:02:19.749017+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "With the Windows locale encoding one unusual byte crashed the hook with exit 1, which the harness treats as non-blocking. Evidence: audit of the orama-system skills on 2026-12-25.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:02:19.482139+00:00"
+      ],
+      "lessons_sha": "ae06a990a008"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:02:19.749006+00:00",
+  "reviewer": "learn.py",
+  "rationale": "With the Windows locale encoding one unusual byte crashed the hook with exit 1, which the harness treats as non-blocking. Evidence: audit of the orama-system skills on 2026-12-25.",
+  "supersedes": null
+}

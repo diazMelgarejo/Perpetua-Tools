@@ -1,0 +1,42 @@
+{
+  "id": "ccccbc882e6e",
+  "key": "manual_ccccbc",
+  "name": "manual_ccccbc",
+  "claim": "Before you send a plan to review, run its key commands once on a throwaway repository and feed each output into the next step. A wrong type between two tools is invisible in prose.",
+  "conditions": [
+    "design plan",
+    "git merge-tree",
+    "plan review",
+    "tool chain"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:39.980922+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:39.980922+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:39.980922+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:40.293593+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The plan passed the tree id from git merge-tree to a checker that accepts only commits, so every pull request would have failed. Two reviewers found it; one command would have. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:39.980922+00:00"
+      ],
+      "lessons_sha": "8ac92b9e1099"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:40.293581+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The plan passed the tree id from git merge-tree to a checker that accepts only commits, so every pull request would have failed. Two reviewers found it; one command would have. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+  "supersedes": null
+}

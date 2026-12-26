@@ -1,0 +1,44 @@
+{
+  "id": "fad8fa98d943",
+  "key": "manual_fad8fa",
+  "name": "manual_fad8fa",
+  "claim": "To judge whether two commits carry the same files after a history rewrite, compare their trees and not their ancestry. Resolve each revision to a full commit id and use git --no-replace-objects so a local replace ref cannot change the verdict.",
+  "conditions": [
+    "drift",
+    "git",
+    "guard",
+    "history-rewrite",
+    "replace-objects",
+    "tree"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:36.364243+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:36.364243+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:36.364243+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:36.667615+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The harness drift guard refused a rewritten branch with identical files, and a replace ref could have hidden a runtime change.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:36.364243+00:00"
+      ],
+      "lessons_sha": "437a044de4ce"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:36.667605+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The harness drift guard refused a rewritten branch with identical files, and a replace ref could have hidden a runtime change.",
+  "supersedes": null
+}

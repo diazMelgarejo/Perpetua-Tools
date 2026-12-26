@@ -1,0 +1,41 @@
+{
+  "id": "9b4dc57db6ab",
+  "key": "manual_9b4dc5",
+  "name": "manual_9b4dc5",
+  "claim": "Record the port next to the PID in a PID file, and signal the recorded process only if the expected service still answers on that port. Refusing is better than killing the wrong process. Do not require an in-memory token instead: the file exists so that a later process can stop what an earlier one started.",
+  "conditions": [
+    "PID file",
+    "process lifecycle",
+    "stop server"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:04.260059+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:04.260059+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:04.260059+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:04.532176+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: two adapters shared one PID file and one stopped the other's server. A proposed handle-token design was dropped because it would end stopping across processes.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:04.260059+00:00"
+      ],
+      "lessons_sha": "9e2628e4f7d0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:04.532165+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: two adapters shared one PID file and one stopped the other's server. A proposed handle-token design was dropped because it would end stopping across processes.",
+  "supersedes": null
+}

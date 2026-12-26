@@ -1,0 +1,42 @@
+{
+  "id": "17a45cbd7c8a",
+  "key": "manual_17a45c",
+  "name": "manual_17a45c",
+  "claim": "Take the port for a stored password from the same file as the password. A general setting that overrides it can send the password to another server on the same machine, and a health answer does not show which installation answered.",
+  "conditions": [
+    "credential binding",
+    "environment override",
+    "stored password",
+    "two local servers"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:49.161337+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:49.161337+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:49.161337+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:49.517526+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Open review finding on PR 547 at 6075028d: ALPHACLAW_PORT wins over the PORT beside the password. Not fixed when this was recorded. Extends lesson_55c0ed788971.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:49.161337+00:00"
+      ],
+      "lessons_sha": "540ac6d43dd4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:49.517514+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Open review finding on PR 547 at 6075028d: ALPHACLAW_PORT wins over the PORT beside the password. Not fixed when this was recorded. Extends lesson_55c0ed788971.",
+  "supersedes": null
+}

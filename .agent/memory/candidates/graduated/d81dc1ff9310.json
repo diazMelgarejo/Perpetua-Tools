@@ -1,0 +1,42 @@
+{
+  "id": "d81dc1ff9310",
+  "key": "manual_d81dc1",
+  "name": "manual_d81dc1",
+  "claim": "Never let a redacted view be written back: when a save replaces the whole list, refuse any entry whose value is the redaction placeholder and name it.",
+  "conditions": [
+    "read-modify-write",
+    "redaction",
+    "replace-all endpoint",
+    "secrets"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:42.319159+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:42.319159+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:42.319159+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:42.629199+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The environment endpoint replaces the full list, so reading, editing and saving a redacted copy would have destroyed the real secrets. Evidence: Perpetua-Tools 83c8a62a, putEnv.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:42.319159+00:00"
+      ],
+      "lessons_sha": "4f4a0838e0ac"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:42.629189+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The environment endpoint replaces the full list, so reading, editing and saving a redacted copy would have destroyed the real secrets. Evidence: Perpetua-Tools 83c8a62a, putEnv.",
+  "supersedes": null
+}

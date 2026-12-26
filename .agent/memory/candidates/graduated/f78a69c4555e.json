@@ -1,0 +1,44 @@
+{
+  "id": "f78a69c4555e",
+  "key": "manual_f78a69",
+  "name": "manual_f78a69",
+  "claim": "An operator approval must be bound to a record that can no longer change. Show and review only the committed row, never a file or queue entry that another process can still replace, and require its id in the approval.",
+  "conditions": [
+    "approval",
+    "immutable record",
+    "operator review",
+    "race between processes",
+    "repeated rejection",
+    "time of check"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:19:16.944806+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:19:16.944806+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:19:16.944806+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:19:17.235741+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Reviews rejected three designs in a row because each let an operator read a spool file that a late process could swap. Showing only the unique audit row removed the whole class and let a no-replace file publisher be deleted. After repeated rejections in one area, change the design and do not patch again (PR 111, draft). Evidence: oramasys 3835b1f; test_ic25_a_late_process_cannot_change_what_the_operator_reviews.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:19:16.944806+00:00"
+      ],
+      "lessons_sha": "a72b7b56d78f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:19:17.235741+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Reviews rejected three designs in a row because each let an operator read a spool file that a late process could swap. Showing only the unique audit row removed the whole class and let a no-replace file publisher be deleted. After repeated rejections in one area, change the design and do not patch again (PR 111, draft). Evidence: oramasys 3835b1f; test_ic25_a_late_process_cannot_change_what_the_operator_reviews.",
+  "supersedes": null
+}

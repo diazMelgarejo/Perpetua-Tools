@@ -1,0 +1,42 @@
+{
+  "id": "f6ddbada4d80",
+  "key": "manual_f6ddba",
+  "name": "manual_f6ddba",
+  "claim": "After publishing a file by hard link, retry removing the temporary name once if the save itself succeeded, and do not turn a failed cleanup into a failed save.",
+  "conditions": [
+    "atomic publish",
+    "cleanup failure",
+    "hard link",
+    "temporary file"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:41.721937+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:41.721937+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:41.721937+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:42.020234+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A second name left behind breaks a later check that allows one link only, while the record was already durable. Evidence: oramasys ebe1525, test_ic25_a_saved_record_leaves_no_temporary_name.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:41.721937+00:00"
+      ],
+      "lessons_sha": "b81da7089abc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:42.020222+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A second name left behind breaks a later check that allows one link only, while the record was already durable. Evidence: oramasys ebe1525, test_ic25_a_saved_record_leaves_no_temporary_name.",
+  "supersedes": null
+}

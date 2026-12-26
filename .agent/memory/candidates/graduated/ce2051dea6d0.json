@@ -1,0 +1,41 @@
+{
+  "id": "ce2051dea6d0",
+  "key": "manual_ce2051",
+  "name": "manual_ce2051",
+  "claim": "A setup script that finds an existing registration must check what it points to, not only that the name exists. For a stale entry print the repair commands and change nothing: removing and adding again can rewrite a tracked file and drop the env settings. Never print the entry itself, since it can hold secrets.",
+  "conditions": [
+    "MCP registration",
+    "setup script",
+    "stale entry"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:07.250891+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:07.250891+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:07.250891+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:07.527238+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: the Xcode repair script accepted an entry for a deleted JavaScript server. The first design, remove and add again, would have rewritten the tracked project file.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:07.250891+00:00"
+      ],
+      "lessons_sha": "255077ea18a6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:07.527226+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: the Xcode repair script accepted an entry for a deleted JavaScript server. The first design, remove and add again, would have rewritten the tracked project file.",
+  "supersedes": null
+}

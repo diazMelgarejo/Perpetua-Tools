@@ -1,0 +1,43 @@
+{
+  "id": "b83b2934ee9b",
+  "key": "manual_b83b29",
+  "name": "manual_b83b29",
+  "claim": "Keeping a conflicting record in a rejected folder does not make it reviewable. Import it under the next free number, keep its original id with it, and let it wait for its own review.",
+  "conditions": [
+    "conflict",
+    "quarantine",
+    "rejected",
+    "renumber",
+    "review"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:33.881323+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:33.881323+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:33.881323+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:34.183234+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A different record with an already audited shared id sat in rejected where no operator lookup showed it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:33.881323+00:00"
+      ],
+      "lessons_sha": "3d64c1bc8e71"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:34.183224+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A different record with an already audited shared id sat in rejected where no operator lookup showed it.",
+  "supersedes": null
+}

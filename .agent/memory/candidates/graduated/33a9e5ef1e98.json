@@ -1,0 +1,42 @@
+{
+  "id": "33a9e5ef1e98",
+  "key": "manual_33a9e5",
+  "name": "manual_33a9e5",
+  "claim": "When an id is numbered per store, a restore can bring in records from any later number. Let the audit rows decide what still waits, and do not keep or repair a separate counter.",
+  "conditions": [
+    "backup restore",
+    "deterministic event id",
+    "review counter",
+    "supersession"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:19.521567+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:19.521567+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:19.521567+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:34.387821+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Replaces the counter recovery advice: it stopped after 1000 steps, and a counter moved back showed reviewed records again. Evidence: oramasys 813e129 replaces 79815e7.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:19.521567+00:00"
+      ],
+      "lessons_sha": "379e4677aecb"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:34.387809+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Replaces the counter recovery advice: it stopped after 1000 steps, and a counter moved back showed reviewed records again. Evidence: oramasys 813e129 replaces 79815e7.",
+  "supersedes": "lesson_7ad912653bdb"
+}

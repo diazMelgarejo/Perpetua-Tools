@@ -1,0 +1,44 @@
+{
+  "id": "82570a886d23",
+  "key": "manual_82570a",
+  "name": "manual_82570a",
+  "claim": "When SQLite contention is slow but each transaction is fast, suspect the busy handler's sleep-and-poll, especially at the default Windows timer resolution. Vary only the timer to confirm; for same-process callers, queue in front of both reads and writes.",
+  "conditions": [
+    "busy_timeout",
+    "contention",
+    "p95",
+    "slow lock wait",
+    "sqlite",
+    "windows timer"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:04.448362+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:04.448362+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:04.448362+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:04.730854+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "8 senders, 256 events, one run each: p95 139.27 ms unchanged, 35.84 with 1 ms timer only, 88.83 queueing writes only, 30.35 queueing prewarm read and write (oramasys replay doc section 9, PR 109). Diagnostic only; separate processes still poll. Evidence: oramasys oramasys PR 109 docs/closure/c6-windows-baseline-replay.md section 9; oramasys 5cb4dfc (PR 110 draft).",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:04.448362+00:00"
+      ],
+      "lessons_sha": "52c53012cf3f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:04.730854+00:00",
+  "reviewer": "learn.py",
+  "rationale": "8 senders, 256 events, one run each: p95 139.27 ms unchanged, 35.84 with 1 ms timer only, 88.83 queueing writes only, 30.35 queueing prewarm read and write (oramasys replay doc section 9, PR 109). Diagnostic only; separate processes still poll. Evidence: oramasys oramasys PR 109 docs/closure/c6-windows-baseline-replay.md section 9; oramasys 5cb4dfc (PR 110 draft).",
+  "supersedes": null
+}

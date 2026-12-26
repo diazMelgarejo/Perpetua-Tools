@@ -1,0 +1,43 @@
+{
+  "id": "768bcd1ab528",
+  "key": "manual_768bcd",
+  "name": "manual_768bcd",
+  "claim": "The job that a ruleset requires must run with if: always() and test each needed result by name. A skipped required job counts as success, and a job whose dependency failed is skipped.",
+  "conditions": [
+    "GitHub Actions",
+    "if: always()",
+    "needs",
+    "required status check",
+    "skipped job"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:38.268114+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:38.268114+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:38.268114+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:38.568468+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "GitHub documents success, skipped and neutral as passing; a check that never reports blocks instead. All 100 result combinations are tested and only two pass. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:38.268114+00:00"
+      ],
+      "lessons_sha": "9e280d7f5b1a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:38.568457+00:00",
+  "reviewer": "learn.py",
+  "rationale": "GitHub documents success, skipped and neutral as passing; a check that never reports blocks instead. All 100 result combinations are tested and only two pass. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+  "supersedes": null
+}

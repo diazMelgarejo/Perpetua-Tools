@@ -1,0 +1,44 @@
+{
+  "id": "55794d62c30b",
+  "key": "manual_55794d",
+  "name": "manual_55794d",
+  "claim": "When the host rewrote your PR branch, fetch and compare trees before doing anything. If your old tip and the new remote tip have the same tree, keep a backup branch and move the clean worktree to the remote head; do not merge or push the old commits back.",
+  "conditions": [
+    "backup branch",
+    "rebase on host",
+    "remote branch rewritten",
+    "reset --keep",
+    "same tree",
+    "stale local branch"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:19:17.502371+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:19:17.502371+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:19:17.502371+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:19:17.769103+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On 2026-12-24 a stack of four PRs was rewritten on the host. PR 111's new tip 0c73d60 had the same tree as local 948c7da, so the worktree was moved with git reset --keep after a backup branch. Pushing the old commits would have needed force or duplicated them. Different trees need a diff first. Evidence: oramasys 948c7da; 0c73d60; PR 111 head_ref_force_pushed event 2026-12-24T12:50:35Z.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:19:17.502371+00:00"
+      ],
+      "lessons_sha": "17918c2112ac"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:19:17.769103+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On 2026-12-24 a stack of four PRs was rewritten on the host. PR 111's new tip 0c73d60 had the same tree as local 948c7da, so the worktree was moved with git reset --keep after a backup branch. Pushing the old commits would have needed force or duplicated them. Different trees need a diff first. Evidence: oramasys 948c7da; 0c73d60; PR 111 head_ref_force_pushed event 2026-12-24T12:50:35Z.",
+  "supersedes": null
+}

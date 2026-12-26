@@ -1,0 +1,43 @@
+{
+  "id": "6af432f25e4b",
+  "key": "manual_6af432",
+  "name": "manual_6af432",
+  "claim": "When making a tool lookup portable, keep the old lookup first and add the new one only as its fallback. On macOS keep /bin/bash ahead of any Bash found on PATH.",
+  "conditions": [
+    "Bash 3.2",
+    "PATH first",
+    "find bash",
+    "macOS /bin/bash",
+    "portable tool lookup"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:48:24.941729+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:48:24.941729+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:48:24.941729+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:48:25.213407+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A PATH-first lookup picks a newer Bash and hides Bash 3.2 problems; the reviewer asked only for the case where the old location is absent. Evidence: orama-system PR 550, review 6507218595.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:48:24.941729+00:00"
+      ],
+      "lessons_sha": "64d25157ef4a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:48:25.213397+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A PATH-first lookup picks a newer Bash and hides Bash 3.2 problems; the reviewer asked only for the case where the old location is absent. Evidence: orama-system PR 550, review 6507218595.",
+  "supersedes": null
+}

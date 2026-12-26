@@ -1,0 +1,44 @@
+{
+  "id": "f05aef6f6c1e",
+  "key": "manual_f05aef",
+  "name": "manual_f05aef",
+  "claim": "To keep exactly one row across processes, give the event a deterministic id and let the database's unique index drop the copies. Do not try to make the file step exclusive with existence checks, no-replace renames or an in-process lock.",
+  "conditions": [
+    "deterministic event id",
+    "exactly once",
+    "idempotent import",
+    "no-replace rename",
+    "several processes",
+    "unique index"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:22:56.401760+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:22:56.401760+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:22:56.401760+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:22:56.669118+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "In PR 111 the first designs guarded the spool file. A lock covers one process only, and a no-replace publish succeeds again once another process has imported and deleted the file. The accepted design lets each process save a copy and relies on the unique event id in audit, so duplicates are harmless. Evidence: oramasys 3835b1f; test_ic25_two_instances_in_one_process_save_one_file; test_ic25_a_late_process_cannot_change_what_the_operator_reviews.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:22:56.401760+00:00"
+      ],
+      "lessons_sha": "e4bdcd162de2"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:22:56.669118+00:00",
+  "reviewer": "learn.py",
+  "rationale": "In PR 111 the first designs guarded the spool file. A lock covers one process only, and a no-replace publish succeeds again once another process has imported and deleted the file. The accepted design lets each process save a copy and relies on the unique event id in audit, so duplicates are harmless. Evidence: oramasys 3835b1f; test_ic25_two_instances_in_one_process_save_one_file; test_ic25_a_late_process_cannot_change_what_the_operator_reviews.",
+  "supersedes": null
+}

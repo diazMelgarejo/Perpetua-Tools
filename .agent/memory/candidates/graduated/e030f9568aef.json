@@ -1,0 +1,44 @@
+{
+  "id": "e030f9568aef",
+  "key": "manual_e030f9",
+  "name": "manual_e030f9",
+  "claim": "A test double that counts os.lstat calls must stub os.path.islink and os.path.isjunction, because these probes call lstat on some platforms and Python versions.",
+  "conditions": [
+    "call count",
+    "isjunction",
+    "lstat",
+    "monkeypatch",
+    "python 3.12",
+    "test double"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:18.054308+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:18.054308+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:18.054308+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:18.345787+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On Windows, CPython 3.12 implements isjunction with os.lstat, so scripted-lstat tests failed on hosted 3.12 only; 3.11 has no isjunction and 3.13+ uses a builtin. Stubbing the probes made CI clean (cd54c24). Extends lesson_cfe54bda1894 (raising=False). Evidence: oramasys cd54c24; src/tests/test_private_store.py::_stub_link_probes.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:18.054308+00:00"
+      ],
+      "lessons_sha": "7763b98c5a52"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:18.345787+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On Windows, CPython 3.12 implements isjunction with os.lstat, so scripted-lstat tests failed on hosted 3.12 only; 3.11 has no isjunction and 3.13+ uses a builtin. Stubbing the probes made CI clean (cd54c24). Extends lesson_cfe54bda1894 (raising=False). Evidence: oramasys cd54c24; src/tests/test_private_store.py::_stub_link_probes.",
+  "supersedes": null
+}

@@ -1,0 +1,44 @@
+{
+  "id": "50f437e472c7",
+  "key": "manual_50f437",
+  "name": "manual_50f437",
+  "claim": "A test mode that injects data (headers, tokens, context) must pass it to the public entry point and let production code decide when to read it. Never patch the parser or other step whose order or checks are under test.",
+  "conditions": [
+    "check order",
+    "full suite variant",
+    "lying test",
+    "monkeypatch",
+    "test harness",
+    "test mode"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:09.643099+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:09.643099+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:09.643099+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:09.916252+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A header-mode harness patched the body parser, so the header was validated before the transport check while production had been changed to do it after. A read-only second-model review found it; the fix patches ControllerService.submit (8167f4a, f7a6df6, PR 108 draft). Extends lesson_f790c519b43d. The new test failed on the old harness (one validator call before the refusal, not zero) and passes now. Evidence: oramasys f7a6df6 src/tests/orchestrator_controller/harness.py; f7a6df6 test_ic29.py::test_header_mode_submits_through_the_real_check_order; 8167f4a.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:09.643099+00:00"
+      ],
+      "lessons_sha": "00bf060d9b17"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:09.916252+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A header-mode harness patched the body parser, so the header was validated before the transport check while production had been changed to do it after. A read-only second-model review found it; the fix patches ControllerService.submit (8167f4a, f7a6df6, PR 108 draft). Extends lesson_f790c519b43d. The new test failed on the old harness (one validator call before the refusal, not zero) and passes now. Evidence: oramasys f7a6df6 src/tests/orchestrator_controller/harness.py; f7a6df6 test_ic29.py::test_header_mode_submits_through_the_real_check_order; 8167f4a.",
+  "supersedes": null
+}

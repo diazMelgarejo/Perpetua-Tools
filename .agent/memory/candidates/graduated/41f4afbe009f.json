@@ -1,0 +1,43 @@
+{
+  "id": "41f4afbe009f",
+  "key": "manual_41f4af",
+  "name": "manual_41f4af",
+  "claim": "Escape a value at the output boundary; do not rewrite the value to make the output format accept it.",
+  "conditions": [
+    "backslash to slash",
+    "escape JSON",
+    "output boundary",
+    "rewrite value",
+    "shell JSON output"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:48:24.412056+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:48:24.412056+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:48:24.412056+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:48:24.689552+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Turning backslashes into slashes to keep JSON valid changed which program was run on POSIX. Evidence: orama-system PR 550, review 6507218595.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:48:24.412056+00:00"
+      ],
+      "lessons_sha": "0e59be78f754"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:48:24.689543+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Turning backslashes into slashes to keep JSON valid changed which program was run on POSIX. Evidence: orama-system PR 550, review 6507218595.",
+  "supersedes": null
+}

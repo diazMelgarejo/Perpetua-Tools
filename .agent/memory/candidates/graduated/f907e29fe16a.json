@@ -1,0 +1,41 @@
+{
+  "id": "f907e29fe16a",
+  "key": "manual_f907e2",
+  "name": "manual_f907e2",
+  "claim": "When several calls on one session are refused with 401, let them share one renewal login and retry each once. Forget the password only when the server refuses it, not after a dropped connection or a 5xx. Never replay a call whose caller has logged out or moved to another server, and do not take a cookie sent with a refusal for a new session.",
+  "conditions": [
+    "401 retry",
+    "login",
+    "session renewal"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:03.248806+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:03.248806+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:03.248806+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:03.528616+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: parallel 401s failed, one dropped connection lost the password, and a restart meant for A ran on B. The cookie case was found while reviewing the fix and has its own test.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:03.248806+00:00"
+      ],
+      "lessons_sha": "8a690db2e8bc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:03.528604+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: parallel 401s failed, one dropped connection lost the password, and a restart meant for A ran on B. The cookie case was found while reviewing the fix and has its own test.",
+  "supersedes": null
+}

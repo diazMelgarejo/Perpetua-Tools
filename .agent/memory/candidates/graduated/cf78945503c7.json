@@ -1,0 +1,44 @@
+{
+  "id": "cf78945503c7",
+  "key": "manual_cf7894",
+  "name": "manual_cf7894",
+  "claim": "If a CI step is skipped because a frozen artifact drifted from main, skip only on a confirmed refusal (exit code and machine-readable verdict agree), fail on anything else, and print that the skip is not a pass and not evidence.",
+  "conditions": [
+    "conditional skip",
+    "drift guard",
+    "exit code 1",
+    "frozen consumer",
+    "qualification evidence",
+    "rehearsal"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:11.846319+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:11.846319+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:11.846319+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:12.123569+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A drift guard refused every PR touching a trigger path once main moved past a frozen consumer. b3589a8 skips only the PR rehearsal; an uncaught exception also exits 1, so exit code alone is not a refusal. Evidence and dispatch modes are unchanged. Evidence: oramasys b3589a8 .github/workflows/final-producers-effect.yml; b3589a8 src/tests/test_effect_qualification_packet.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:11.846319+00:00"
+      ],
+      "lessons_sha": "85ec27b9f3a1"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:12.123569+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A drift guard refused every PR touching a trigger path once main moved past a frozen consumer. b3589a8 skips only the PR rehearsal; an uncaught exception also exits 1, so exit code alone is not a refusal. Evidence and dispatch modes are unchanged. Evidence: oramasys b3589a8 .github/workflows/final-producers-effect.yml; b3589a8 src/tests/test_effect_qualification_packet.py.",
+  "supersedes": null
+}

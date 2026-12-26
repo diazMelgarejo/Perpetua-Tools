@@ -1,0 +1,44 @@
+{
+  "id": "a091ffa7ca19",
+  "key": "manual_a091ff",
+  "name": "manual_a091ff",
+  "claim": "When CI lanes have a skip allowance, keep OS-only tests in a directory only that OS job collects, and deselect by node id (with a comment naming the job that runs it) what a lane cannot run. Do not add skipif tests to the shared suite or raise the allowance.",
+  "conditions": [
+    "compatibility oracles",
+    "deselect",
+    "manifest gate",
+    "max_skipped",
+    "skip allowance",
+    "skipif windows"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:10.731450+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:10.731450+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:10.731450+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:11.002437+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Two Windows-only tests failed six oracle jobs although all tests passed: 3 skipped over an allowance of 1, and 7 over 5 (run 51585131966). Moving them to tests/windows fixed it with the allowance unchanged (40c9143; oracle run 51585812352 on bed74e7 passed). Same pattern for one dependency-bound test (15a3316). Adds placement to lesson_48fe0b72eceb and lesson_5bfa7d518bcc. Evidence: oramasys run 51585131966; 40c9143 tests/windows/test_private_store_native.py; 15a3316 .github/workflows/compatibility-oracles.yml; run 51585812352.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:10.731450+00:00"
+      ],
+      "lessons_sha": "3e9132bdd615"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:11.002437+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Two Windows-only tests failed six oracle jobs although all tests passed: 3 skipped over an allowance of 1, and 7 over 5 (run 51585131966). Moving them to tests/windows fixed it with the allowance unchanged (40c9143; oracle run 51585812352 on bed74e7 passed). Same pattern for one dependency-bound test (15a3316). Adds placement to lesson_48fe0b72eceb and lesson_5bfa7d518bcc. Evidence: oramasys run 51585131966; 40c9143 tests/windows/test_private_store_native.py; 15a3316 .github/workflows/compatibility-oracles.yml; run 51585812352.",
+  "supersedes": null
+}

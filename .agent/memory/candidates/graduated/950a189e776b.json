@@ -1,0 +1,44 @@
+{
+  "id": "950a189e776b",
+  "key": "manual_950a18",
+  "name": "manual_950a18",
+  "claim": "Give a file that holds a complete record, and that a crash can leave behind, a name the normal import reads. A file left under a temporary name waits for an operator.",
+  "conditions": [
+    "crash",
+    "file",
+    "import",
+    "recovery",
+    "spool",
+    "temporary"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:33.277112+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:33.277112+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:33.277112+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:33.572363+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A record taken for cleanup keeps a name ending in .json, so a later drain imports it after a crash. A writer's half-saved .tmp file still needs the operator steps.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:33.277112+00:00"
+      ],
+      "lessons_sha": "1b43923a8883"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:33.572353+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A record taken for cleanup keeps a name ending in .json, so a later drain imports it after a crash. A writer's half-saved .tmp file still needs the operator steps.",
+  "supersedes": null
+}

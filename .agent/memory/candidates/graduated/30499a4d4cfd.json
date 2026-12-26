@@ -1,0 +1,43 @@
+{
+  "id": "30499a4d4cfd",
+  "key": "manual_30499a",
+  "name": "manual_30499a",
+  "claim": "A workflow that selects tests with -k (or by file list) silently omits a new test whose name does not match. When adding a test meant for that job, run the selector with --collect-only and check the test is listed, or run the whole directory.",
+  "conditions": [
+    "collect-only",
+    "new test omitted",
+    "pytest -k",
+    "test not run in CI",
+    "workflow selector"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:11.261088+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:11.261088+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:11.261088+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:11.561955+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The native Windows job runs the shared private-store file through a -k expression. A new sidecar-status test did not match and had to be renamed to contain windows_sidecar (47720c7). The --collect-only step is advice, not something the repo enforces. Evidence: oramasys 47720c7 src/tests/test_private_store.py; .github/workflows/windows-private-store.yml.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:11.261088+00:00"
+      ],
+      "lessons_sha": "5dd706b7e7b7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:11.561955+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The native Windows job runs the shared private-store file through a -k expression. A new sidecar-status test did not match and had to be renamed to contain windows_sidecar (47720c7). The --collect-only step is advice, not something the repo enforces. Evidence: oramasys 47720c7 src/tests/test_private_store.py; .github/workflows/windows-private-store.yml.",
+  "supersedes": null
+}

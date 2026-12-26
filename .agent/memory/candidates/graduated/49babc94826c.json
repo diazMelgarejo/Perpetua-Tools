@@ -1,0 +1,44 @@
+{
+  "id": "49babc94826c",
+  "key": "manual_49babc",
+  "name": "manual_49babc",
+  "claim": "A conftest or monkeypatch hook does not reach subprocess workers. Put the hook in an importable module, apply it in every worker, have each worker assert it took effect, and keep a negative test where a worker without the hook fails.",
+  "conditions": [
+    "conftest hook",
+    "fresh interpreter",
+    "monkeypatch not applied",
+    "multiprocessing",
+    "subprocess test",
+    "worker script"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:10.191395+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:10.191395+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:10.191395+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:10.460657+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A header-mode run patched only the pytest process; four workers in fresh interpreters sent headerless requests while the run counted as header mode (a6d7672). The fix moved the hook to harness.py and added test_worker_that_skips_the_attach_fails_loudly_in_header_mode, run by the header workflow. Evidence: oramasys a6d7672 src/tests/orchestrator_controller/harness.py; a6d7672 test_ic29.py::test_worker_that_skips_the_attach_fails_loudly_in_header_mode.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:10.191395+00:00"
+      ],
+      "lessons_sha": "19544b001221"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:10.460657+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A header-mode run patched only the pytest process; four workers in fresh interpreters sent headerless requests while the run counted as header mode (a6d7672). The fix moved the hook to harness.py and added test_worker_that_skips_the_attach_fails_loudly_in_header_mode, run by the header workflow. Evidence: oramasys a6d7672 src/tests/orchestrator_controller/harness.py; a6d7672 test_ic29.py::test_worker_that_skips_the_attach_fails_loudly_in_header_mode.",
+  "supersedes": null
+}

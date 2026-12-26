@@ -1,0 +1,42 @@
+{
+  "id": "49acd4b60af0",
+  "key": "manual_49acd4",
+  "name": "manual_49acd4",
+  "claim": "Prove that each new guard matters: remove it and run the tests. If they still pass, the guard is either untested or does nothing; find out which before you ship it.",
+  "conditions": [
+    "dead guard",
+    "mutation check",
+    "regression test",
+    "review findings"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:17.195303+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:17.195303+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:17.195303+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:17.490424+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Removing guards showed that the re-check inside the review transaction and the import order had no test, and that a proposed read transaction and an in_transaction check changed nothing. The first two got tests and the last two were deleted. Evidence: oramasys PR 111 work before 813e129.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:17.195303+00:00"
+      ],
+      "lessons_sha": "e0bc78d96058"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:17.490413+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Removing guards showed that the re-check inside the review transaction and the import order had no test, and that a proposed read transaction and an in_transaction check changed nothing. The first two got tests and the last two were deleted. Evidence: oramasys PR 111 work before 813e129.",
+  "supersedes": null
+}

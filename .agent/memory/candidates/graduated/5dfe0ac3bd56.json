@@ -1,0 +1,44 @@
+{
+  "id": "5dfe0ac3bd56",
+  "key": "manual_5dfe0a",
+  "name": "manual_5dfe0a",
+  "claim": "A green Windows run does not prove POSIX file-mode requirements. A test that creates or copies a file for a private store must set mode 0600 explicitly.",
+  "conditions": [
+    "0600",
+    "chmod",
+    "copyfile",
+    "file mode",
+    "linux only failure",
+    "windows passes"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:18.627765+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:18.627765+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:18.627765+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:18.906668+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A restore test copied a store with shutil.copyfile, passed on Windows and failed only on the Linux jobs until chmod(0o600) was added (7a6dd76, PR 108 draft). Windows ignores mode bits for access control, so assert the DACL there. Evidence: oramasys 7a6dd76; src/tests/orchestrator_controller/test_ports.py.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:18.627765+00:00"
+      ],
+      "lessons_sha": "b67188c61cf0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:18.906668+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A restore test copied a store with shutil.copyfile, passed on Windows and failed only on the Linux jobs until chmod(0o600) was added (7a6dd76, PR 108 draft). Windows ignores mode bits for access control, so assert the DACL there. Evidence: oramasys 7a6dd76; src/tests/orchestrator_controller/test_ports.py.",
+  "supersedes": null
+}

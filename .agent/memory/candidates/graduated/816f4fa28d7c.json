@@ -1,0 +1,43 @@
+{
+  "id": "816f4fa28d7c",
+  "key": "manual_816f4f",
+  "name": "manual_816f4f",
+  "claim": "A monkeypatch of a constant that always exists must fail if the name is missing; do not pass raising=False. Otherwise a rename leaves the test running against the real value.",
+  "conditions": [
+    "monkeypatch",
+    "pytest setattr",
+    "raising=False",
+    "renamed constant",
+    "vacuous test"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:07.935627+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:07.935627+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:07.935627+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:08.247970+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Two patches of CACHE_LOCK_WAIT_SECONDS used raising=False. After 01a28ae, renaming the constant in a throwaway copy made both tests fail (PR 110 comment 5045081725; Greptile 5044752571). raising=False is only for APIs absent on a supported interpreter. Evidence: oramasys oramasys 01a28ae; PR 110 comments 5044752571 and 5045081725.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:07.935627+00:00"
+      ],
+      "lessons_sha": "2c188b2e8ccc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:08.247970+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Two patches of CACHE_LOCK_WAIT_SECONDS used raising=False. After 01a28ae, renaming the constant in a throwaway copy made both tests fail (PR 110 comment 5045081725; Greptile 5044752571). raising=False is only for APIs absent on a supported interpreter. Evidence: oramasys oramasys 01a28ae; PR 110 comments 5044752571 and 5045081725.",
+  "supersedes": null
+}

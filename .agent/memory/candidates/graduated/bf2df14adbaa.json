@@ -1,0 +1,42 @@
+{
+  "id": "bf2df14adbaa",
+  "key": "manual_bf2df1",
+  "name": "manual_bf2df1",
+  "claim": "INSERT OR IGNORE followed by deleting the source is data loss when the ids match but the contents differ. Compare the stored row and set a different record aside.",
+  "conditions": [
+    "backup restore",
+    "deduplication",
+    "evidence",
+    "insert or ignore"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:16.636860+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:16.636860+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:16.636860+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:16.918395+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "After a restore, a new refusal can take the event id of a copied one. The import ignored the copy and then deleted its file. Evidence: oramasys 813e129; test_ic25_a_different_record_with_a_used_event_id_is_kept.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:16.636860+00:00"
+      ],
+      "lessons_sha": "cdbffb9bc40a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:16.918383+00:00",
+  "reviewer": "learn.py",
+  "rationale": "After a restore, a new refusal can take the event id of a copied one. The import ignored the copy and then deleted its file. Evidence: oramasys 813e129; test_ic25_a_different_record_with_a_used_event_id_is_kept.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "e983b398dd4d",
+  "key": "manual_e983b3",
+  "name": "manual_e983b3",
+  "claim": "A rollback must not depend on the check that refused the forward step. Give the restore its own path.",
+  "conditions": [
+    "access list check",
+    "refused write",
+    "restore file",
+    "rollback",
+    "set-aside file"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:48:23.309124+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:48:23.309124+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:48:23.309124+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:48:23.595060+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Restoring a user's file reused the function that protects a new secret, so a refusal blocked the restore too. Evidence: orama-system PR 550, review 6507218595.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:48:23.309124+00:00"
+      ],
+      "lessons_sha": "e8dd96f404bd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:48:23.595007+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Restoring a user's file reused the function that protects a new secret, so a refusal blocked the restore too. Evidence: orama-system PR 550, review 6507218595.",
+  "supersedes": null
+}

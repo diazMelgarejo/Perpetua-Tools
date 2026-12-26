@@ -1,0 +1,42 @@
+{
+  "id": "ed802a2297f9",
+  "key": "manual_ed802a",
+  "name": "manual_ed802a",
+  "claim": "Check an approval afterwards, from the review history of that run, not only beforehand by looking at the environment's settings. A successful approval job does not show that anybody approved.",
+  "conditions": [
+    "GitHub environment",
+    "deployment approval",
+    "required reviewer",
+    "time of check"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:37.703303+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:37.703303+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:37.703303+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:38.003084+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A job that names a missing GitHub environment creates it without protection and succeeds at once, and settings can change between a check and the job. The run's approvals endpoint lists the real decisions. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:37.703303+00:00"
+      ],
+      "lessons_sha": "031d33ded563"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:38.003073+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A job that names a missing GitHub environment creates it without protection and succeeds at once, and settings can change between a check and the job. The run's approvals endpoint lists the real decisions. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+  "supersedes": null
+}

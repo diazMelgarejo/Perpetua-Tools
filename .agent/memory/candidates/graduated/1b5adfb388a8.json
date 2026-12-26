@@ -1,0 +1,43 @@
+{
+  "id": "1b5adfb388a8",
+  "key": "manual_1b5adf",
+  "name": "manual_1b5adf",
+  "claim": "For each new test of a flag or location, ask whether it would still pass with the feature removed. Assert the exact argument passed to the OS or API, and let a test reach the effect its name claims instead of stopping at the first stub.",
+  "conditions": [
+    "assert flags",
+    "durability flag",
+    "passes without the fix",
+    "stub stops early",
+    "vacuous test"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:12.388363+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:12.388363+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:12.388363+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:12.676630+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A rename test still passed without MOVEFILE_WRITE_THROUGH; c8f179c asserts the flags equal 0x1|0x8. A work-dir test stopped at the first stubbed constructor, and a second test over a real cell was added (ec161ad). Both gaps were flagged by read-only reviews. Extends lesson_f790c519b43d. Evidence: oramasys c8f179c src/tests/test_private_store.py::test_durable_safe_replace_passes_the_write_through_flag; ec161ad src/tests/r3_interop/test_revocation_benchmark_harness.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:12.388363+00:00"
+      ],
+      "lessons_sha": "a1e3dd4115a2"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:12.676630+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A rename test still passed without MOVEFILE_WRITE_THROUGH; c8f179c asserts the flags equal 0x1|0x8. A work-dir test stopped at the first stubbed constructor, and a second test over a real cell was added (ec161ad). Both gaps were flagged by read-only reviews. Extends lesson_f790c519b43d. Evidence: oramasys c8f179c src/tests/test_private_store.py::test_durable_safe_replace_passes_the_write_through_flag; ec161ad src/tests/r3_interop/test_revocation_benchmark_harness.py.",
+  "supersedes": null
+}

@@ -1,0 +1,45 @@
+{
+  "id": "cf80245cc777",
+  "key": "manual_cf8024",
+  "name": "manual_cf8024",
+  "claim": "To tell which audit records still wait for review, do not search outcome text. That search misses malformed requests, which have other outcomes, and cannot tell reviewed rows from unreviewed ones. Let the audit rows decide: a record waits until a review row's id carries its number.",
+  "conditions": [
+    "audit rows",
+    "audit spool",
+    "malformed requests",
+    "outcome text search",
+    "review state",
+    "reviewed and unreviewed",
+    "waiting for review"
+  ],
+  "evidence_ids": [
+    "2026-12-25T06:14:40.110776+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T06:14:40.110776+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T06:14:40.110776+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T06:14:47.821603+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Restores a restriction that was retired from recall with the older counter lesson and is still valid. Malformed requests have other outcomes, one code is raised both before and after the transport check, and an outcome search does not show which records were reviewed (domain note 2026-12-24, review 6497302978). The current design keeps no counter: a record waits until audit holds a review row whose id has the same number (813e129). Complements lesson_33a9e5ef1e98 and does not replace it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T06:14:40.110776+00:00"
+      ],
+      "lessons_sha": "2cbfa97fb2d3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T06:14:47.821592+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Restores a restriction that was retired from recall with the older counter lesson and is still valid. Malformed requests have other outcomes, one code is raised both before and after the transport check, and an outcome search does not show which records were reviewed (domain note 2026-12-24, review 6497302978). The current design keeps no counter: a record waits until audit holds a review row whose id has the same number (813e129). Complements lesson_33a9e5ef1e98 and does not replace it.",
+  "supersedes": null
+}
