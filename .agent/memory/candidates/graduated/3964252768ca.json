@@ -1,0 +1,41 @@
+{
+  "id": "3964252768ca",
+  "key": "manual_396425",
+  "name": "manual_396425",
+  "claim": "When the caller names a backend, use only that one and return its failure. Try others only when none was named.",
+  "conditions": [
+    "fallback chain",
+    "local model",
+    "model routing"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:43.585155+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:43.585155+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:43.585155+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:43.881043+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The delegation dropped the caller's choice before the request, so code meant for one local model could reach another. Evidence: Perpetua-Tools dd8697e1.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:43.585155+00:00"
+      ],
+      "lessons_sha": "a88430edc552"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:43.881032+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The delegation dropped the caller's choice before the request, so code meant for one local model could reach another. Evidence: Perpetua-Tools dd8697e1.",
+  "supersedes": null
+}

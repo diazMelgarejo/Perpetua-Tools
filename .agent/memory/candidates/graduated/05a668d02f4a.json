@@ -1,0 +1,42 @@
+{
+  "id": "05a668d02f4a",
+  "key": "manual_05a668",
+  "name": "manual_05a668",
+  "claim": "When choosing a model automatically, leave out models that cannot do the task, and forget the cached choice when it fails.",
+  "conditions": [
+    "cached discovery",
+    "embedding model",
+    "local model",
+    "model selection"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:44.131714+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:44.131714+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:44.131714+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:44.430533+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Embedding models are listed beside chat models but cannot answer a prompt, and a failed choice stayed cached. Evidence: Perpetua-Tools dd8697e1.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:44.131714+00:00"
+      ],
+      "lessons_sha": "2ff50b9bf588"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:44.430522+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Embedding models are listed beside chat models but cannot answer a prompt, and a failed choice stayed cached. Evidence: Perpetua-Tools dd8697e1.",
+  "supersedes": null
+}

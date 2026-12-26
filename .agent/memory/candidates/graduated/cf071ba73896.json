@@ -1,0 +1,42 @@
+{
+  "id": "cf071ba73896",
+  "key": "manual_cf071b",
+  "name": "manual_cf071b",
+  "claim": "Print file names from a pull request only as one-line ASCII JSON with #, : and backticks escaped, cap their number, and never print git's own error text. Never put them in a shell, a step output or an expression.",
+  "conditions": [
+    "GitHub Actions log",
+    "log injection",
+    "untrusted file name",
+    "workflow command"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:39.435854+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:39.435854+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:39.435854+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:39.733736+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A file name can hold a newline followed by a workflow command, and git repeats names in its errors. Test with tree objects, because Windows cannot create such names on disk. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:39.435854+00:00"
+      ],
+      "lessons_sha": "6939979fc0b4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:39.733725+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A file name can hold a newline followed by a workflow command, and git repeats names in its errors. Test with tree objects, because Windows cannot create such names on disk. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+  "supersedes": null
+}

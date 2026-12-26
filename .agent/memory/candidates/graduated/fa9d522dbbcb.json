@@ -1,0 +1,42 @@
+{
+  "id": "fa9d522dbbcb",
+  "key": "manual_fa9d52",
+  "name": "manual_fa9d52",
+  "claim": "Identify a server that you started by host and port together, and treat all loopback names as one host.",
+  "conditions": [
+    "child process",
+    "host change",
+    "loopback",
+    "wait for ready"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:43.010134+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:43.010134+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:43.010134+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:43.309986+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Servers were kept by port only. After a switch to another host on the same port, the exit of the old server was reported for the new target. Extends lesson_08fbcefa2f3a. Evidence: Perpetua-Tools 4c9148f9.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:43.010134+00:00"
+      ],
+      "lessons_sha": "eb91f84e70a4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:43.309975+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Servers were kept by port only. After a switch to another host on the same port, the exit of the old server was reported for the new target. Extends lesson_08fbcefa2f3a. Evidence: Perpetua-Tools 4c9148f9.",
+  "supersedes": null
+}

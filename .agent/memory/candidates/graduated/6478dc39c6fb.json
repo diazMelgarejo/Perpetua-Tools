@@ -1,0 +1,42 @@
+{
+  "id": "6478dc39c6fb",
+  "key": "manual_6478dc",
+  "name": "manual_6478dc",
+  "claim": "Check the exact supported version range of a runtime in every installer and set it up in every CI job that runs it, also when a test in another language starts it.",
+  "conditions": [
+    "CI job setup",
+    "cross-language test",
+    "installer check",
+    "version range"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:47.889651+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:47.889651+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:47.889651+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:48.204186+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "'Node 20 or newer' accepted versions that cannot run the TypeScript sources, and a Python test needs Node in the Python job. Evidence: Perpetua-Tools 253c9352.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:47.889651+00:00"
+      ],
+      "lessons_sha": "f37db3eab86b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:48.204175+00:00",
+  "reviewer": "learn.py",
+  "rationale": "'Node 20 or newer' accepted versions that cannot run the TypeScript sources, and a Python test needs Node in the Python job. Evidence: Perpetua-Tools 253c9352.",
+  "supersedes": null
+}

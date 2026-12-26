@@ -1,0 +1,43 @@
+{
+  "id": "8eb15770e817",
+  "key": "manual_8eb157",
+  "name": "manual_8eb157",
+  "claim": "Run Python with -I when its folder or current directory holds files from somebody else. Otherwise a file such as json.py beside the script, or in the current directory for python -c, replaces the standard module.",
+  "conditions": [
+    "CI script",
+    "module shadowing",
+    "python -I",
+    "sys.path",
+    "untrusted checkout"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:38.833707+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:38.833707+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:38.833707+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:39.135928+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Tested both ways: a pull request could add json.py and choose the gate's mode without touching the checker. With -I the real module loads. Evidence: oramasys 9c97a1f, test_pr_gate_ignores_a_file_that_would_replace_a_standard_module.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:38.833707+00:00"
+      ],
+      "lessons_sha": "c4a9e5f2d1a7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:39.135917+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Tested both ways: a pull request could add json.py and choose the gate's mode without touching the checker. With -I the real module loads. Evidence: oramasys 9c97a1f, test_pr_gate_ignores_a_file_that_would_replace_a_standard_module.",
+  "supersedes": null
+}
