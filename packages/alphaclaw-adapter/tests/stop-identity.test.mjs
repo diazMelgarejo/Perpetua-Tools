@@ -325,7 +325,7 @@ describe("commandeering", { timeout: 30_000 }, () => {
     });
     let ended = false;
     const running = adapter.ensureRunning({ pidFile }).finally(() => (ended = true));
-    while (!turned && !ended) {
+    while (!turned && !ended && !t.signal.aborted) {
       adapter.configure({ port: b.port });
       await sleep(1);
     }
