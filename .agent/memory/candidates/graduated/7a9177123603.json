@@ -1,0 +1,42 @@
+{
+  "id": "7a9177123603",
+  "key": "manual_7a9177",
+  "name": "manual_7a9177",
+  "claim": "Do not run git fetch --depth on a full checkout. It cuts the history of the fetched branch, so base..head then lists old commits of the base as new. For a range in CI use the commit ids of the event with a full checkout, and leave out the merge commit that GitHub makes.",
+  "conditions": [
+    "CI",
+    "commit range",
+    "git fetch",
+    "shallow"
+  ],
+  "evidence_ids": [
+    "2026-12-27T11:17:32.115361+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T11:17:32.115361+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T11:17:32.115361+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T11:17:32.573891+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Reproduced with a small repository: the range grew from 2 to 5 commits. This is a likely cause of false reports by the merge-claim check, which had been made non-blocking.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T11:17:32.115361+00:00"
+      ],
+      "lessons_sha": "cc173a177ba6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T11:17:32.573891+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Reproduced with a small repository: the range grew from 2 to 5 commits. This is a likely cause of false reports by the merge-claim check, which had been made non-blocking.",
+  "supersedes": null
+}

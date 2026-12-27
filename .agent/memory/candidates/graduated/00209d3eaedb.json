@@ -1,0 +1,43 @@
+{
+  "id": "00209d3eaedb",
+  "key": "manual_00209d",
+  "name": "manual_00209d",
+  "claim": "In an official GitHub stack, github.base_ref and branch filters name the base of the whole stack, for every pull request in it. The direct base is github.event.pull_request.base.ref and base.sha. Choose on purpose which one a step needs, above all where a condition hands out secrets, and read a real job log after a pull request joins a stack.",
+  "conditions": [
+    "GitHub stack",
+    "base_ref",
+    "secrets",
+    "stacked pull request",
+    "workflow"
+  ],
+  "evidence_ids": [
+    "2026-12-27T11:17:31.170694+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T11:17:31.170694+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T11:17:31.170694+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T11:17:31.626358+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A step that was meant to give no secrets to stacked pull requests of PT did give them, because base_ref was main. The logs of PR 545 showed it (2026-12-27).",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T11:17:31.170694+00:00"
+      ],
+      "lessons_sha": "813a76293313"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T11:17:31.626358+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A step that was meant to give no secrets to stacked pull requests of PT did give them, because base_ref was main. The logs of PR 545 showed it (2026-12-27).",
+  "supersedes": null
+}
