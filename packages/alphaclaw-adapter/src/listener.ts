@@ -6,6 +6,7 @@
  */
 import childProcess from "node:child_process";
 import fs from "node:fs";
+import { SocketAddress, isIPv4, isIPv6 } from "node:net";
 import path from "node:path";
 
 /** `owner` is a PID, or on Linux the inode of the socket. */
@@ -14,26 +15,44 @@ export interface Listener {
   owner: string;
 }
 
-/** `0.0.0.0`, `::` and `*` in the forms the tools print: every address of this machine. */
-const isWildcard = (address: string): boolean => /^(\*|[0.:]+)$/.test(address);
-const unwrap = (address: string): string => address.replace(/^\[|\]$/g, "").replace(/^::ffff:/i, "");
+/** Every address of this machine, for one family. */
+const ANY_4 = [0, 0, 0, 0].join(".");
+const ANY_6 = "::";
+
+/** One spelling per address: no brackets, short IPv6, and plain IPv4 where it is mapped into IPv6. */
+function plain(text: string): string {
+  const address = text.replace(/^\[|\]$/g, "").toLowerCase();
+  // SocketAddress would drop the zone, which tells two networks apart.
+  if (!isIPv6(address) || address.includes("%")) return address;
+  return new SocketAddress({ address, family: "ipv6" }).address.replace(/^::ffff:(?=.*\.)/, "");
+}
 
 /** `netstat -ano`. A listener has no peer (port 0); the state itself is translated by Windows. */
 export function windowsListeners(text: string, port: number): Listener[] {
   const line = /^\s*TCP\s+(\S+):(\d+)\s+[[\]0.:]+:0\s+.*?(\d+)\s*$/;
   return text.split("\n").flatMap((entry) => {
     const [, address = "", local, owner = ""] = line.exec(entry) ?? [];
-    return Number(local) === port ? [{ address: unwrap(address), owner }] : [];
+    return Number(local) === port ? [{ address: plain(address), owner }] : [];
   });
 }
 
-/** `lsof -Fpn`: a `p<pid>` line, then an `n<address>:<port>` line for each of its sockets. */
+/**
+ * `lsof -Fptn`: a `p<pid>` line, then for each of its sockets an `f`, a `t<family>` and an
+ * `n<address>:<port>` line. All addresses are `*` in both families.
+ */
 export function macListeners(text: string, port: number): Listener[] {
   let owner = "";
+  let family = "";
   return text.split("\n").flatMap((entry) => {
     if (entry.startsWith("p")) owner = entry.slice(1).trim();
+    if (entry.startsWith("f")) family = "";
+    if (entry.startsWith("t")) family = entry.slice(1).trim();
     const [, address = "", local] = /^n(\S+):(\d+)$/.exec(entry.trim()) ?? [];
-    return Number(local) === port ? [{ address: unwrap(address), owner }] : [];
+    if (Number(local) !== port) return [];
+    if (address !== "*") return [{ address: plain(address), owner }];
+    // Without a family it may be either: more candidates can only lead to a refusal.
+    const wildcards = { IPv4: [ANY_4], IPv6: [ANY_6] }[family] ?? [ANY_4, ANY_6];
+    return wildcards.map((any) => ({ address: any, owner }));
   });
 }
 
@@ -44,20 +63,24 @@ export function linuxListeners(text: string, port: number): Listener[] {
     const [hex = "", localPort = ""] = local.split(":");
     if (state !== "0A" || Number.parseInt(localPort, 16) !== port) return [];
     const bytes = hex.match(/.{8}/g)!.flatMap((word) => word.match(/../g)!.reverse());
-    const mapped = bytes.length === 16 && /^0{20}ffff/i.test(bytes.join(""));
-    const isV4 = bytes.length === 4 || mapped;
-    const address = isV4
-      ? bytes.slice(-4).map((byte) => Number.parseInt(byte, 16)).join(".")
+    const address = bytes.length === 4
+      ? bytes.map((byte) => Number.parseInt(byte, 16)).join(".")
       : bytes.join("").replace(/.{4}(?!$)/g, "$&:");
-    return [{ address, owner: inode }];
+    return [{ address: plain(address), owner: inode }];
   });
 }
 
-/** Who receives a connection to `address`: a listener on exactly that address, else on all of them. */
+/**
+ * Who receives a connection to `address`: a listener on exactly that address, else on all addresses
+ * of its family. IPv4 can also arrive at a listener on all IPv6 addresses, as Node opens by default.
+ */
 export function ownersOf(listeners: Listener[], address: string): string[] {
-  const exact = listeners.filter((one) => one.address === unwrap(address));
-  const serving = exact.length ? exact : listeners.filter((one) => isWildcard(one.address));
-  return [...new Set(serving.map(({ owner }) => owner))];
+  const wanted = plain(address);
+  for (const candidate of [wanted, ...(isIPv4(wanted) ? [ANY_4, ANY_6] : [ANY_6])]) {
+    const serving = listeners.filter((one) => plain(one.address) === candidate);
+    if (serving.length) return [...new Set(serving.map(({ owner }) => owner))];
+  }
+  return [];
 }
 
 function run(file: string, args: string[]): Promise<string> {
@@ -96,7 +119,7 @@ export async function isListening(pid: number, address: string, port: number): P
       const netstat = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "NETSTAT.EXE");
       listeners = windowsListeners(await run(netstat, ["-ano"]), port);
     } else if (process.platform === "darwin") {
-      const args = ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpn"];
+      const args = ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fptn"];
       listeners = macListeners(await run("/usr/sbin/lsof", args), port);
     }
     const owners = ownersOf(listeners, address);
