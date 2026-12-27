@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -17,9 +18,12 @@ _DEFAULT_PEER_REPOSITORY = "diazMelgarejo/orama-system"
 
 
 class OramaPeerResolution:
-    """Checkout target plus whether the stack mapping is declared."""
+    """Checkout target plus whether the stack mapping is declared.
 
-    __slots__ = ("peer_ref", "declared", "source", "merged", "head_ref")
+    ``pull_ref`` is a second name for an open peer's branch, or empty when there is none.
+    """
+
+    __slots__ = ("peer_ref", "declared", "source", "merged", "head_ref", "pull_ref")
 
     def __init__(
         self,
@@ -28,12 +32,25 @@ class OramaPeerResolution:
         source: str,
         merged: bool,
         head_ref: str,
+        pull_ref: str = "",
     ) -> None:
+        self.pull_ref = pull_ref
         self.peer_ref = peer_ref
         self.declared = declared
         self.source = source
         self.merged = merged
         self.head_ref = head_ref
+
+
+def _pull_ref(entry: Mapping[str, Any]) -> str:
+    """Return the recorded ref of the peer's pull request.
+
+    A peer pinned to a commit gets none: its pull request may have moved on since the review.
+    """
+    if re.fullmatch(r"[0-9a-f]{40}", str(entry["peer_ref"])):
+        return ""
+    ref = f"refs/pull/{entry['peer_pull']}/head"
+    return ref if ref in entry["equivalents"] else ""
 
 
 def load_policy_stacks() -> dict[str, Any]:
@@ -140,6 +157,7 @@ def resolve_orama_policy_stack(
         source="open-pr",
         merged=False,
         head_ref=normalized,
+        pull_ref=_pull_ref(entry),
     )
 
 
@@ -161,6 +179,7 @@ def write_github_output(resolution: OramaPeerResolution, output_path: str) -> No
     merged = "true" if resolution.merged else "false"
     with open(output_path, "a", encoding="utf-8") as handle:
         handle.write(f"peer_ref={resolution.peer_ref}\n")
+        handle.write(f"pull_ref={resolution.pull_ref}\n")
         handle.write(f"declared={declared}\n")
         handle.write(f"source={resolution.source}\n")
         handle.write(f"merged={merged}\n")
@@ -180,6 +199,7 @@ def main() -> int:
         print(f"GITHUB_HEAD_REF={args.head_ref}")
         print(f"normalized_head_ref={resolution.head_ref}")
         print(f"peer_ref={resolution.peer_ref}")
+        print(f"pull_ref={resolution.pull_ref}")
         print(f"declared={str(resolution.declared).lower()}")
         print(f"source={resolution.source}")
         print(f"merged={str(resolution.merged).lower()}")

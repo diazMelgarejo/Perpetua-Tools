@@ -108,3 +108,27 @@ def test_gemini_review_stack_pins_reviewed_orama_peer() -> None:
     entry = _MODULE.load_policy_stacks()["orama_system_refs"][branch]
     assert entry["peer_pull"] == 482
     assert _MODULE.resolve_orama_policy_stack(branch, pull_merged=True).peer_ref == "main"
+
+
+def test_open_peer_offers_its_pull_request_ref() -> None:
+    """The ref by number still exists after the peer branch was deleted or renamed."""
+    resolution = _MODULE.resolve_orama_policy_stack(_PT_BRANCH, pull_merged=False)
+    assert resolution.pull_ref == "refs/pull/363/head"
+
+
+def test_only_an_open_peer_branch_has_a_second_ref(tmp_path: Path) -> None:
+    """A reviewed commit, main and an undeclared branch have no equivalent to fall back to."""
+    pinned = _MODULE.resolve_orama_policy_stack("feat/gemini-3.8-flash-governance", pull_merged=False)
+    merged = _MODULE.resolve_orama_policy_stack(_PT_BRANCH, pull_merged=True)
+    undeclared = _MODULE.resolve_orama_policy_stack("feature/shared-policy")
+    assert [item.pull_ref for item in (pinned, merged, undeclared)] == ["", "", ""]
+    output = tmp_path / "github_output"
+    _MODULE.write_github_output(pinned, str(output))
+    assert "pull_ref=\n" in output.read_text(encoding="utf-8")
+
+
+def test_every_declared_peer_records_its_own_pull_request() -> None:
+    """The number and the recorded ref must name the same pull request, in the repository CI uses."""
+    for branch, entry in _MODULE.load_policy_stacks()["orama_system_refs"].items():
+        assert f"refs/pull/{entry['peer_pull']}/head" in entry["equivalents"], branch
+        assert entry["peer_repository"] == "diazMelgarejo/orama-system", branch
