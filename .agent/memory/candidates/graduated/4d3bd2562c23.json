@@ -1,0 +1,42 @@
+{
+  "id": "4d3bd2562c23",
+  "key": "manual_4d3bd2",
+  "name": "manual_4d3bd2",
+  "claim": "Compare a version folder in a path together with its trailing separator, and keep that separator when you rebuild the path. Path objects drop a final slash, so an argument that ends in the folder can be neither rewritten nor reported.",
+  "conditions": [
+    "path rewrite",
+    "pathlib",
+    "trailing slash",
+    "version folder"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:17.172030+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:17.172030+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:17.172030+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:17.486920+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "openclaw_runtime.py in Perpetua-Tools missed a service argument that ended in the version folder (993f15d5). The review had blamed a different prefix mix-up, which did not exist.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:17.172030+00:00"
+      ],
+      "lessons_sha": "a11f35c99fdf"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:17.486920+00:00",
+  "reviewer": "learn.py",
+  "rationale": "openclaw_runtime.py in Perpetua-Tools missed a service argument that ended in the version folder (993f15d5). The review had blamed a different prefix mix-up, which did not exist.",
+  "supersedes": null
+}

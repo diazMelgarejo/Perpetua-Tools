@@ -1,0 +1,42 @@
+{
+  "id": "ad77b2d655fd",
+  "key": "manual_ad77b2",
+  "name": "manual_ad77b2",
+  "claim": "GitHub refuses to change the base of a pull request that is in a native stack. Dissolve the stack first (POST /repos/OWNER/REPO/stacks/NUMBER/unstack); its unmerged pull requests stay open with their current bases. Then set each base.",
+  "conditions": [
+    "change base",
+    "gh pr edit",
+    "native GitHub stack",
+    "unstack"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:09.716004+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:09.716004+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:09.716004+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:10.019086+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "gh pr edit --base failed with 'Cannot change the base branch because the pull request is part of a stack'. The unstack call returned 204, all six pull requests stayed open, and the base changes then worked.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:09.716004+00:00"
+      ],
+      "lessons_sha": "93b5c321f9d9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:10.019086+00:00",
+  "reviewer": "learn.py",
+  "rationale": "gh pr edit --base failed with 'Cannot change the base branch because the pull request is part of a stack'. The unstack call returned 204, all six pull requests stayed open, and the base changes then worked.",
+  "supersedes": null
+}

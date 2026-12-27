@@ -1,0 +1,43 @@
+{
+  "id": "b7274741aa4d",
+  "key": "manual_b72747",
+  "name": "manual_b72747",
+  "claim": "Right before each push, ask the host whether the pull request is still open and its remote head is the one you built on, and stop the script on each failed check with an explicit exit. A push to the branch of a merged pull request recreates the deleted branch.",
+  "conditions": [
+    "deleted branch",
+    "merged pull request",
+    "push",
+    "remote head",
+    "set -e"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:08.312949+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:08.312949+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:08.312949+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:08.774917+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "orama-system 551 was merged while fixes were being prepared. A bare test under set -e did not stop the script, and the push recreated the deleted branch. The commits moved to a new pull request, 553.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:08.312949+00:00"
+      ],
+      "lessons_sha": "2e6941f7d4c8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:08.774917+00:00",
+  "reviewer": "learn.py",
+  "rationale": "orama-system 551 was merged while fixes were being prepared. A bare test under set -e did not stop the script, and the push recreated the deleted branch. The commits moved to a new pull request, 553.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "6e0abecc0c09",
+  "key": "manual_6e0abe",
+  "name": "manual_6e0abe",
+  "claim": "A wrapper around a scanner must require a line that only a finished scan prints. Exit code 0 is not enough: an older version of the scanner can accept the arguments, do nothing and exit 0.",
+  "conditions": [
+    "exit code",
+    "proof of run",
+    "scanner",
+    "version mismatch",
+    "wrapper script"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:15.928776+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:15.928776+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:15.928776+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:16.240165+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The stranded-work checker now requires the scanner's main= and root= line, and the two scripts are synced together (orama-system 96bc3369). Failing on any extra output was rejected, because the scanner always prints headers.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:15.928776+00:00"
+      ],
+      "lessons_sha": "e31d6e21f447"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:16.240165+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The stranded-work checker now requires the scanner's main= and root= line, and the two scripts are synced together (orama-system 96bc3369). Failing on any extra output was rejected, because the scanner always prints headers.",
+  "supersedes": null
+}

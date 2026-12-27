@@ -1,0 +1,42 @@
+{
+  "id": "dd063b7b88d0",
+  "key": "manual_dd063b",
+  "name": "manual_dd063b",
+  "claim": "In a native GitHub stack, merging a pull request also merges every one below it into the trunk of the stack. Before a stack merge, read which branch the lowest pull request targets.",
+  "conditions": [
+    "integration branch",
+    "native GitHub stack",
+    "stack merge",
+    "trunk"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:09.081183+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:09.081183+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:09.081183+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:09.392935+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "An AlphaClaw stack ran through two documentation-only pull requests down to main, although the work belonged on an integration branch. The stack was dissolved and the work merged locally.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:09.081183+00:00"
+      ],
+      "lessons_sha": "5bf97173138f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:09.392935+00:00",
+  "reviewer": "learn.py",
+  "rationale": "An AlphaClaw stack ran through two documentation-only pull requests down to main, although the work belonged on an integration branch. The stack was dissolved and the work merged locally.",
+  "supersedes": null
+}

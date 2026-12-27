@@ -1,0 +1,42 @@
+{
+  "id": "8b4343c6e5fe",
+  "key": "manual_8b4343",
+  "name": "manual_8b4343",
+  "claim": "Before you merge a pull request that the operator named as part of a group, read its description for merge conditions, and name any unmet one before the push, not after it.",
+  "conditions": [
+    "do not merge yet",
+    "group merge",
+    "merge conditions",
+    "operator"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:10.968574+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:10.968574+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:10.968574+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:11.280092+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw 43 said not to merge before a live run and before its replacement had merged. It was merged with its group as instructed, but the operator heard about the unmet conditions only in the final report.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:10.968574+00:00"
+      ],
+      "lessons_sha": "f0c9d6032d0a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:11.280092+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw 43 said not to merge before a live run and before its replacement had merged. It was merged with its group as instructed, but the operator heard about the unmet conditions only in the final report.",
+  "supersedes": null
+}

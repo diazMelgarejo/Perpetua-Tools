@@ -1,0 +1,42 @@
+{
+  "id": "1274e167644e",
+  "key": "manual_1274e1",
+  "name": "manual_1274e1",
+  "claim": "When you change a file in a lower stacked pull request, look for the same file in every branch above it. If an upper branch copied it separately, merge the lower branch into it in the same round, before its own push.",
+  "conditions": [
+    "conflict",
+    "copied file",
+    "second push",
+    "stacked pull requests"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:12.841620+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:12.841620+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:12.841620+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:13.157133+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "546 and 548 had each copied win_exec.py. Changing it only in 546 put 548 in conflict and cost 548 a second push.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:12.841620+00:00"
+      ],
+      "lessons_sha": "ae6b1be2ae05"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:13.157133+00:00",
+  "reviewer": "learn.py",
+  "rationale": "546 and 548 had each copied win_exec.py. Changing it only in 546 put 548 in conflict and cost 548 a second push.",
+  "supersedes": null
+}

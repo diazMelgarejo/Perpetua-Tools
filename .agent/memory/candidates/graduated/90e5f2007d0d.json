@@ -1,0 +1,42 @@
+{
+  "id": "90e5f2007d0d",
+  "key": "manual_90e5f2",
+  "name": "manual_90e5f2",
+  "claim": "Before you say that a platform passed in CI, find the finished job that names this platform. A green pull request can have no job for it, and a cancelled job proves nothing.",
+  "conditions": [
+    "CI job name",
+    "cancelled job",
+    "macOS",
+    "platform claim"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:19.720457+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:19.720457+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:19.720457+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:20.031471+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Two shared pull requests were first described as green on macOS, but they have no macOS job. On AlphaClaw 45 the macOS jobs were cancelled because no runner arrived.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:19.720457+00:00"
+      ],
+      "lessons_sha": "81b22feda00c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:20.031471+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Two shared pull requests were first described as green on macOS, but they have no macOS job. On AlphaClaw 45 the macOS jobs were cancelled because no runner arrived.",
+  "supersedes": null
+}

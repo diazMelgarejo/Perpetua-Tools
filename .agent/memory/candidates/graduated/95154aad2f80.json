@@ -1,0 +1,41 @@
+{
+  "id": "95154aad2f80",
+  "key": "manual_95154a",
+  "name": "manual_95154a",
+  "claim": "Put a dependency bot's pull request at the top of a stack and never push to its branch. At the bottom its old base makes the pull requests above it show unrelated changes.",
+  "conditions": [
+    "Dependabot",
+    "bot branch",
+    "stack order"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:11.595820+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:11.595820+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:11.595820+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:11.906905+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Seen while stacking orama-system 547 and 551. The bot also did not answer a rebase request within ten minutes.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:11.595820+00:00"
+      ],
+      "lessons_sha": "efcdd4147107"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:11.906905+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Seen while stacking orama-system 547 and 551. The bot also did not answer a rebase request within ten minutes.",
+  "supersedes": null
+}

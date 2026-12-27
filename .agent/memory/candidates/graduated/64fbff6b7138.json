@@ -1,0 +1,42 @@
+{
+  "id": "64fbff6b7138",
+  "key": "manual_64fbff",
+  "name": "manual_64fbff",
+  "claim": "Before a sync overwrites files in another repository, ask for a verdict on that exact target, compared with the history of the checkout you copy from. A scan of the workspace can miss the target, and a rule that exempts the canonical repository lets an older copy overwrite it.",
+  "conditions": [
+    "canonical repository",
+    "divergence check",
+    "exact target",
+    "guard sync"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:19.086662+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:19.086662+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:19.086662+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:19.397912+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Extends lesson_200af7108094. A target outside the workspace, and orama-system itself when the sync ran from a downstream copy, were overwritten in tests on the old script (orama-system 55c16a98).",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:19.086662+00:00"
+      ],
+      "lessons_sha": "1095192d248d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:19.397912+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Extends lesson_200af7108094. A target outside the workspace, and orama-system itself when the sync ran from a downstream copy, were overwritten in tests on the old script (orama-system 55c16a98).",
+  "supersedes": null
+}
