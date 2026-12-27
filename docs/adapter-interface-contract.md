@@ -154,9 +154,31 @@ For any other target, pass the password to `login(password)`. The MCP tool `alph
 both.
 
 **PID file:** `startServer()` writes `alphaclaw-server.pid` in the checkout (`ALPHACLAW_PID_FILE`
-overrides the path) with two lines, the PID and the port. `stopServer()` uses it to find a server
-that an earlier process started, and refuses when no AlphaClaw answers on that port. A file with
-only a PID is still read.
+overrides the path) with two lines, the PID and the port. It is only a hint: the system may have
+given
+the number to another program since. A file with only a PID is still read.
+
+**Stopping:** `stopServer()` signals a child of the same adapter through its process handle. Any
+other
+server must answer `/health` as AlphaClaw and be identified first:
+
+1. It signs a nonce with the key in the data folder, as for a login. The signal then goes to the
+   `pid`
+   in its record, also when the PID file names an older process, as after an update. The version
+   need
+   not match the checkout, because an updated AlphaClaw has to be stopped to be restarted.
+2. If it signs nothing, because it is too old, the operating system must show the PID from the file
+   on that port. A wrong signature is another install, and is never stopped.
+
+Otherwise it returns `ok: false` and sends nothing. Before SIGKILL it identifies the server again;
+if
+that fails, it returns `ok: false` and the process keeps running.
+
+`identify()` returns the same finding without changing anything: `identity` (`proven`, `old` or
+`unverified`), `pid` when it is certain, `stoppable` and `advice`. `ensureRunning()` adds
+`identity`,
+`stoppable` and `advice` when it reuses a server. How PT uses them:
+[commandeering AlphaClaw](../references/alphaclaw-commandeering.md).
 
 ### 3.3 Watchdog — PT observability hooks
 

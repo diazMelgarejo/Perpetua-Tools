@@ -9,6 +9,12 @@ user-invocable: true
 
 Encodes durable knowledge about the AlphaClaw/OpenClaw environment so you never have to figure it out again each time.
 
+### Before stopping or restarting a commandeered AlphaClaw
+
+Call the adapter's `identify()` first and follow its `advice`. Stop only with `stopServer()`. A version
+too old to prove itself stays in use; see
+[commandeering AlphaClaw](../../../references/alphaclaw-commandeering.md).
+
 ### Before applying defaults or restarting
 
 Use the [PT model-selection preflight](../../../SKILL.md#local-selection-is-not-permission-to-load)

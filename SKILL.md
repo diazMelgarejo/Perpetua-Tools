@@ -457,7 +457,10 @@ python -m pytest -q
 3. **Never hardcode model names** — query `/v1/models` (LM Studio) or `/api/tags` (Ollama) at runtime; `Qwen3.5-27B-Instruct` **does not exist**
 4. **One inference backend per physical device** — `_get_local_ips()` before trusting any "remote" endpoint
 5. **Crash recovery ≥ 30 seconds** — GPU model load/unload cycles need this buffer
-6. **Probe before starting any gateway** — commandeer a running service rather than launching a duplicate
+6. **Probe before starting any gateway** — commandeer a running service rather than launching a duplicate.
+   Use it whatever its version, call `identify()` before you treat it as ours, and stop it only through
+   `stopServer()`; never kill by a PID file, name or port. An AlphaClaw too old to prove itself stays in
+   use until a planned stop. See [commandeering AlphaClaw](references/alphaclaw-commandeering.md)
 7. **`load_dotenv(".env")` + `load_dotenv(".env.local", override=True)` at module level** — shell-exported vars alone are unreliable
 8. **Never `input()` in a daemon thread** — `sys.stdin.isatty()` guard + `</dev/null` in start.sh + `stdin=subprocess.DEVNULL` on gateway Popen
 9. **`uv sync --dev`** in all bootstrap paths — never bare `pip install`
