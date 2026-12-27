@@ -1,0 +1,42 @@
+{
+  "id": "61660344efde",
+  "key": "manual_616603",
+  "name": "manual_616603",
+  "claim": "Recall this memory for the files and gates involved before you act on a review finding, not after the push. A finding can be right while its proposed fix breaks a rule already recorded here; then solve the finding another way and say so in the reply.",
+  "conditions": [
+    "before push",
+    "hygiene gate",
+    "recall",
+    "review finding"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:05.269770+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:05.269770+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:05.269770+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:05.581622+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On PR 547 the loopback literal was built from parts a second time although this memory forbade it. It was found only while adding lessons, and needed another commit and push.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:05.269770+00:00"
+      ],
+      "lessons_sha": "1e2bf76fa4ea"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:05.581622+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On PR 547 the loopback literal was built from parts a second time although this memory forbade it. It was found only while adding lessons, and needed another commit and push.",
+  "supersedes": null
+}

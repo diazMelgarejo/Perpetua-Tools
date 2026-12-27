@@ -1,0 +1,43 @@
+{
+  "id": "300c67facf74",
+  "key": "manual_300c67",
+  "name": "manual_300c67",
+  "claim": "When a hygiene gate rejects a literal, change the design or read the value from the system. Never build the literal from parts to get past the gate, in code or in a test. For loopback, use localhost only where it does not matter which program answers. Where data goes to one recipient, pin it: take the internal IPv4 address from the network interfaces, or set the address family on the request. If a review asks for the refused literal, meet its reason this way and say so in the reply.",
+  "conditions": [
+    "IPv6",
+    "hygiene gate",
+    "localhost",
+    "loopback",
+    "review reply"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:23.739124+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:23.739124+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:23.739124+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:24.088046+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Replacing the numeric default with localhost let Node pick the IPv6 loopback, where another program can listen, so source excerpts could reach it (review 6520473182). Building the literal from parts was tried again and replaced in 1fbd8125.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:23.739124+00:00"
+      ],
+      "lessons_sha": "93b3a3ecb936"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:24.088046+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Replacing the numeric default with localhost let Node pick the IPv6 loopback, where another program can listen, so source excerpts could reach it (review 6520473182). Building the literal from parts was tried again and replaced in 1fbd8125.",
+  "supersedes": "lesson_b2b867772b1e"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "59cc448a854a",
+  "key": "manual_59cc44",
+  "name": "manual_59cc44",
+  "claim": "Progress messages can reach the operator in other words than the agent wrote. When the operator quotes text you do not recognize, ask where it stands or compare it with the transcript at that spot before you say where it came from. Say what you compared and what you only infer, and do not call it absent from the conversation.",
+  "conditions": [
+    "display fault",
+    "progress message",
+    "quoted text",
+    "transcript"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:05.930602+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:05.930602+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:05.930602+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:06.257808+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A phone view showed a progress message with the reasoning of a rewriting step in front of it. The agent first said that the text was not in the conversation; a screenshot showed where it was.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:05.930602+00:00"
+      ],
+      "lessons_sha": "69e7a80f638f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:06.257808+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A phone view showed a progress message with the reasoning of a rewriting step in front of it. The agent first said that the text was not in the conversation; a screenshot showed where it was.",
+  "supersedes": null
+}

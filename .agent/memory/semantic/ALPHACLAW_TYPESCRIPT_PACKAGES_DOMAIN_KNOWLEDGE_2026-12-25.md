@@ -65,7 +65,7 @@ Where a stored password may go (until `6075028d`; see "Added 2026-12-26: proof o
 | Path, line, column and reason for bad JSON | The reason is where Node quotes the content | A parser gives positions without content |
 | JavaScript entry files | The MCP package imports sibling folders by relative path, so it still could not be installed | Someone publishes the packages; then add a build |
 | Remove and add a stale registration again | Can rewrite the tracked `.mcp.json` and drop `env` settings | The `claude` program can update an entry in place |
-| Restore numeric loopback defaults | The hygiene gate refuses them, and `localhost` works from Node | A supported server cannot be reached by name |
+| Restore numeric loopback defaults | Looked at again on 2026-12-27, see the last section | Settled |
 
 The full epoch design also lost against the first prototype, which was then replaced itself: it let
 a login in flight undo a logout, and it could stop its own server when told to stop another.
@@ -197,3 +197,24 @@ server from before it is not noticed. macOS, Linux and Docker were not tested.
   process by then (`lesson_8e933f68f895`). Now the server proves its own PID, or, when it is too
   old for that, the operating system must show the PID on the port (`lesson_af8c01ecacf0`).
   How PT uses this: `references/alphaclaw-commandeering.md`.
+
+## Changed after review 6520473182 (2026-12-27)
+
+- **Found server and PID file.** A server found by discovery keeps its own port and identity. A PID
+  file for another port is a contradiction: `stopServer()` stops neither until `configure()` names
+  one. Without discovery, a named PID file still leads to its port (`lesson_52e0516fe98a`).
+- **Listener on a port.** Exact address, then the wildcard of the same family, then for IPv4 the
+  IPv6 wildcard. `lsof` is asked for the family (`lesson_a8e0e264f4f3`).
+- **Local Agents defaults.** They were `localhost` for a while, which can lead to another program on
+  the IPv6 loopback. Now they are the IPv4 loopback address that the system reports. This replaces
+  "New lines say `localhost`" above for defaults that receive data (`lesson_300c67facf74`).
+
+| Dropped design | Why it was dropped | Look again if |
+| --- | --- | --- |
+| Compare the host in the PID record | The record holds only a PID and a port | The record gets a host |
+| IPv6 wildcard for IPv6 only | Node listens there by default and serves IPv4 on it too | Never |
+| One marker for the last found server | Another host spelling or a later discovery lost it | Never; each call carries it |
+| Force IPv4 for a URL the operator set | It would override a deliberate choice | Never |
+| End test children by PID | The number can belong to another process | Never |
+
+Not tested: `lsof` on a real Mac, and a full AlphaClaw start.
