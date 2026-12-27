@@ -42,7 +42,7 @@ Keys and matching:
 CLI::
 
     private_literal_gate.py --staged    # full staged blob of every staged path
-    private_literal_gate.py --tracked   # git ls-files (CI): worktree bytes, else the index blob; shared files both
+    private_literal_gate.py --tracked   # git ls-files (CI): worktree bytes, else the index blob; shared files both; link text
     private_literal_gate.py --status    # registry status only
     private_literal_gate.py --staged --identity-exempt-list FILE   # also check owner identity
 
@@ -649,6 +649,11 @@ _MODES_REGULAR = frozenset({"100644", "100755"})
 _MODES_READABLE = frozenset({*_MODES_REGULAR, "120000"})
 
 
+def _content(mode: str, blob: bytes) -> bytes:
+    """Return the bytes to scan: a link target is always text, so no NUL may mark it as binary."""
+    return blob.replace(b"\0", b"?") if mode == "120000" else blob
+
+
 def staged_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, bytes]]:
     """Yield (path, full staged blob) for every staged added/copied/modified/renamed/type-changed path.
 
@@ -678,7 +683,7 @@ def staged_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, by
         shown = _git(root, "cat-file", "blob", blob)
         if shown.returncode != 0:
             raise RuntimeError(f"cannot read staged blob for {show(path)}")
-        yield path, shown.stdout
+        yield path, _content(mode, shown.stdout)
 
 
 #: Names Windows opens as something else or not at all: reserved characters (``\\`` is a
@@ -713,9 +718,10 @@ def _shared_worktree_files(root: Path, paths: Iterable[str]) -> set[str]:
 
 
 def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, bytes]]:
-    """Yield (path, bytes) for every ``git ls-files`` path except gitlinks and symlinks.
+    """Yield (path, bytes) for every ``git ls-files`` path except gitlinks.
 
-    The bytes are the worktree file's. When the worktree cannot give that path a file (a name
+    The bytes are the worktree file's. A symlink is never followed: it gives its target text
+    from the index, and also the plain file where Git checks links out as files. When the worktree cannot give that path a file (a name
     the filesystem cannot hold, a missing or replaced file), the index blob is read instead,
     so no tracked content is silently skipped. Names sharing one worktree file yield that
     file and then their own index blob (unless the bytes are equal), so a path can come more
@@ -740,10 +746,8 @@ def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, b
         if mode == "160000":
             continue
         target = root / path
-        alone = path not in shared
+        alone = path not in shared and mode != "120000"
         if not (os.name == "nt" and _WINDOWS_UNSAFE_NAME.search(path)):
-            if alone and mode == "120000" and os.path.islink(target):
-                continue
             if os.path.isfile(target) and not os.path.islink(target):
                 if path not in from_worktree:  # an unmerged path has several entries; read it once
                     try:
@@ -754,12 +758,13 @@ def tracked_blobs(root: Path, show: Show = escape_path) -> Iterable[tuple[str, b
                     yield path, data
                 if alone:
                     continue
-        # A shared file holds at most one name's indexed content, so read each blob too.
+        # A shared file holds at most one name's indexed content, and a file in place of a link
+        # may have been edited, so read each blob too.
         shown = _git(root, "cat-file", "blob", oid)
         if shown.returncode != 0:
             raise RuntimeError(f"cannot read indexed blob for {show(path)}")
         if shown.stdout != from_worktree.get(path):
-            yield path, shown.stdout
+            yield path, _content(mode, shown.stdout)
 
 
 def _staged_list_bytes(root: Path, rel: str, label: str, missing_ok: bool = False) -> bytes:
