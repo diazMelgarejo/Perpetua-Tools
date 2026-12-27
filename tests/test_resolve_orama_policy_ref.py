@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
 
 _SCRIPT = (
     Path(__file__).resolve().parents[1]
@@ -132,3 +133,28 @@ def test_every_declared_peer_records_its_own_pull_request() -> None:
     for branch, entry in _MODULE.load_policy_stacks()["orama_system_refs"].items():
         assert f"refs/pull/{entry['peer_pull']}/head" in entry["equivalents"], branch
         assert entry["peer_repository"] == "diazMelgarejo/orama-system", branch
+
+
+@pytest.mark.parametrize(
+    ("payload", "state"),
+    [
+        ({"state": "open", "merged": False}, "open"),
+        ({"state": "closed", "merged": True}, "merged"),
+        ({"state": "closed", "merged": False}, "closed"),
+        ({}, "closed"),
+    ],
+)
+def test_pull_state_is_open_only_when_github_says_so(
+    payload: dict[str, object], state: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Anything GitHub does not report as open or merged is not a live peer."""
+    monkeypatch.setattr(_MODULE, "_fetch_pull", lambda _repository, _number: payload)
+    assert _MODULE.fetch_pull_state("owner/name", 1) == state
+
+
+def test_a_closed_peer_gets_no_second_ref(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub keeps the ref of an abandoned pull request; that is not the agreed peer."""
+    monkeypatch.setattr(_MODULE, "fetch_pull_state", lambda _repository, _number: "closed")
+    resolution = _MODULE.resolve_orama_policy_stack(_PT_BRANCH)
+    assert (resolution.peer_ref, resolution.pull_ref) == (_ORAMA_PEER_BRANCH, "")
+    assert (resolution.declared, resolution.source) == (True, "closed-pr")

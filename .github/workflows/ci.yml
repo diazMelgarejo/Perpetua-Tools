@@ -145,8 +145,7 @@ jobs:
         # is checked in the shell because a step's own env is invisible to its `if:`.
         # Forked PRs receive no secrets, so the step is a no-op there.
         # The scanner comes from the pull request itself, so a stacked pull request (any base
-        # but main) runs without the registry. It is scanned once it targets main: GitHub does
-        # not rerun checks when only the base changes, so push or reopen it after that.
+        # but main) runs without the registry here. The job stacked-private-literals scans it.
         # Not github.base_ref: in a GitHub stack that names the base of the whole stack.
         if: github.event_name != 'pull_request' || github.event.pull_request.base.ref == 'main'
         env:
@@ -267,6 +266,49 @@ jobs:
             exit 1
           fi
           echo "OK: default_primary_model is not a stale reference"
+
+  # GitHub can merge a whole stack at once, so a stacked pull request may never target main
+  # before its content lands there. Main's own scanner reads its files; none of its code runs in
+  # this job. This does not stop a writer of this repository, who can change this file.
+  stacked-private-literals:
+    name: Private literals of a stacked pull request
+    if: github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request (data only)
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - name: Checkout main (scanner)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+
+      - name: Scan the pull request with the scanner of main
+        # The same choice of list and the same key filter as in the job git-hygiene.
+        env:
+          LITERALS_REVIEWED: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12 }}
+          LITERALS_PREVIOUS: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
+        run: |
+          literals="${LITERALS_REVIEWED:-$LITERALS_PREVIOUS}"
+          if [ -z "$literals" ]; then
+            echo "private-literal registry secrets not provisioned; skipping"
+            exit 0
+          fi
+          umask 077
+          registry="$RUNNER_TEMP/stacked-literals.local"
+          printf '%s\n' "$literals" \
+            | grep -E '^[[:space:]]*(#|(forbidden_attribution|verboten_word|private_phone|owner_gmail|owner_name|local_path_fragment|local_workspace_fragment|verboten_path_fragment)[[:space:]]*=)' \
+            > "$registry"
+          OPENCLAW_VERBOTEN_LITERALS="$registry" OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 \
+            python3 -I trusted/scripts/git/private_literal_gate.py --repo candidate --tracked \
+              --identity-exempt-list scripts/review/identity_exempt_paths.txt
 
   merge-claims-guard:
     name: Merge-claim validation (post-push)

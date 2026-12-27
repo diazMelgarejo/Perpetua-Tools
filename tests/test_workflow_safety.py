@@ -4,12 +4,13 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import pytest
 import yaml
-
 from test_install_openclaw_runtime import _find_bash
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -63,8 +64,8 @@ def test_no_condition_takes_base_ref_for_the_direct_base(path: Path) -> None:
     assert [text for text in conditions if "github.base_ref" in text] == []
 
 
-def test_a_stacked_pull_request_gets_no_registry_secrets() -> None:
-    """The scanner comes from the pull request, so only one that targets main itself gets them."""
+def test_only_two_steps_get_the_registry_secrets() -> None:
+    """One serves a pull request that targets main itself, the other scans the stacked ones."""
     step = _step("git-hygiene", "name", "Provision verboten-literals for CI")
     assert step["if"] == "github.event_name != 'pull_request' || github.event.pull_request.base.ref == 'main'"
     holders = [
@@ -73,7 +74,59 @@ def test_a_stacked_pull_request_gets_no_registry_secrets() -> None:
         for candidate in _steps(_load(path))
         if "OPENCLAW_VERBOTEN_LITERALS" in str(candidate.get("env") or "")
     ]
-    assert holders == ["Provision verboten-literals for CI"]
+    assert sorted(holders) == ["Provision verboten-literals for CI", "Scan the pull request with the scanner of main"]
+
+
+def test_a_stacked_pull_request_is_scanned_by_the_scanner_of_main() -> None:
+    """GitHub can merge a stack at once, so waiting until it targets main would skip the scan."""
+    job = _ci()["jobs"]["stacked-private-literals"]
+    assert job["if"] == "github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main'"
+    candidate, trusted, scan = job["steps"]
+    assert candidate["with"]["path"] == "candidate" and "ref" not in candidate["with"]
+    assert trusted["with"]["path"] == "trusted" and trusted["with"]["ref"] == "main"
+    assert candidate["with"]["persist-credentials"] is trusted["with"]["persist-credentials"] is False
+    assert "python3 -I trusted/scripts/git/private_literal_gate.py" in scan["run"]
+    assert "--repo candidate" in scan["run"]
+    assert scan["run"].count("candidate") == 1, "the candidate is read, never run"
+    assert "GITHUB_ENV" not in scan["run"]
+
+
+def _run_scan(tmp_path: Path, literals: str, text: str) -> subprocess.CompletedProcess[str]:
+    """Run the scan step on a small repository, with this checkout standing in for main."""
+    candidate = tmp_path / "candidate"
+    (candidate / "scripts" / "review").mkdir(parents=True)
+    (candidate / "scripts" / "review" / "identity_exempt_paths.txt").write_text("", encoding="utf-8")
+    (candidate / "note.txt").write_text(text, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(candidate)], check=True, timeout=30)
+    subprocess.run(["git", "-C", str(candidate), "add", "-A"], check=True, timeout=30)
+    script = _ci()["jobs"]["stacked-private-literals"]["steps"][2]["run"]
+    script = script.replace("python3 -I trusted", f'"{Path(sys.executable).as_posix()}" -I "{_ROOT.as_posix()}"')
+    environment = {**os.environ, "RUNNER_TEMP": tmp_path.as_posix(), "LITERALS_REVIEWED": literals, "LITERALS_PREVIOUS": ""}
+    environment.pop("OPENCLAW_PRIVATE_LITERALS_REQUIRED", None)
+    return subprocess.run(
+        [_find_bash(), "-lec", f'cd "{tmp_path.as_posix()}"\n{script}'],
+        env=environment, capture_output=True, text=True, timeout=60, check=False,
+    )
+
+
+_LITERALS = "forbidden_attribution=zz-made-up-a\nverboten_word=zzmadeupb\nAPI_KEY=never-written\n"
+
+
+def test_stacked_scan_reports_a_hit_without_its_value(tmp_path: Path) -> None:
+    """A private word fails the job; the output names the file and not the word."""
+    result = _run_scan(tmp_path, _LITERALS, "text zzmadeupb text\n")
+    assert result.returncode == 1, result.stderr
+    assert "note.txt" in result.stderr
+    assert "zzmadeupb" not in result.stdout + result.stderr
+    assert not any(b"never-written" in path.read_bytes() for path in tmp_path.glob("*.local"))
+
+
+@pytest.mark.parametrize(("literals", "text"), [(_LITERALS, "clean\n"), ("", "text zzmadeupb text\n")])
+def test_stacked_scan_passes_clean_text_and_missing_secrets(literals: str, text: str, tmp_path: Path) -> None:
+    """A fork gets no secrets; the step then says so and does not fail."""
+    result = _run_scan(tmp_path, literals, text)
+    assert result.returncode == 0, result.stderr
+    assert ("not provisioned" in result.stdout) is (literals == "")
 
 
 def test_merge_claims_compare_the_exact_event_commits() -> None:
