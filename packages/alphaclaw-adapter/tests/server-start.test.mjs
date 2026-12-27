@@ -1,4 +1,5 @@
 /** Finding, starting and stopping AlphaClaw when something is in the way. */
+import "./clean-env.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";

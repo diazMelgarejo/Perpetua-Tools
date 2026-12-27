@@ -18,9 +18,7 @@ import {
   alphaclawDataDir,
   defaultPidFile,
   findSetupPassword,
-  findSetupPasswordSource,
   type PidRecord,
-  type SetupPassword,
   readEnvValue,
   readPidRecord,
   writePidFile,
@@ -176,7 +174,7 @@ interface Session extends Aim {
   /** Kept in memory only, to log in again when the session expires. */
   password: string | null;
   /** The password was found on this machine, so each login first checks who receives it. */
-  stored?: SetupPassword;
+  stored?: boolean;
   /** A login in progress. */
   login?: Promise<LoginResult>;
 }
@@ -238,12 +236,6 @@ const SUPERSEDED = "Login superseded: the adapter was logged out, logged in agai
 /** A whole address is matched, because a name such as 127.example.org can point anywhere. */
 const isLoopback = (host: string): boolean =>
   host === "localhost" || /^127(\.\d{1,3}){3}$/.test(host);
-
-/** Whether the environment, which holds the password, also names `target` as its server. */
-function isNamedByEnvironment({ host, port }: Target): boolean {
-  const { ALPHACLAW_HOST: namedHost, ALPHACLAW_PORT: namedPort } = process.env;
-  return host === namedHost && port === Number(namedPort || 3000);
-}
 
 /** By address only: a name can mean another machine tomorrow. */
 function isThisMachine(host: string): boolean {
@@ -430,20 +422,15 @@ export function createAdapter() {
   }
 
   /** Why the server at the other end of `connection` may not have the stored password, or null. */
-  async function whyNotSend(own: Session, envFile: string | undefined, connection: Connection): Promise<string | null> {
+  async function whyNotSend(own: Session, connection: Connection): Promise<string | null> {
     const server = `${own.host}:${own.port}`;
     const elsewhere = `The stored password is not for ${server}; pass an explicit password`;
     const expected = expectedInstance();
-    const isLocal = isLoopback(own.host) || ("instance" in expected && own.host === expected.instance.address);
-    if (!isLocal) {
-      // Another machine's record is out of reach. A password from a file never leaves this one.
-      if (envFile || !isNamedByEnvironment(own)) return elsewhere;
-      const answer = await probe(own).catch(() => null);
-      return answer && isAlphaClaw(answer) ? null : `No AlphaClaw answers on ${server}`;
-    }
     if ("refusal" in expected) return `The stored password is not for ${server}: ${expected.refusal}, or pass an explicit password`;
     const { instance } = expected;
     if (own.port !== instance.port) return elsewhere;
+    // Another machine cannot prove its install, and plain HTTP would show the password on the way.
+    if (!isThisMachine(own.host)) return elsewhere;
     const reply = await challenge({ session: own }, connection, instance);
     if (!reply) return `No AlphaClaw answers on ${server}`;
     if (reply.valid) return null;
@@ -454,7 +441,7 @@ export function createAdapter() {
     if (!stored) return sendPassword(own, password);
     const connection: Connection = { agent: new http.Agent({ keepAlive: true, maxSockets: 1 }) };
     try {
-      const reason = await whyNotSend(own, stored.envFile, connection);
+      const reason = await whyNotSend(own, connection);
       if (own !== session) return refused(SUPERSEDED);
       if (reason) return refused(reason);
       const result = await sendPassword(own, password, connection.socket && connection);
@@ -499,11 +486,11 @@ export function createAdapter() {
    * The target is fixed here: if it changes during the check, no password is sent.
    */
   function loginInstalled(): Promise<LoginResult> {
-    const stored = findSetupPasswordSource();
-    if (!stored) return Promise.resolve(refused("SETUP_PASSWORD is not configured; password required"));
+    const password = findSetupPassword();
+    if (!password) return Promise.resolve(refused("SETUP_PASSWORD is not configured; password required"));
     // One at a time, so that an older attempt cannot undo a newer one.
     const own = session;
-    const attempt = Promise.resolve(own.login).then(() => postPassword(own, stored.password, stored));
+    const attempt = Promise.resolve(own.login).then(() => postPassword(own, password, true));
     return track(own, attempt);
   }
 

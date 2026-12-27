@@ -125,8 +125,8 @@ printed.
 **Sending a stored password:** `loginInstalled()` finds it and logs in on the target the adapter has
 when it is called. On this machine it does so only after that server proved that it is the
 installation the password belongs to. A port, a path or a version does not prove that: two installs
-can share them. A server on another machine cannot give this proof; the exception below says when it
-gets the password from `SETUP_PASSWORD` without one.
+can share them. A server on another machine cannot give this proof, so it never gets a stored
+password.
 
 1. At each start AlphaClaw writes `alphaclaw-instance.json` to its data folder (§4), with a new
    random key.
@@ -144,9 +144,11 @@ user: that can read the key and `.env`.
 
 - After an update, AlphaClaw must be restarted. A version without the proof needs an explicit
   password.
-- Another machine cannot prove itself this way. A password from a file is never sent there. One from
-  `SETUP_PASSWORD` is sent only to the server that `ALPHACLAW_HOST` and `ALPHACLAW_PORT` name, if
-  `/health` answers as AlphaClaw.
+- Another machine cannot prove itself this way, and AlphaClaw's plain HTTP would show the password
+  on the way. A stored one is never sent there, also not from `SETUP_PASSWORD` when `ALPHACLAW_HOST`
+  names that machine. To accept that risk, pass it to `login(password)`, or reach the server through
+  an encrypted tunnel.
+- Every address of this machine counts as this machine, whatever the record says.
 - PT reaches `localhost` over IPv4 only, where AlphaClaw listens by default. For an AlphaClaw that
   listens on another address of this machine, set `ALPHACLAW_HOST` to the `address` in its record.
 - An AlphaClaw in a container sees another address and port than PT does, so its proof does not match.
