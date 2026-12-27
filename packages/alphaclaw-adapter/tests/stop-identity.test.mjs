@@ -1,4 +1,5 @@
 /** stopServer() signals only a process that is shown to be the server on that port. */
+import "./clean-env.mjs";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import fs from "node:fs";
@@ -322,12 +323,14 @@ describe("commandeering", { timeout: 30_000 }, () => {
       if (options.path.startsWith("/instance-proof")) turned = true;
       return request({ ...options, port }, ...rest);
     });
-    const running = adapter.ensureRunning({ pidFile });
-    while (!turned) {
+    let ended = false;
+    const running = adapter.ensureRunning({ pidFile }).finally(() => (ended = true));
+    while (!turned && !ended) {
       adapter.configure({ port: b.port });
       await sleep(1);
     }
     const seen = await running;
+    assert.equal(turned, true, "ensureRunning() never asked for a proof");
     assert.deepEqual([seen.commandeered, seen.port, seen.identity, seen.stoppable], [true, adapter.CANDIDATE_PORTS[0], "old", false]);
   });
 

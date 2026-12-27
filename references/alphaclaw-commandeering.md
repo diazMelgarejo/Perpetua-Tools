@@ -44,8 +44,9 @@ killed while the call reported success. AlphaClaw also replaces itself when it u
 changes while the file stays the same.
 
 A PID file can also be about a server on another port. After discovery PT stays with the server it
-found: `stoppable` is false, the advice names the other port, and `stopServer()` stops neither. To
-stop the other one, point the adapter at it with `configure()` first.
+found: `stoppable` is false and `stopServer()` stops neither. The advice names the other port only
+when the caller passed that file (`pidFile`, or `alphaclawRoot`). For the default file, read its
+second line. To stop the other server, point the adapter at that port with `configure()` first.
 
 ## Force kill
 
