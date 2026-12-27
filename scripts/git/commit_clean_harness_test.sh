@@ -271,8 +271,9 @@ else
   [[ "$child_is_exec" -eq 1 ]] || grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
   grep -q 'FAIL: .* without reaching its completion check' "$rdir.err" || runner_ok=0
   ! grep -q "FAIL: ${runner_names[4]} " "$rdir.err" || runner_ok=0
-  # Aggregation continued: the passing children after the bad ones still ran.
-  [[ "$(grep -c '^OK: child ran' "$rdir.out")" -ge "$(( ${#runner_names[@]} - 3 ))" ]] || runner_ok=0
+  # Aggregation continued: every child ran except the missing, the failing and the non-executable one.
+  # Where the shell calls the 0644 child executable it runs too, so it must be counted.
+  [[ "$(grep -c '^OK: child ran' "$rdir.out")" -eq "$(( ${#runner_names[@]} - 3 + child_is_exec ))" ]] || runner_ok=0
   ! grep -q 'commit_clean_test: all checks passed' "$rdir.out" || runner_ok=0
   if [[ "$runner_ok" -eq 1 ]]; then
     pass "parent runner reports a missing, non-executable, early-exiting and failing child and still runs the rest"
