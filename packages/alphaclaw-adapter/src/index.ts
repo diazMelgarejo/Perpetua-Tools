@@ -165,8 +165,13 @@ interface Target {
   host: string;
   port: number;
 }
+/** The server a call is about, fixed when the call is made. */
+interface Aim extends Target {
+  /** discoverPort() found it. A PID file for another port then does not lead away from it. */
+  discovered?: boolean;
+}
 /** One server and our login there. It is replaced, never moved to another server. */
-interface Session extends Target {
+interface Session extends Aim {
   cookie: string | null;
   /** Kept in memory only, to log in again when the session expires. */
   password: string | null;
@@ -224,7 +229,8 @@ const messageOf = (error: unknown): string =>
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const newSession = ({ host, port }: Target): Session => ({ host, port, cookie: null, password: null });
+const aimAt = ({ host, port, discovered }: Aim): Aim => ({ host, port, discovered });
+const newSession = (aim: Aim): Session => ({ ...aimAt(aim), cookie: null, password: null });
 
 const refused = (error: string): LoginResult => ({ ok: false, authenticated: false, error });
 const SUPERSEDED = "Login superseded: the adapter was logged out, logged in again or pointed elsewhere";
@@ -284,14 +290,15 @@ export function createAdapter() {
   let session = newSession({ host: DEFAULT_HOST, port: DEFAULT_PORT });
   /** The servers this adapter started, by port. */
   const servers = new Map<number, StartedServer>();
-  /** The server that discoverPort() found. A PID file for another port does not lead away from it. */
-  let discovered: Target | undefined;
   let lifecycle: Promise<unknown> = Promise.resolve();
 
   /** Point later calls at another host or port. A session never follows to another server. */
   function configure(target: Partial<Target> = {}): void {
     const { host = session.host, port = session.port } = target;
-    if (host !== session.host || port !== session.port) session = newSession({ host, port });
+    if (host === session.host && port === session.port) return;
+    // Another loopback name for the same port is the same server, but the login starts anew.
+    const same = port === session.port && isLoopback(host) && isLoopback(session.host);
+    session = newSession({ host, port, discovered: same && session.discovered });
   }
 
   function request(method: string, urlPath: string, options: RequestOptions = {}): Promise<HttpResponse> {
@@ -588,7 +595,7 @@ export function createAdapter() {
       const answer = await probe(target, timeoutMs).catch(() => null);
       if (answer && isAlphaClaw(answer)) {
         configure(target);
-        discovered = target;
+        session.discovered = true;
         return { found: true, ...target };
       }
     }
@@ -650,11 +657,11 @@ export function createAdapter() {
 
   /** Stop the server on the current port: `signal` first, SIGKILL after `graceMs`. */
   function stopServer(options: StopServerOptions = {}): Promise<StopServerResult> {
-    const target = { host: session.host, port: session.port };
+    const target = aimAt(session);
     return inTurn(() => halt(target, options));
   }
 
-  async function halt(target: Target, options: StopServerOptions): Promise<StopServerResult> {
+  async function halt(target: Aim, options: StopServerOptions): Promise<StopServerResult> {
     const { signal = "SIGTERM", graceMs = 5000 } = options;
     const record = findRecord(target, options);
     const { ours, pidFile, hint, port, conflict } = record;
@@ -731,7 +738,7 @@ export function createAdapter() {
   }
 
   /** What is known about the server on this port before anyone asks it. */
-  function findRecord(target: Target, { alphaclawRoot, pidFile: given }: StopServerOptions) {
+  function findRecord(target: Aim, { alphaclawRoot, pidFile: given }: StopServerOptions) {
     const named = given || (alphaclawRoot ? defaultPidFile(alphaclawRoot) : undefined);
     // Our own running child needs no PID file, unless the caller names another server's.
     const started = startedAt(target);
@@ -744,12 +751,11 @@ export function createAdapter() {
     // this server was found by discovery: then the two contradict each other.
     let conflict: string | undefined;
     if (hint?.port !== undefined && hint.port !== target.port) {
-      const wasFound = discovered?.host === target.host && discovered.port === target.port;
-      if (named && wasFound) {
+      if (named && target.discovered) {
         conflict = `the PID file is for port ${hint.port}, not for the AlphaClaw found on port ${target.port}; ` +
           "to act on the other one, point the adapter there with configure()";
       }
-      if (!named || wasFound) hint = null;
+      if (!named || target.discovered) hint = null;
     }
     // A PID means something on this machine only, so no record here is about a server elsewhere.
     if (!ours && !isThisMachine(target.host)) hint = null;
@@ -807,9 +813,9 @@ export function createAdapter() {
    * An old AlphaClaw stays usable; only the stored password and a stop need more care.
    */
   const identify = (options: Pick<StopServerOptions, "alphaclawRoot" | "pidFile"> = {}): Promise<IdentifyResult> =>
-    describe({ host: session.host, port: session.port }, options);
+    describe(aimAt(session), options);
 
-  async function describe(target: Target, options: StopServerOptions): Promise<IdentifyResult> {
+  async function describe(target: Aim, options: StopServerOptions): Promise<IdentifyResult> {
     const record = findRecord(target, options);
     const { ours, hint, port, conflict } = record;
     const seen = await identifyAt(target, options, record);
@@ -857,7 +863,7 @@ export function createAdapter() {
     const found = await discoverPort();
     if (found.found) {
       // Commandeer: use what runs, whatever its version, and never restart it to update it.
-      const target = { host: found.host!, port: found.port! };
+      const target = { host: found.host!, port: found.port!, discovered: true };
       const { alphaclawRoot, pidFile } = options;
       const { identity, stoppable, advice } = await describe(target, { alphaclawRoot, pidFile: pidFile ?? undefined });
       return { ok: true, commandeered: true, port: target.port, identity, stoppable, advice };

@@ -284,6 +284,21 @@ describe("commandeering", { timeout: 30_000 }, () => {
     });
   }
 
+  it("a found server stays found under another loopback name, after a login and in a queued stop", async () => {
+    const a = await serving("old");
+    const b = await serving();
+    note(b.pid, b.port);
+    const adapter = await found(a.port);
+    adapter.configure({ host: LOOPBACK_ADDRESS });
+    await adapter.login("any-password");
+    const stopping = adapter.stopServer({ pidFile, graceMs: 100 });
+    // Another discovery, before that stop has had its turn.
+    await adapter.discoverPort("localhost", [b.port]);
+    const result = await stopping;
+    assert.deepEqual([result.ok, result.port], [false, a.port]);
+    assert.deepEqual([alive(a.pid), alive(b.pid)], [true, true]);
+  });
+
   it("a server that was found is stoppable through its own PID file, with or without a port", async () => {
     for (const [mode, withPort] of [["", true], ["old", false]]) {
       const { pid, port } = await serving(mode);
