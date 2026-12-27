@@ -236,3 +236,48 @@ stack was rewritten. Twins were matched by commit subject.
 - CI on the rewritten heads of PRs 108 and 111 passed (28 passed each, the rest skipped).
 - PRs 112, 110, 108 and 111 are drafts. Neither host is qualified.
 - Not tested: whether squash merging the bottom PR would behave differently. It was not used.
+
+## Added 2026-12-27: native stacks, paired repositories and tool checks
+
+Sources: Perpetua-Tools 546 and 548, orama-system 551 and 553, AlphaClaw 37, 43, 44 and 45.
+
+### Landing a stack
+
+- A native GitHub stack merges everything below the chosen pull request into its trunk
+  (`lesson_dd063b7b88d0`). GitHub refuses a base change until the stack is dissolved
+  (`lesson_ad77b2d655fd`).
+- Local merges in order, one push of the target branch, and GitHub marks each pull request merged
+  (`lesson_4229480ebff6`).
+- A conflict stops the checks without a red mark (`lesson_ac2efc39bcb3`).
+
+### CI on stacked pull requests
+
+- No secret for steps that run stacked code, and new checks when the base becomes `main`
+  (`lesson_13fa4e5f3995`).
+- The job that writes comments runs no pull request code (`lesson_eead27c71721`).
+- A file shared by two repositories is compared with the partner branch (`lesson_c3b921e5f143`).
+
+### Tools that check or change files
+
+- Two tracked names, one file: `lesson_0f62c603214c`. Proof that a scan ran:
+  `lesson_6e0abecc0c09`. Emulated volumes in tests: `lesson_57fca9b19959`.
+- Final slash of a version folder: `lesson_4d3bd2562c23`.
+- Unconfirmed cleanup of a child process: `lesson_c13a3d75c2dd`. Command lines in error text:
+  `lesson_7362d41f2d11`.
+- Verdict on the exact sync target: `lesson_64fbff6b7138`.
+
+### Dropped designs
+
+| Design | Why it was dropped | Look again if |
+| --- | --- | --- |
+| Merge the AlphaClaw stack on GitHub | Its trunk was `main`, not the integration branch | The stack's lowest pull request targets the right branch |
+| Fail the stranded-work check on any extra scanner output | The scanner always prints header lines | The scanner gets a machine-readable mode |
+| Test name collisions with a bare exclusive `open` | It never runs the project's code | Never |
+| Put the full error text in the launch error | It can show the command line and a prompt | Never in a logged message |
+
+### Open
+
+- No caller of `win_exec` retries an unconfirmed cleanup; each one only shows the message.
+- 546, 548 and 553 have no macOS job, so macOS is untested for them.
+- AlphaClaw 43 was merged before its live run and before Perpetua-Tools 547, its replacement.
+- 546, 548 and 553 were still drafts when this was written.

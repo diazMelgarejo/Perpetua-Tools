@@ -99,3 +99,17 @@ From the audit of the orama-system skills:
 | Run a plan's key commands once before review. | lesson_ccccbc882e6e |
 | A pull request does not decide which of its own checks may be skipped. | lesson_315a61615e99 |
 | An evidence backup refuses an existing file, has a deadline and prints a success line. | lesson_2e907afdaed3 |
+
+## Added 2026-12-27
+
+| Rule | Lesson |
+| --- | --- |
+| Check that the pull request is open and its head unmoved right before each push; exit on a failed check. | lesson_b7274741aa4d |
+| Read a group's merge conditions before the merge and name the unmet ones first. | lesson_8b4343c6e5fe |
+| Dependency bot pull requests go on top of a stack; never push to their branch. | lesson_95154aad2f80 |
+| No checks after a push: read the mergeable state first. | lesson_ac2efc39bcb3 |
+| A file changed in a lower branch: look for its copies in every branch above. | lesson_1274e167644e |
+| A file shared by two repositories changes in both at once, and the two merge back to back. | lesson_c3b921e5f143 |
+| Name the finished job before you say that a platform passed. | lesson_90e5f2007d0d |
+| Log only the type of a subprocess error. | lesson_7362d41f2d11 |
+| Ask for a verdict on the exact target before a sync overwrites it. | lesson_64fbff6b7138 |
