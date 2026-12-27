@@ -1,4 +1,5 @@
 /** Answers that arrive late, and logins that overlap. Gates fix the order of events. */
+import "./clean-env.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { afterEach, describe, it } from "node:test";

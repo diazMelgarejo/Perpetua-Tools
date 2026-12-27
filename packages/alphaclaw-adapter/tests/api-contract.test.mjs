@@ -1,4 +1,5 @@
 /** The adapter against AlphaClaw's real payload shapes, session rules and secrets. */
+import "./clean-env.mjs";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { REDACTED, createAdapter, redact } from "../src/index.ts";
@@ -77,6 +78,30 @@ describe("putEnv()", () => {
   });
 });
 
+describe("putModelsConfig()", () => {
+  const ROUTE = "PUT /api/models/config";
+
+  it("sends a configuration without redacted values as it is", async () => {
+    const adapter = await connect({ [ROUTE]: { ok: true } });
+    const profiles = [{ id: "openai:default", type: "api_key", provider: "openai", key: "new" }];
+    const config = { primary: "openai/some-model", profiles };
+    assert.equal((await adapter.putModelsConfig(config)).ok, true);
+    assert.deepEqual(fake.requests.at(-1).body, config);
+  });
+
+  it("refuses what getModelsConfig() redacted, at any depth, without sending anything", async () => {
+    const config = { primary: "openai/some-model", authProfiles: [{ key: "secret-one" }] };
+    const adapter = await connect({ "GET /api/models/config": config, [ROUTE]: { ok: true } });
+    const read = (await adapter.getModelsConfig()).config;
+    for (const changed of [{ ...read, primary: "other" }, { profiles: [{ key: REDACTED }] }]) {
+      const result = await adapter.putModelsConfig(changed);
+      assert.equal(result.ok, false);
+      assert.match(result.error, /redacted values for: (authProfiles|profiles\.0\.key)$/);
+    }
+    assert.equal(countOf(ROUTE), 0);
+  });
+});
+
 describe("payload fields", () => {
   it("version() reports AlphaClaw's currentVersion", async () => {
     const adapter = await connect({ "GET /api/alphaclaw/version": { ok: true, currentVersion: "1.2.3" } });
@@ -112,6 +137,19 @@ describe("sessions", () => {
     const adapter = await connect(routes);
     fake.session = "setup_token=expired";
     assert.equal((await adapter.status()).ok, true);
+    assert.equal(countOf("POST /api/auth/login"), 2);
+  });
+
+  it("a change is not repeated after the renewal: another server may have taken over the address", async () => {
+    const route = "PUT /api/env";
+    const adapter = await connect({ [route]: { ok: true } });
+    fake.session = "setup_token=expired";
+    const vars = [{ key: "TZ", value: "UTC" }];
+    const result = await adapter.putEnv(vars);
+    assert.deepEqual([result.ok, result.status], [false, 401]);
+    assert.match(result.error, /session was renewed/);
+    assert.equal(countOf(route), 1);
+    assert.equal((await adapter.putEnv(vars)).ok, true); // the session is ready for the caller's decision
     assert.equal(countOf("POST /api/auth/login"), 2);
   });
 

@@ -1,4 +1,5 @@
 /** loginInstalled(): where a password stored on this machine may be sent. */
+import "./clean-env.mjs";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -161,17 +162,22 @@ describe("loginInstalled() before the proof", { timeout: 20_000 }, () => {
     }
   });
 
-  it("sends one from the environment only to the other machine named there", async () => {
+  it("never sends one from the environment off this machine, also when that names the server", async () => {
     process.env.SETUP_PASSWORD = PASSWORD;
-    await assertRefused(adapterFor(3000, "alphaclaw.invalid"));
     process.env.ALPHACLAW_HOST = "alphaclaw.invalid";
-    const { tried } = await attempt(adapterFor(3000, "alphaclaw.invalid"));
-    assert.deepEqual(tried, ["alphaclaw.invalid 3000 /health"]);
-    await assertRefused(adapterFor(4100, "alphaclaw.invalid"));
     process.env.ALPHACLAW_PORT = "4100";
-    assert.deepEqual((await attempt(adapterFor(4100, "alphaclaw.invalid"))).tried, [
-      "alphaclaw.invalid 4100 /health",
-    ]);
+    await assertRefused(adapterFor(4100, "alphaclaw.invalid"));
+  });
+
+  it("asks for a proof on every address of this machine, whatever the record says", async (t) => {
+    const lan = "192.0.2.7"; // an address for documentation: no real interface has it
+    t.mock.method(os, "networkInterfaces", () => ({ lan: [{ address: lan, family: "IPv4", internal: false }] }));
+    process.env.SETUP_PASSWORD = PASSWORD;
+    process.env.ALPHACLAW_HOST = lan;
+    process.env.ALPHACLAW_PORT = "4100";
+    const { result, tried } = await attempt(adapterFor(4100, lan));
+    assert.match(result.error, /update or restart it.*explicit password/);
+    assert.deepEqual(tried, []);
   });
 });
 

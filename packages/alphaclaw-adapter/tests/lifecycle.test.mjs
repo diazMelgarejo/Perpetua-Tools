@@ -1,4 +1,5 @@
 /** Starting and stopping real child processes, several at a time. */
+import "./clean-env.mjs";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import fs from "node:fs";

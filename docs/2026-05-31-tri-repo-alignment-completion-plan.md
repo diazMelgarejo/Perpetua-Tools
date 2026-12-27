@@ -216,6 +216,11 @@ Resolve password in order:
 `smoke-test.ts` does not read `$ALPHACLAW_ROOT/.env`, because AlphaClaw does not either, and it
 does not prompt. If neither place has the password, ask the operator to set `SETUP_PASSWORD`.
 
+It logs in with `loginInstalled()`, not `login(password)`. So AlphaClaw must run on this machine, be
+recent enough to prove its install, and have left its `alphaclaw-instance.json` in that data folder
+for the same checkout, version and port. Otherwise the login fails, also with the right password.
+See [the adapter contract](adapter-interface-contract.md).
+
 **Fail-closed NO:** non-interactive bootstrap may use the default password
 (`alphaclaw_bootstrap.py`); smoke skips the calls that need a login if no password is found
 and still exits with 0, so a run with those lines as SKIP proves only the public calls. Prefer

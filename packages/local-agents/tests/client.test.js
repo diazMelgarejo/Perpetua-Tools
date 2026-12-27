@@ -9,7 +9,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import http from "http";
-import net from "net";
 import os from "os";
 import { EventEmitter } from "events";
 
@@ -61,13 +60,28 @@ describe("LocalAgentClient — module structure", () => {
     expect(typeof mod.firstCsvValue).toBe("function");
     expect(typeof mod.askLocalAgentAboutCode).toBe("function");
     expect(typeof mod.proposeCodeEdit).toBe("function");
-    // The IPv4 loopback address itself: the name can lead to another program on IPv6.
-    for (const [backend, port] of [["ollama", "11435"], ["lmstudio", "1234"]]) {
-      const url = new URL(mod.DEFAULTS[backend].baseUrl);
-      expect(url.port).toBe(port);
-      expect(net.isIPv4(url.hostname)).toBe(true);
-      const own = Object.values(os.networkInterfaces()).flat().find(({ address }) => address === url.hostname);
-      expect(own?.internal).toBe(true);
+  });
+
+  // The IPv4 loopback address itself: the name can lead to another program on IPv6.
+  it.each([
+    ["the address of the internal IPv4 interface", true, "192.0.2.7"],
+    ["localhost where the system reports no IPv4 one", false, "localhost"],
+  ])("DEFAULTS point at %s", async (_name, hasIPv4, expected) => {
+    const names = ["OLLAMA_BASE_URL", "LMSTUDIO_BASE_URL", "LM_STUDIO_WIN_ENDPOINTS", "LM_STUDIO_WIN_ENDPOINT"];
+    for (const name of names) vi.stubEnv(name, "");
+    const lo = [{ address: "2001:db8::7", family: "IPv6", internal: true }];
+    if (hasIPv4) lo.push({ address: "192.0.2.7", family: "IPv4", internal: true });
+    const lan = [{ address: "192.0.2.8", family: "IPv4", internal: false }];
+    const interfaces = vi.spyOn(os, "networkInterfaces").mockReturnValue({ lan, lo });
+    vi.resetModules();
+    try {
+      const { DEFAULTS } = await import("../src/client.ts");
+      expect(DEFAULTS.ollama.baseUrl).toBe(`http://${expected}:11435`);
+      expect(DEFAULTS.lmstudio.baseUrl).toBe(`http://${expected}:1234`);
+    } finally {
+      interfaces.mockRestore();
+      vi.unstubAllEnvs();
+      vi.resetModules();
     }
   });
 
