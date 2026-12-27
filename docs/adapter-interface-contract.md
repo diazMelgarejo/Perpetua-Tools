@@ -87,7 +87,7 @@ PT starts AlphaClaw with `startServer()` in `packages/alphaclaw-adapter/src/inde
 | `GET` | `/api/alphaclaw/version` | session | `routes/system.js:749` | `{ok, currentVersion, latestVersion,...}` |
 | `GET` | `/api/models` | session | `routes/models.js:182` | model list |
 | `GET` | `/api/models/config` | session | `routes/models.js:277` | routing config; `authProfiles` holds raw credentials (PT must redact) |
-| `PUT` | `/api/models/config` | session | `routes/models.js:300` | update routing config |
+| `PUT` | `/api/models/config` | session | `routes/models.js:300` | update routing config; takes other fields than `GET` returns and can remove API keys, see below |
 | `GET` | `/api/env` | session | `routes/system.js:472` | `{vars:[{key,value,...}],...}` with raw values (PT must redact) |
 | `PUT` | `/api/env` | session | `routes/system.js:519` | body `{vars:[{key,value}]}`; replaces the whole list |
 
@@ -96,6 +96,21 @@ except
 the three routes in §3.2. (`SETUP_API_PREFIXES` in `lib/server/constants.js` only decides what the
 proxy
 forwards; it does not open any route.)
+
+**Saving the model routing** (AlphaClaw 0.9.39-9, checked by running its own route on test data):
+
+- `GET` returns `authProfiles`; `PUT` reads `profiles` and ignores `authProfiles`. To change a
+  credential, send `profiles: [{id, type, provider, ...}]`. Each one replaces the stored profile
+  with that `id`, and an API key is also written to `.env`.
+- Every `PUT`, also one that only changes `primary`, makes the `<provider>:default` API keys follow
+  `.env`. For each provider AlphaClaw maps to a variable, it stores the key found there, or removes
+  that profile when there is none. Profiles with another name and OAuth profiles stay. So keep
+  default API keys in `.env`, or look for ones that are only in the profile store before saving.
+- `configuredModels` replaces the whole list, so a setting that is left out is gone.
+  `getModelsConfig()` also hides settings such as `maxTokens`, because of their names. Send the real
+  values.
+- OpenClaw 2026.10.6 keeps the profiles in `agents/<agentId>/agent/openclaw-agent.sqlite`. AlphaClaw
+  writes there if that file exists, else to the older `auth-profiles.json`.
 
 Other programs also answer `/health` with 200, so PT accepts an instance as AlphaClaw only when
 the body has
@@ -114,9 +129,10 @@ a `gateway` field. Otherwise it could send the password to a stranger.
 1. `POST /api/auth/login` with `SETUP_PASSWORD`.
 2. Keep the session cookie, and the password in memory only.
 3. Send the cookie with every session request.
-4. On 401, log in again and retry once. If that login is refused, forget the password, so that a
-   changed one
-   cannot trigger the lockout.
+4. On 401, log in again. If that login is refused, forget the password, so that a changed one cannot
+   trigger the lockout.
+5. After that login, retry a `GET` once. A change is not sent again: another server may have taken
+   over the address since, so the result says that nothing was changed and the caller decides.
 
 **Where PT finds the password:** the `SETUP_PASSWORD` variable, then `.env` in the data folder. A
 `.env` in the checkout is ignored, because AlphaClaw does not read it either. The password is never

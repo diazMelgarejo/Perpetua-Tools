@@ -25,7 +25,7 @@ import {
 } from "./install.ts";
 import { type Instance, expectedInstance, isProof, isProofFor, newNonce, recordedInstance } from "./instance.ts";
 import { isListening } from "./listener.ts";
-import { REDACTED, isSecretName, redact } from "./redact.ts";
+import { REDACTED, isSecretName, redact, redactedNames } from "./redact.ts";
 
 export {
   ALPHACLAW_ROOT,
@@ -158,6 +158,8 @@ export interface EnsureRunningResult extends StartServerResult {
 interface HttpResponse {
   status: number;
   body: any;
+  /** This 401 arrived for a change; the session was renewed and the change was not sent again. */
+  renewed?: boolean;
 }
 interface Target {
   host: string;
@@ -349,7 +351,10 @@ export function createAdapter() {
     });
   }
 
-  /** Send a request; if the session has expired, log in again and retry once. */
+  /**
+   * Send a request; if the session has expired, log in again and retry once. Only a read is retried:
+   * another server may have taken over the address since, so the caller decides on a change.
+   */
   async function send(method: string, urlPath: string, options: RequestOptions = {}): Promise<HttpResponse> {
     const { session: own = session, withCookie = true } = options;
     const attempt = () => request(method, urlPath, { ...options, session: own });
@@ -363,6 +368,7 @@ export function createAdapter() {
       const renewal = own.login ?? (own.password === null ? undefined : authenticate(own, own.password));
       if (!(await renewal)?.ok || own !== session) return response;
     }
+    if (method !== "GET") return { ...response, renewed: true };
     return attempt();
   }
 
@@ -381,7 +387,12 @@ export function createAdapter() {
     }
   }
 
-  const plain = ({ status, body }: HttpResponse, ok: boolean): ApiResult => ({ ok, status, body });
+  const plain = ({ status, body, renewed }: HttpResponse, ok: boolean): ApiResult => ({
+    ok,
+    status,
+    body,
+    ...(renewed && { error: "Nothing was changed: the session was renewed, so repeat the call if it still applies" }),
+  });
   const get = (urlPath: string, timeout?: number): Promise<ApiResult> => call("GET", urlPath, plain, { timeout });
   const post = (urlPath: string, timeout?: number): Promise<ApiResult> =>
     call("POST", urlPath, plain, { body: {}, timeout });
@@ -425,12 +436,12 @@ export function createAdapter() {
   async function whyNotSend(own: Session, connection: Connection): Promise<string | null> {
     const server = `${own.host}:${own.port}`;
     const elsewhere = `The stored password is not for ${server}; pass an explicit password`;
+    // Another machine cannot prove its install, and plain HTTP would show the password on the way.
+    if (!isThisMachine(own.host)) return elsewhere;
     const expected = expectedInstance();
     if ("refusal" in expected) return `The stored password is not for ${server}: ${expected.refusal}, or pass an explicit password`;
     const { instance } = expected;
     if (own.port !== instance.port) return elsewhere;
-    // Another machine cannot prove its install, and plain HTTP would show the password on the way.
-    if (!isThisMachine(own.host)) return elsewhere;
     const reply = await challenge({ session: own }, connection, instance);
     if (!reply) return `No AlphaClaw answers on ${server}`;
     if (reply.valid) return null;
@@ -542,6 +553,19 @@ export function createAdapter() {
       return { ok: false, error: `Refusing to save redacted values for: ${redacted.join(", ")}` };
     }
     return put("/api/env", { vars });
+  }
+
+  /**
+   * Save the model routing: `primary`, `configuredModels`, `profiles` and `authOrder`. It is not the
+   * shape that getModelsConfig() returns, and it can remove API keys: see the contract, §3.1.
+   * Redacted values are refused, as in putEnv().
+   */
+  async function putModelsConfig(config: object): Promise<ApiResult> {
+    const redacted = redactedNames(config);
+    if (redacted.length > 0) {
+      return { ok: false, error: `Refusing to save redacted values for: ${redacted.join(", ")}` };
+    }
+    return put("/api/models/config", config, SLOW_CALL_MS);
   }
 
   const watchdogEvents = (): Promise<WatchdogEventsResult> =>
@@ -891,7 +915,7 @@ export function createAdapter() {
 
     getModels,
     getModelsConfig,
-    putModelsConfig: (config: object) => put("/api/models/config", config, SLOW_CALL_MS),
+    putModelsConfig,
     getEnv,
     putEnv,
 
