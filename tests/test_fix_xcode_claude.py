@@ -41,6 +41,7 @@ esac
 
 
 def _bash() -> str:
+    """Path of a real bash; the test is skipped where there is none."""
     if os.name != "nt":
         found = shutil.which("bash")
     else:
@@ -56,6 +57,7 @@ def _bash() -> str:
 
 
 def _write(path: Path, text: str) -> None:
+    """Write a file with Unix line ends, making its folder first."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
 
@@ -64,6 +66,7 @@ class Checkout:
     """A throwaway copy of the script plus the stand-in programs."""
 
     def __init__(self, base: Path) -> None:
+        """Lay out the copy, the stand-ins and an empty HOME under ``base``."""
         self.repo = base / "repo"
         self.fake = base / "fake"
         self.home = base / "home"
@@ -85,6 +88,7 @@ class Checkout:
         self.entry = self.shell('printf %s "$(pwd)"') + "/" + RELATIVE
 
     def shell(self, command: str) -> str:
+        """Run a bash command in the copy; return its output, or fail the test."""
         env = dict(os.environ, HOME=str(self.home), FAKE_DIR=self.fake.as_posix())
         done = subprocess.run(
             [_bash(), "-c", command],
@@ -94,6 +98,7 @@ class Checkout:
             encoding="utf-8",
             errors="replace",
             timeout=60,
+            check=False,
         )
         assert done.returncode == 0, done.stdout + done.stderr
         return done.stdout + done.stderr
@@ -113,10 +118,12 @@ class Checkout:
         _write(self.fake / "list.txt", f"alphaclaw: node {args} - {status}\n")
 
     def get_fails(self, message: str) -> None:
+        """Let ``mcp get`` fail with this message."""
         _write(self.fake / "get.txt", message + "\n")
         _write(self.fake / "get.rc", "1")
 
     def run(self) -> str:
+        """Run the whole script; it must finish and never print the secret."""
         out = self.shell(
             'PATH="$(pwd)/bin:$PATH" exec bash scripts/fix-xcode-claude.sh'
         )
@@ -135,10 +142,12 @@ class Checkout:
 
 @pytest.fixture
 def checkout(tmp_path: Path) -> Checkout:
+    """A fresh copy for each test."""
     return Checkout(tmp_path)
 
 
 def test_missing_entry_is_added(checkout: Checkout) -> None:
+    """Without a registration, the script adds one for this checkout."""
     checkout.get_fails('No MCP server named "alphaclaw". Run `claude mcp add` to add one.')
     out = checkout.run()
     assert "Registered 'alphaclaw' MCP server" in out
@@ -148,18 +157,21 @@ def test_missing_entry_is_added(checkout: Checkout) -> None:
 
 
 def test_failed_add_does_not_stop_the_script(checkout: Checkout) -> None:
+    """A failed ``mcp add`` is reported and the later steps still run."""
     checkout.get_fails('No MCP server named "alphaclaw".')
     _write(checkout.fake / "add.fail", "")
     assert "Could not register the 'alphaclaw' MCP server" in checkout.run()
 
 
 def test_current_absolute_entry_is_kept(checkout: Checkout) -> None:
+    """An entry with this checkout's full path is left as it is."""
     checkout.registered(LOCAL, checkout.entry)
     assert "already registered (scope: local)" in checkout.run()
     assert checkout.changes() == []
 
 
 def test_current_windows_form_entry_is_kept(checkout: Checkout) -> None:
+    """The same path in its Windows spelling counts as current too."""
     mixed = checkout.shell(
         f'command -v cygpath >/dev/null && cygpath -m "{checkout.entry}" || true'
     ).strip()
@@ -171,6 +183,7 @@ def test_current_windows_form_entry_is_kept(checkout: Checkout) -> None:
 
 
 def test_current_relative_project_entry_is_kept(checkout: Checkout) -> None:
+    """The relative path of the tracked ``.mcp.json`` is current."""
     checkout.registered(PROJECT, RELATIVE)
     assert "already registered (scope: project)" in checkout.run()
     assert checkout.changes() == []
@@ -180,6 +193,7 @@ def test_current_relative_project_entry_is_kept(checkout: Checkout) -> None:
 def test_stale_entry_prints_repair_commands(
     checkout: Checkout, scope: str, flag: str
 ) -> None:
+    """A stale personal entry is not changed; the repair commands are printed."""
     checkout.registered(scope, "/old/packages/alphaclaw-mcp/build/index.js", FAILED)
     out = checkout.run()
     assert f"stale entry (scope: {flag})" in out
@@ -190,6 +204,7 @@ def test_stale_entry_prints_repair_commands(
 
 
 def test_stale_project_entry_says_to_edit_the_file(checkout: Checkout) -> None:
+    """A stale shared entry is repaired in ``.mcp.json``, not by a command."""
     checkout.registered(PROJECT, "packages/alphaclaw-mcp/build/index.js", PENDING)
     out = checkout.run()
     assert "stale entry (scope: project)" in out
@@ -210,12 +225,14 @@ def test_stale_project_entry_says_to_edit_the_file(checkout: Checkout) -> None:
 def test_current_entry_that_is_not_connected_warns(
     checkout: Checkout, status: str, message: str
 ) -> None:
+    """A current entry that Claude has not connected to gets a warning."""
     checkout.registered(PROJECT, RELATIVE, status)
     assert message in checkout.run()
     assert checkout.changes() == []
 
 
 def test_unreadable_registration_is_left_alone(checkout: Checkout) -> None:
+    """An unknown error changes nothing and does not print the secret."""
     checkout.get_fails(f"Error: could not parse the configuration ({SECRET})")
     assert "Could not read the 'alphaclaw' registration" in checkout.run()
     assert checkout.changes() == []
