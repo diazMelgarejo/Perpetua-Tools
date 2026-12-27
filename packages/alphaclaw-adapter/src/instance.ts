@@ -1,7 +1,7 @@
 /**
- * Which AlphaClaw install is this? Used before a stored password is sent.
+ * Which AlphaClaw install is this? Used before a stored password is sent and before a stop.
  *
- * At each start AlphaClaw writes a new random key, its port, version and program folder to a private
+ * At each start AlphaClaw writes a new random key, its PID, port, version and program folder to a private
  * file in its data folder. The server that holds the key can sign a nonce with it; another install
  * cannot. The signature covers the address and port that the server was reached on, so a program
  * in between cannot pass the question on. AlphaClaw's side: lib/server/instance-proof.js.
@@ -17,6 +17,11 @@ const HEX_256 = /^[0-9a-f]{64}$/;
 
 export interface Instance {
   key: string;
+  /** The process that holds the key, so a valid proof also says which PID answered. */
+  pid?: number;
+  /** It runs from the checkout we expect. */
+  fromCheckout: boolean;
+  version?: unknown;
   /** Where the server listens, as a client on this machine reaches it. */
   address?: string;
   port: number;
@@ -43,9 +48,10 @@ function sameFolder(one: string, other: string): boolean {
   }
 }
 
-/** The install that last started on the data folder, if it is the checkout we expect. */
-export function expectedInstance(): ExpectedInstance {
-  const checkout = process.env.ALPHACLAW_ROOT || ALPHACLAW_ROOT;
+const currentCheckout = (): string => process.env.ALPHACLAW_ROOT || ALPHACLAW_ROOT;
+
+/** The install that last started on the data folder, whichever it is. */
+export function recordedInstance(checkout = currentCheckout()): ExpectedInstance {
   const file = path.join(alphaclawDataDir(), INSTANCE_FILE);
   if (!fs.existsSync(file)) {
     return refusal("no AlphaClaw that can prove its install has started on the data folder; update or restart it");
@@ -54,14 +60,26 @@ export function expectedInstance(): ExpectedInstance {
   if (!HEX_256.test(record?.key) || !Number.isInteger(record.port) || typeof record.appDir !== "string") {
     return refusal(`${INSTANCE_FILE} in the data folder is damaged; restart AlphaClaw`);
   }
-  if (!sameFolder(record.appDir, checkout)) {
+  const { key, address, port, version } = record;
+  const pid = Number.isInteger(record.pid) && record.pid > 0 ? record.pid : undefined;
+  return { instance: { key, pid, address, port, version, fromCheckout: sameFolder(record.appDir, checkout) } };
+}
+
+/** The recorded install, if it is the checkout we expect in the version it has now. */
+export function expectedInstance(): ExpectedInstance {
+  const recorded = recordedInstance();
+  if ("refusal" in recorded) return recorded;
+  if (!recorded.instance.fromCheckout) {
     return refusal("the data folder is used by an AlphaClaw from another folder than ALPHACLAW_ROOT");
   }
-  if (record.version !== readJson(path.join(checkout, "package.json"))?.version) {
+  if (recorded.instance.version !== readJson(path.join(currentCheckout(), "package.json"))?.version) {
     return refusal("AlphaClaw was updated after it started; restart it");
   }
-  return { instance: { key: record.key, address: record.address, port: record.port } };
+  return recorded;
 }
+
+/** Has the server signed something, right or wrong? A version without the proof has not. */
+export const isProof = (proof: unknown): proof is string => typeof proof === "string" && HEX_256.test(proof);
 
 export const newNonce = (): string => crypto.randomBytes(32).toString("hex");
 
@@ -72,7 +90,7 @@ export function isProofFor(
   proof: unknown,
   { address, port }: { address?: string; port?: number }
 ): boolean {
-  if (typeof proof !== "string" || !HEX_256.test(proof)) return false;
+  if (!isProof(proof)) return false;
   // An IPv4 connection to a dual-stack server can read ::ffff:a.b.c.d on one side only.
   const plain = (address ?? "").replace(/^::ffff:/i, "");
   const expected = crypto

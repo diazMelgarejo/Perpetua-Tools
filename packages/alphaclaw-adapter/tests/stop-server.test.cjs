@@ -250,16 +250,13 @@ describe("stopServer PID file", () => {
 
   it("stopServer clears stale pid file when process is gone", async () => {
     fs.writeFileSync(pidFile, "999999999", "utf8");
-    const origHealth = adapter.health;
-    adapter.health = async () => ({ ok: false });
-    try {
-      const result = await adapter.stopServer({ pidFile });
-      assert.equal(result.ok, true);
-      assert.equal(result.already, true);
-      assert.equal(fs.existsSync(pidFile), false);
-    } finally {
-      adapter.health = origHealth;
-    }
+    // Its own port: another test file serves on the default one at the same time.
+    const fresh = createAdapter();
+    fresh.configure({ port: 39981 });
+    const result = await fresh.stopServer({ pidFile });
+    assert.equal(result.ok, true);
+    assert.equal(result.already, true);
+    assert.equal(fs.existsSync(pidFile), false);
   });
 });
 
