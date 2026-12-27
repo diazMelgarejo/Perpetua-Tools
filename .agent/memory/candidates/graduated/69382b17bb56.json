@@ -1,0 +1,43 @@
+{
+  "id": "69382b17bb56",
+  "key": "manual_69382b",
+  "name": "manual_69382b",
+  "claim": "To test how a scan treats symbolic links on a system that cannot create them, add an index entry with mode 120000 through git update-index --cacheinfo and leave the worktree path missing. A pass on Windows without core.symlinks proves nothing, because Git checks the link out as a plain file.",
+  "conditions": [
+    "cacheinfo",
+    "core.symlinks",
+    "symlink",
+    "test",
+    "windows"
+  ],
+  "evidence_ids": [
+    "2026-12-27T12:57:22.459348+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T12:57:22.459348+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T12:57:22.459348+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T12:57:22.809330+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Every local scan on Windows read the link text as a normal file, so a gap that existed on Linux since the first version of the scanner never showed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T12:57:22.459348+00:00"
+      ],
+      "lessons_sha": "f6c4f6ac32b1"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T12:57:22.809317+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Every local scan on Windows read the link text as a normal file, so a gap that existed on Linux since the first version of the scanner never showed.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "4df63155741f",
+  "key": "manual_4df631",
+  "name": "manual_4df631",
+  "claim": "When a ref or tag name becomes a file name or an upload pattern, check it against a short allowed form in the first step of the job. Quoting protects only the shell; a slash, brace or comma still changes a later path or glob.",
+  "conditions": [
+    "github-actions",
+    "glob",
+    "release",
+    "tag",
+    "validation"
+  ],
+  "evidence_ids": [
+    "2026-12-27T12:57:24.560904+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T12:57:24.560904+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T12:57:24.560904+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T12:57:24.892268+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A release job with write rights used the tag name in a script, a file name and an upload pattern. Passing it through env fixed only the script.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T12:57:24.560904+00:00"
+      ],
+      "lessons_sha": "dfe4abf0bd9a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T12:57:24.892256+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A release job with write rights used the tag name in a script, a file name and an upload pattern. Passing it through env fixed only the script.",
+  "supersedes": null
+}

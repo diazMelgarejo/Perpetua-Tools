@@ -1,0 +1,43 @@
+{
+  "id": "5d10d5a62d98",
+  "key": "manual_5d10d5",
+  "name": "manual_5d10d5",
+  "claim": "Before fixing a gate, open the CI workflow and find the command that really runs, then search for every other reader of the same data. Fix all of them in one change, and correct any document that names the wrong command.",
+  "conditions": [
+    "ci",
+    "duplicate-implementation",
+    "gate",
+    "scanner",
+    "wiki"
+  ],
+  "evidence_ids": [
+    "2026-12-27T12:57:23.172278+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T12:57:23.172278+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T12:57:23.172278+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T12:57:23.503736+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A fix to the shared scanner alone would have changed nothing in CI, which used its own read loop. The wiki said otherwise, and a third scanner had the same gap.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T12:57:23.172278+00:00"
+      ],
+      "lessons_sha": "3f4d5a45ae4d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T12:57:23.503725+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A fix to the shared scanner alone would have changed nothing in CI, which used its own read loop. The wiki said otherwise, and a third scanner had the same gap.",
+  "supersedes": null
+}

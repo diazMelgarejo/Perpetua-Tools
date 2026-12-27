@@ -1,0 +1,43 @@
+{
+  "id": "3e7f2b7ff69f",
+  "key": "manual_3e7f2b",
+  "name": "manual_3e7f2b",
+  "claim": "A scan of tracked content must read the target text of a symbolic link from the index, as text, next to the content of files. Opening the path reads the file behind the link, or nothing for a folder or a dangling link, so a private value in the target passes.",
+  "conditions": [
+    "hygiene",
+    "index",
+    "private-literal",
+    "scanner",
+    "symlink"
+  ],
+  "evidence_ids": [
+    "2026-12-27T12:57:21.582811+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T12:57:21.582811+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T12:57:21.582811+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T12:57:22.100127+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Three separate scanners skipped or followed links, and the repository publishes the target text itself. One of them also took a target with a NUL byte for a binary file.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T12:57:21.582811+00:00"
+      ],
+      "lessons_sha": "a76e8b1ceab5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T12:57:22.100114+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Three separate scanners skipped or followed links, and the repository publishes the target text itself. One of them also took a target with a NUL byte for a binary file.",
+  "supersedes": null
+}
