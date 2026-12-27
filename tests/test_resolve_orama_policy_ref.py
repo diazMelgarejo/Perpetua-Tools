@@ -152,9 +152,8 @@ def test_pull_state_is_open_only_when_github_says_so(
     assert _MODULE.fetch_pull_state("owner/name", 1) == state
 
 
-def test_a_closed_peer_gets_no_second_ref(monkeypatch: pytest.MonkeyPatch) -> None:
-    """GitHub keeps the ref of an abandoned pull request; that is not the agreed peer."""
+def test_a_closed_peer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Branch and ref of an abandoned pull request may still exist; neither is the agreed peer."""
     monkeypatch.setattr(_MODULE, "fetch_pull_state", lambda _repository, _number: "closed")
-    resolution = _MODULE.resolve_orama_policy_stack(_PT_BRANCH)
-    assert (resolution.peer_ref, resolution.pull_ref) == (_ORAMA_PEER_BRANCH, "")
-    assert (resolution.declared, resolution.source) == (True, "closed-pr")
+    with pytest.raises(RuntimeError, match=r"#363 was closed without a merge; update cross-repo-policy-stacks"):
+        _MODULE.resolve_orama_policy_stack(_PT_BRANCH)

@@ -151,6 +151,12 @@ def resolve_orama_policy_stack(
         state = fetch_pull_state(str(entry["peer_repository"]), int(peer_pull))
     else:
         state = "merged" if pull_merged else "open"
+    if state == "closed":
+        # Its branch and its ref may still exist, but that work was given up.
+        raise RuntimeError(
+            f"declared peer {entry['peer_repository']}#{peer_pull} was closed without a merge; "
+            f"update {_STACKS_PATH.name} for {normalized!r}"
+        )
     if state == "merged":
         return OramaPeerResolution(
             peer_ref="main",
@@ -162,11 +168,10 @@ def resolve_orama_policy_stack(
     return OramaPeerResolution(
         peer_ref=str(entry["peer_ref"]),
         declared=True,
-        source=f"{state}-pr",
+        source="open-pr",
         merged=False,
         head_ref=normalized,
-        # GitHub keeps the ref of a closed pull request, but that work was given up.
-        pull_ref=_pull_ref(entry) if state == "open" else "",
+        pull_ref=_pull_ref(entry),
     )
 
 

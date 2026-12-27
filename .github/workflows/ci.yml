@@ -298,7 +298,7 @@ jobs:
         run: |
           literals="${LITERALS_REVIEWED:-$LITERALS_PREVIOUS}"
           if [ -z "$literals" ]; then
-            echo "private-literal registry secrets not provisioned; skipping"
+            echo "::warning::private-literal registry secrets not provisioned (a fork never has them); not scanned"
             exit 0
           fi
           umask 077
