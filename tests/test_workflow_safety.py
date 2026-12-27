@@ -182,3 +182,16 @@ def test_range_step_writes_its_input_unchanged(base: str, expected: str, tmp_pat
     subprocess.run([_find_bash(), "-ec", script], cwd=tmp_path, env=environment, check=True, timeout=30)
     assert (tmp_path / "output").read_text(encoding="utf-8") == expected + "\n"
     assert not (tmp_path / "pasted").exists()
+
+
+def test_stacked_scan_accepts_the_same_list_as_the_normal_gate(tmp_path: Path) -> None:
+    """A list without every main key is used as it is; one without any known key fails."""
+    (tmp_path / "clean").mkdir()
+    clean = _run_scan(tmp_path / "clean", "verboten_word=zzmadeupb\n", "clean\n")
+    assert clean.returncode == 0, clean.stderr
+    (tmp_path / "hit").mkdir()
+    hit = _run_scan(tmp_path / "hit", "verboten_word=zzmadeupb\n", "text zzmadeupb text\n")
+    assert hit.returncode == 1 and "note.txt" in hit.stderr
+    (tmp_path / "unknown").mkdir()
+    unknown = _run_scan(tmp_path / "unknown", "API_KEY=never-written\n", "clean\n")
+    assert unknown.returncode != 0 and "no known key" in unknown.stdout

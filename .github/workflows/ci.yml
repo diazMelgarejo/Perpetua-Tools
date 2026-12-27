@@ -305,8 +305,8 @@ jobs:
           registry="$RUNNER_TEMP/stacked-literals.local"
           printf '%s\n' "$literals" \
             | grep -E '^[[:space:]]*(#|(forbidden_attribution|verboten_word|private_phone|owner_gmail|owner_name|local_path_fragment|local_workspace_fragment|verboten_path_fragment)[[:space:]]*=)' \
-            > "$registry"
-          OPENCLAW_VERBOTEN_LITERALS="$registry" OPENCLAW_PRIVATE_LITERALS_REQUIRED=1 \
+            > "$registry" || { echo "::error::the registry secret holds no known key"; exit 1; }
+          OPENCLAW_VERBOTEN_LITERALS="$registry" \
             python3 -I trusted/scripts/git/private_literal_gate.py --repo candidate --tracked \
               --identity-exempt-list scripts/review/identity_exempt_paths.txt
 
