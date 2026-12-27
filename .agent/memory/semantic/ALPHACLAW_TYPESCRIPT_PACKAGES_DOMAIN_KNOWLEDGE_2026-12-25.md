@@ -16,8 +16,8 @@ their state before you rely on it. The rules themselves are lessons and are only
 | Calls that need a session wait for a login in progress | `lesson_af5590916afd` |
 | `loginInstalled()` finds the password, checks `/health` and logs in on one fixed session | `lesson_55c0ed788971` |
 | Servers are kept by port and matched by host and port; starts and stops take turns | `lesson_08fbcefa2f3a`, `lesson_fa9d522dbbcb` |
-| The PID file keeps its name and holds two lines, the PID and the port | `lesson_9b4dc57db6ab` |
-| A PID file named by the caller beats the adapter's own child, unless that child uses it | `lesson_9b4dc57db6ab` |
+| The PID file keeps its name and holds two lines, the PID and the port | `lesson_8e933f68f895` |
+| A PID file named by the caller beats the adapter's own child, unless that child uses it | `lesson_8e933f68f895` |
 | `waitForReady()` fixes its target and child when it is called | `lesson_08fbcefa2f3a` |
 
 Where a stored password may go (until `6075028d`; see "Added 2026-12-26: proof of the install"):
@@ -31,8 +31,8 @@ Where a stored password may go (until `6075028d`; see "Added 2026-12-26: proof o
 
 | Decision | Lesson |
 | --- | --- |
-| Build and test tools keep the last 256 KiB of each stream; the totals are read as output arrives | `lesson_f83a6e33d05f` |
-| One build or test job at a time; a second one is refused, not queued | `lesson_f83a6e33d05f` |
+| Build and test tools keep the last 256 KiB of each stream; the totals are read as output arrives | `lesson_e8d8de75c827` |
+| One build or test job at a time; a second one is refused, not queued | `lesson_e8d8de75c827` |
 | A timeout always settles, also when a grandchild holds the pipes | `lesson_4e5760f3764a` |
 | Fixed message for invalid JSON; read errors stay distinct | `lesson_88760ca37c22` |
 
@@ -127,7 +127,8 @@ From the pull request's contract document, which was written from AlphaClaw's so
   misses a secret under an innocent name. The dashboard call returns its body unredacted, and no MCP
   tool offers it.
 - A file is cut before it is redacted, so a secret that is split by the cut could escape the
-  patterns. The model's 12,000-character limit keeps it out of the prompt at the default size.
+  patterns. The model's 12,000-character limit is no protection: redaction can shorten the text
+  before that limit, and the fragment then moves into the prompt.
 - On Windows an exited process is not killed by number, because the number may be reused. Elsewhere
   its process group can live on.
 
@@ -163,8 +164,11 @@ Both are drafts. The adapter needs the AlphaClaw side before a stored password w
 - AlphaClaw writes `alphaclaw-instance.json` to its data folder at each start: a random key, address,
   port, version and program folder. `GET /instance-proof` signs a nonce with the key and with the
   address and port the request arrived on (`lesson_55c0ed788971`).
-- The adapter checks the program folder and version, then the proof, and sends the password over the
-  same connection. Without the proof it sends nothing.
+- For a server on this machine, the adapter checks the program folder and version, then the proof,
+  and sends the password over the same connection. Without the proof it sends nothing.
+- For another machine there is no proof. The password must come from `SETUP_PASSWORD`, and the
+  environment must name that host and port. The adapter then checks only `/health` and sends the
+  password over a new connection.
 - AlphaClaw reads only the `.env` in its data folder, so the adapter ignores one in the checkout.
 - AlphaClaw refuses to start while another server uses the data folder: it holds an exclusive SQLite
   lock on `alphaclaw.lock` for its whole life (`lesson_b30106fa8dcc`). An update starts the new
@@ -185,3 +189,9 @@ Both are drafts. The adapter needs the AlphaClaw side before a stored password w
 Limits: a malicious program of the same user can read the key and `.env`. A server in a container
 sees another address than its client, so the proof does not match. The lock covers one host, and a
 server from before it is not noticed. macOS, Linux and Docker were not tested.
+
+## Open after review 6519665437 (2026-12-27)
+
+- `stopServer` signals a PID from a file when an AlphaClaw server answers on the recorded port. The
+  number may belong to another process by then (`lesson_8e933f68f895`). The boot time check makes
+  this less likely but does not exclude it. The code is unchanged.

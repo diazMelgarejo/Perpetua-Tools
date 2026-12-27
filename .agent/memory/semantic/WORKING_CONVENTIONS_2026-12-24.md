@@ -77,7 +77,7 @@ From orama-system PR 550, review 6507218595. Each row links the lesson that hold
 | Read the v2 engineering baseline in orama-system before creating or restructuring an oramasys repository (proposed in PR 550). | lesson_60b1c7db5fc3 |
 | Move a rule that was missed twice to a stronger place: instruction file, then hook or CI check, then permission. | lesson_8c24c0013b67 |
 | Write a hook for one named case, and let its refusal say why. | lesson_4f4c72f4bd91 |
-| Remove a file written in place on any write, flush or close failure. | lesson_f9d3e87cc194 |
+| After a failed write, remove only a file that this operation created; keep existing and append-only files. | lesson_3703eb7f1b2b |
 
 From the audit of the orama-system skills:
 
@@ -113,3 +113,5 @@ From the audit of the orama-system skills:
 | Name the finished job before you say that a platform passed. | lesson_90e5f2007d0d |
 | Log only the type of a subprocess error. | lesson_7362d41f2d11 |
 | Ask for a verdict on the exact target before a sync overwrites it. | lesson_64fbff6b7138 |
+| No disruptive change in a version 1 repository that version 2 replaces; the operator decides on such bot pull requests. | lesson_5a7e8eb14bbf |
+| Set the executable bit on scripts a test writes, and wait for the Linux job. | lesson_147ebbaad32f |
