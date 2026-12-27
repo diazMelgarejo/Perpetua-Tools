@@ -9,6 +9,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import http from "http";
+import net from "net";
+import os from "os";
 import { EventEmitter } from "events";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -60,9 +62,13 @@ describe("LocalAgentClient — module structure", () => {
     expect(typeof mod.askLocalAgentAboutCode).toBe("function");
     expect(typeof mod.proposeCodeEdit).toBe("function");
     // The IPv4 loopback address itself: the name can lead to another program on IPv6.
-    const loopback = [127, 0, 0, 1].join(".");
-    expect(mod.DEFAULTS.ollama.baseUrl).toBe(`http://${loopback}:11435`);
-    expect(mod.DEFAULTS.lmstudio.baseUrl).toBe(`http://${loopback}:1234`);
+    for (const [backend, port] of [["ollama", "11435"], ["lmstudio", "1234"]]) {
+      const url = new URL(mod.DEFAULTS[backend].baseUrl);
+      expect(url.port).toBe(port);
+      expect(net.isIPv4(url.hostname)).toBe(true);
+      const own = Object.values(os.networkInterfaces()).flat().find(({ address }) => address === url.hostname);
+      expect(own?.internal).toBe(true);
+    }
   });
 
   it("firstCsvValue picks the first configured LM Studio endpoint", async () => {

@@ -6,9 +6,13 @@ import { describe, it } from "node:test";
 import { isListening, linuxListeners, macListeners, ownersOf, windowsListeners } from "../src/listener.ts";
 import { LOOPBACK_ADDRESS } from "./fake-alphaclaw.mjs";
 
-const ANY = [0, 0, 0, 0].join(".");
-const LOOPBACK_6 = ["", "", 1].join(":");
-const hasIPv6 = Object.values(os.networkInterfaces()).flat().some(({ address }) => address === LOOPBACK_6);
+const ANY = "0.0.0.0";
+/** From the documentation range; no machine has it. */
+const SOME_IPV6 = "2001:db8::1";
+/** The IPv6 loopback address, where this machine has one. A link-local one has a scope. */
+const LOOPBACK_6 = Object.values(os.networkInterfaces())
+  .flat()
+  .find(({ internal, family, scopeid }) => internal && family === "IPv6" && !scopeid)?.address;
 const hex = [...LOOPBACK_ADDRESS.split(".")].reverse().map((part) => Number(part).toString(16).padStart(2, "0")).join("").toUpperCase();
 
 describe("listeners", () => {
@@ -58,16 +62,16 @@ describe("listeners", () => {
     it(`gives a connection to the wildcard that can receive it (${format})`, () => {
       const owners = (text, address) => ownersOf(READ[format](text, 3000), address);
       assert.deepEqual(owners(`${four}\n${six}`, LOOPBACK_ADDRESS), ["41"]);
-      assert.deepEqual(owners(`${four}\n${six}`, LOOPBACK_6), ["42"]);
+      assert.deepEqual(owners(`${four}\n${six}`, SOME_IPV6), ["42"]);
       // One socket on all IPv6 addresses usually serves IPv4 as well; the reverse does not exist.
       assert.deepEqual(owners(six, LOOPBACK_ADDRESS), ["42"]);
-      assert.deepEqual(owners(four, LOOPBACK_6), []);
+      assert.deepEqual(owners(four, SOME_IPV6), []);
     });
   }
 
   it("compares IPv6 addresses by value", () => {
-    const text = tcp(`${"0".repeat(24)}01000000`, 41);
-    assert.deepEqual(ownersOf(linuxListeners(text, 3000), LOOPBACK_6), ["41"]);
+    const text = tcp(`B80D0120${"0".repeat(16)}01000000`, 41);
+    assert.deepEqual(ownersOf(linuxListeners(text, 3000), SOME_IPV6), ["41"]);
     const listeners = [{ address: "FE80:0:0:0:0:0:0:A", owner: "7" }, { address: "fe80::a%4", owner: "8" }];
     assert.deepEqual(ownersOf(listeners, "[fe80::a]"), ["7"]);
     assert.deepEqual(ownersOf(listeners, "fe80::a%4"), ["8"]);
@@ -75,7 +79,7 @@ describe("listeners", () => {
     assert.deepEqual(ownersOf(mapped, LOOPBACK_ADDRESS), ["9"]);
   });
 
-  for (const [family, address, skip] of [["IPv4", LOOPBACK_ADDRESS, false], ["IPv6", LOOPBACK_6, !hasIPv6]]) {
+  for (const [family, address, skip] of [["IPv4", LOOPBACK_ADDRESS, false], ["IPv6", LOOPBACK_6, !LOOPBACK_6]]) {
     it(`finds this process on its own ${family} port, and no other`, { skip }, async () => {
       const server = net.createServer();
       await new Promise((resolve) => server.listen(0, address, resolve));
@@ -91,7 +95,7 @@ describe("listeners", () => {
   }
 
   // Only on Linux: elsewhere, listening on every address can make a firewall ask the user.
-  const skip = process.platform !== "linux" || !hasIPv6;
+  const skip = process.platform !== "linux" || !LOOPBACK_6;
   it("finds this process on both families when it listens on every address", { skip }, async () => {
     const server = net.createServer();
     await new Promise((resolve) => server.listen(0, resolve));

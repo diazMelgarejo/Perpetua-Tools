@@ -16,7 +16,7 @@ export interface Listener {
 }
 
 /** Every address of this machine, for one family. */
-const ANY_4 = [0, 0, 0, 0].join(".");
+const ANY_4 = "0.0.0.0";
 const ANY_6 = "::";
 
 /** One spelling per address: no brackets, short IPv6, and plain IPv4 where it is mapped into IPv6. */

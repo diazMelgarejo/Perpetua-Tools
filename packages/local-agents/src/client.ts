@@ -6,6 +6,7 @@
  */
 import http from "node:http";
 import https from "node:https";
+import os from "node:os";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -106,8 +107,14 @@ export const firstCsvValue = (value?: string | null): string => csvValues(value)
 
 const env = process.env;
 
-/** An address, not "localhost": that name can lead to another program on the IPv6 loopback. */
-const LOOPBACK = [127, 0, 0, 1].join(".");
+/**
+ * This machine's IPv4 loopback address, as the system reports it. The name "localhost" can lead to
+ * another program on the IPv6 loopback, so it is only used where the system reports no address.
+ */
+const LOOPBACK =
+  Object.values(os.networkInterfaces())
+    .flatMap((all) => all ?? [])
+    .find(({ internal, family }) => internal && family === "IPv4")?.address ?? "localhost";
 
 export const DEFAULTS = {
   ollama: {
