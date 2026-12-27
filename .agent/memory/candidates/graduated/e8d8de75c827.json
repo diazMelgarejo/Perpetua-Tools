@@ -1,0 +1,43 @@
+{
+  "id": "e8d8de75c827",
+  "key": "manual_e8d8de",
+  "name": "manual_e8d8de",
+  "claim": "When you cap the output kept from a build or test run, keep the end, where the failures are, and read the totals line by line as output arrives, because coverage prints a table after them. Match only the test runner's own totals line. Refuse a second job instead of queueing it, because a queue can outlast the client's own timeout.",
+  "conditions": [
+    "coverage table",
+    "job queue",
+    "output cap",
+    "second job",
+    "test totals"
+  ],
+  "evidence_ids": [
+    "2026-12-27T07:41:25.062036+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T07:41:25.062036+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T07:41:25.062036+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T07:41:25.653925+00:00",
+      "action": "graduated",
+      "reviewer": "claude",
+      "notes": "Replaces the provisional correction, which structured recall skips. Evidence: Perpetua-Tools PR 547, 0dbd94d9 and 6075028d, and review 6519665437 on PR 545.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T07:41:25.062036+00:00"
+      ],
+      "lessons_sha": "16632118df0a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T07:41:25.653925+00:00",
+  "reviewer": "claude",
+  "rationale": "Replaces the provisional correction, which structured recall skips. Evidence: Perpetua-Tools PR 547, 0dbd94d9 and 6075028d, and review 6519665437 on PR 545.",
+  "supersedes": "lesson_f83a6e33d05f"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "8e933f68f895",
+  "key": "manual_8e933f",
+  "name": "manual_8e933f",
+  "claim": "Record the port next to the PID in a PID file and refuse to signal when the expected service does not answer there. An answer on the port does not prove that the PID is that service: the number can have been reused while another server took the port. Signal only a process you started yourself or one whose identity is bound to the server, for example by its start time or by the server naming its own process id. Otherwise refuse.",
+  "conditions": [
+    "PID file",
+    "PID reuse",
+    "port check",
+    "process identity",
+    "stop server"
+  ],
+  "evidence_ids": [
+    "2026-12-27T07:41:26.009477+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T07:41:26.009477+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T07:41:26.009477+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T07:41:26.452588+00:00",
+      "action": "graduated",
+      "reviewer": "claude",
+      "notes": "PR 547: two adapters shared one PID file and one stopped the other's server, so the port was added. Review 6519665437 on PR 545 showed that the port check alone still allows a reused number.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T07:41:26.009477+00:00"
+      ],
+      "lessons_sha": "9748ded1b5ad"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T07:41:26.452588+00:00",
+  "reviewer": "claude",
+  "rationale": "PR 547: two adapters shared one PID file and one stopped the other's server, so the port was added. Review 6519665437 on PR 545 showed that the port check alone still allows a reused number.",
+  "supersedes": "lesson_9b4dc57db6ab"
+}
