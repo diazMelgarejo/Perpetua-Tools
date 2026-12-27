@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import plistlib
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
@@ -27,6 +28,7 @@ def _node(home: Path, version: str, openclaw: str | None = PIN) -> Path:
 
 
 def _plist(home: Path, prefix: Path, port: int = 18789) -> Path:
+    """Write a launch agent plist whose node and openclaw arguments name ``prefix`` directly."""
     path = home / "Library" / "LaunchAgents" / "ai.openclaw.gateway.plist"
     path.parent.mkdir(parents=True)
     args = ["/bin/sh", str(home / ".openclaw" / "service-env" / "wrapper.sh"), str(home / "x.env"),
@@ -37,6 +39,7 @@ def _plist(home: Path, prefix: Path, port: int = 18789) -> Path:
 
 
 def _pin(home: Path, version: str = PIN) -> None:
+    """Install a fake AlphaClaw package that depends on the given openclaw version."""
     pkg = home / ".alphaclaw" / "node_modules" / "@diazmelgarejo" / "alphaclaw"
     pkg.mkdir(parents=True)
     (pkg / "package.json").write_text(json.dumps({"dependencies": {"openclaw": version}}), encoding="utf-8")
@@ -46,12 +49,14 @@ class Fake:
     """A launchd that records calls: bootout unloads the service, bootstrap loads it (and can fail first)."""
 
     def __init__(self, answering: bool = True, bootstrap_failures: int = 0) -> None:
+        """Start with a loaded service; choose if it answers and how many bootstraps fail first."""
         self.calls: list[list[str]] = []
         self.answering = answering
         self.bootstrap_failures = bootstrap_failures
         self.loaded = True
 
     def run(self, cmd: list[str]) -> int:
+        """Record a launchctl call and load or unload the fake service to match it."""
         self.calls.append(cmd)
         if cmd[1] == "bootout":
             self.loaded = False
@@ -63,17 +68,21 @@ class Fake:
         return 0
 
     def probe(self, port: int) -> bool:
+        """Answer only while the fake service is loaded and set to answer."""
         return self.answering and self.loaded
 
     def count(self, verb: str) -> int:
+        """How many recorded calls used this launchctl verb."""
         return sum(1 for c in self.calls if c[1] == verb)
 
 
 def _paths(home: Path) -> rt.Paths:
+    """The runtime paths for a fake home."""
     return rt.Paths.under(home)
 
 
 def _can_symlink(directory: Path) -> bool:
+    """True when this account may create a symbolic link in ``directory``."""
     probe = directory / "symlink-probe"
     try:
         probe.symlink_to(directory, target_is_directory=True)
@@ -84,6 +93,7 @@ def _can_symlink(directory: Path) -> bool:
 
 
 def _fake_launchd_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give ``os.getuid`` a fixed value on systems that do not have it."""
     if not hasattr(rt.os, "getuid"):  # launchd domains are keyed by uid, which Windows lacks
         monkeypatch.setattr(rt.os, "getuid", lambda: 501, raising=False)
 
@@ -107,10 +117,12 @@ def reload_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(("raw", "ok"), [("24.22.1", True), ("24.22.3", True), ("24.22.0", False), ("24.14.1", False),
                                           ("25.0.0", False), ("26.12.1", True), ("26.13.0", True), ("22.22.2", False)])
 def test_engines_range_matches_the_alphaclaw_and_openclaw_requirement(raw: str, ok: bool) -> None:
+    """Both ends of each supported range are exact, so an unsupported node is never chosen."""
     assert rt.satisfies_engines(rt.parse_version(f"v{raw}")) is ok
 
 
 def test_selection_takes_the_highest_node_that_fits_the_range_and_carries_the_pinned_openclaw(tmp_path: Path) -> None:
+    """A newer node is passed over when it has no openclaw or the wrong version of it."""
     _node(tmp_path, "24.14.1")                      # too old
     _node(tmp_path, "24.22.3")
     _node(tmp_path, "24.22.5", openclaw=None)       # no openclaw installed under it
@@ -120,11 +132,13 @@ def test_selection_takes_the_highest_node_that_fits_the_range_and_carries_the_pi
 
 
 def test_selection_returns_none_when_nothing_fits(tmp_path: Path) -> None:
+    """A node outside the range is not used as a fallback."""
     _node(tmp_path, "24.14.1")
     assert rt.select(rt.discover(_paths(tmp_path).nvm), PIN) is None
 
 
 def test_plist_arguments_lose_every_version_literal_and_rewriting_twice_changes_nothing(tmp_path: Path) -> None:
+    """Versioned paths move to the link, other arguments stay, and a second rewrite is a no-op."""
     prefix = _node(tmp_path, "24.22.3")
     args = ["/bin/sh", "w.sh", str(prefix / "bin" / "node"), str(prefix / "lib" / "node_modules" / "openclaw" / "dist" / "index.js"), "gateway"]
     link = tmp_path / ".local" / "share" / "openclaw-node"
@@ -135,13 +149,50 @@ def test_plist_arguments_lose_every_version_literal_and_rewriting_twice_changes_
 
 
 def test_backslash_arguments_under_a_windows_nvm_root_are_rewritten() -> None:
+    """Windows separators in the root and the argument must not stop the match."""
     nvm = PureWindowsPath("C:/h/.nvm/versions/node")
     link = PureWindowsPath("C:/h/.local/share/openclaw-node")
     node = str(nvm / "v24.22.3" / "bin" / "node")
     assert rt.rewrite_arguments([node, "gateway"], link, nvm) == [f"{link}/bin/node", "gateway"]
 
 
+@pytest.mark.parametrize(("flavour", "root", "tail", "rest"), [
+    (PurePosixPath, "/h/.nvm/versions/node", "v24.1.1/", "/"),
+    (PurePosixPath, "/h/.nvm/versions/node", "v24.1.1/lib/", "/lib/"),
+    (PurePosixPath, "/h/.nvm/versions/node", "v24.1.10/", "/"),
+    (PurePosixPath, "/h/.nvm/versions/node", "v24.1.1", None),
+    (PurePosixPath, "/h/.nvm/versions/node", "v24.1.1\\", None),
+    (PureWindowsPath, "C:\\h\\.nvm\\versions\\node", "v24.1.1\\", "/"),
+    (PureWindowsPath, "C:\\h\\.nvm\\versions\\node", "v24.1.1/", "/"),
+    (PureWindowsPath, "C:\\h\\.nvm\\versions\\node", "v24.1.1\\lib\\", "/lib/"),
+    (PureWindowsPath, "C:\\h\\.nvm\\versions\\node", "v24.1.1", None),
+])
+def test_a_trailing_separator_survives_the_rewrite(flavour: type, root: str, tail: str, rest: str | None) -> None:
+    """A folder argument written with a final separator is still rewritten and stays a folder argument."""
+    sep = "\\" if flavour is PureWindowsPath else "/"
+    arg = f"{root}{sep}{tail}"
+    link = flavour("/h/openclaw-node")
+    expected = arg if rest is None else f"{link}{rest}"
+    assert rt.rewrite_arguments([arg], link, flavour(root)) == [expected]
+
+
+@pytest.mark.parametrize("below", [(), ("lib",)])
+def test_a_folder_argument_with_a_final_separator_is_reported_as_hardwired(
+    tmp_path: Path, below: tuple[str, ...]
+) -> None:
+    """inspect must not call a service file clean when its only versioned argument ends in a separator."""
+    prefix = _node(tmp_path, "24.22.3")
+    plist = _plist(tmp_path, prefix)
+    document = plistlib.loads(plist.read_bytes())
+    document["ProgramArguments"] = [str(prefix.joinpath(*below)) + os.sep]
+    plist.write_bytes(plistlib.dumps(document))
+    _pin(tmp_path)
+    paths = rt.Paths.under(tmp_path, nvm_dir=tmp_path / ".nvm")
+    assert "plist-hardwired" in {f.code for f in rt.inspect(paths)}
+
+
 def test_a_fresh_install_reports_drift(tmp_path: Path) -> None:
+    """With no link yet and a versioned plist, both problems are reported."""
     _plist(tmp_path, _node(tmp_path, "24.22.3"))
     _pin(tmp_path)
     assert {f.code for f in rt.inspect(_paths(tmp_path))} == {"link-missing", "plist-hardwired"}
@@ -149,6 +200,7 @@ def test_a_fresh_install_reports_drift(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("symlinks")
 def test_apply_fixes_a_fresh_install_idempotently(tmp_path: Path) -> None:
+    """One apply leaves no drift, and a second one does not call launchd again."""
     prefix = _node(tmp_path, "24.22.3")
     plist = _plist(tmp_path, prefix)
     _pin(tmp_path)
@@ -165,6 +217,7 @@ def test_apply_fixes_a_fresh_install_idempotently(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("symlinks")
 def test_a_node_upgrade_is_one_repoint_and_one_reload(tmp_path: Path) -> None:
+    """A newer fitting node makes the link stale, and apply moves the link and reloads."""
     old = _node(tmp_path, "24.22.3")
     _plist(tmp_path, old)
     _pin(tmp_path)
@@ -180,6 +233,7 @@ def test_a_node_upgrade_is_one_repoint_and_one_reload(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("symlinks")
 def test_removing_the_linked_node_is_reported_as_a_dangling_link(tmp_path: Path) -> None:
+    """A link whose node binary is gone must be reported, not treated as fine."""
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
     _pin(tmp_path)
@@ -190,6 +244,7 @@ def test_removing_the_linked_node_is_reported_as_a_dangling_link(tmp_path: Path)
 
 
 def test_apply_touches_nothing_when_no_node_satisfies_the_pinned_openclaw(tmp_path: Path) -> None:
+    """A refused apply leaves the plist and launchd alone and creates no link."""
     prefix = _node(tmp_path, "24.14.1")
     plist = _plist(tmp_path, prefix)
     _pin(tmp_path)
@@ -213,6 +268,7 @@ def test_a_bootstrap_that_fails_while_the_old_service_is_torn_down_is_retried(tm
 
 @pytest.mark.usefixtures("reload_only")
 def test_a_bootstrap_that_never_succeeds_is_an_error_that_says_the_service_is_unloaded(tmp_path: Path) -> None:
+    """The operator must learn that the service is down after the last failed retry."""
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
     _pin(tmp_path)
@@ -232,10 +288,12 @@ def test_the_probe_is_not_trusted_until_the_old_service_has_released_the_port(tm
     real_run, real_probe = fake.run, fake.probe
 
     def run(cmd: list[str]) -> int:
+        """Note the launchctl verb, then pass the call to the fake."""
         order.append(cmd[1])
         return real_run(cmd)
 
     def probe(port: int) -> bool:
+        """Note the probe's answer, so its place in the call order can be checked."""
         answer = real_probe(port)
         order.append(f"probe:{answer}")
         return answer
@@ -246,6 +304,7 @@ def test_the_probe_is_not_trusted_until_the_old_service_has_released_the_port(tm
 
 @pytest.mark.usefixtures("reload_only")
 def test_a_gateway_that_does_not_answer_after_the_reload_is_an_error(tmp_path: Path) -> None:
+    """A successful bootstrap alone does not count as success."""
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
     _pin(tmp_path)
@@ -279,6 +338,7 @@ def test_bootstrap_step_reports_drift_without_raising_or_changing_anything(
 
 
 def test_cli_check_exits_nonzero_on_drift(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Scripts rely on exit code 1 and the finding code in the output."""
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
     _pin(tmp_path)
@@ -288,6 +348,7 @@ def test_cli_check_exits_nonzero_on_drift(tmp_path: Path, capsys: pytest.Capture
 
 @pytest.mark.usefixtures("symlinks")
 def test_cli_check_exits_zero_when_clean(tmp_path: Path) -> None:
+    """After an apply, the read-only check reports success."""
     _plist(tmp_path, _node(tmp_path, "24.22.3"))
     _pin(tmp_path)
     rt.apply(_paths(tmp_path), run=Fake().run, probe=Fake().probe)
@@ -295,6 +356,7 @@ def test_cli_check_exits_zero_when_clean(tmp_path: Path) -> None:
 
 
 def test_custom_nvm_dir_is_discovered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """NVM_DIR outside the home is searched when the home has no .nvm."""
     custom_nvm = tmp_path / "custom_nvm"
     prefix = custom_nvm / "versions" / "node" / "v24.22.3"
     (prefix / "bin").mkdir(parents=True)
@@ -310,6 +372,7 @@ def test_custom_nvm_dir_is_discovered(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 def test_custom_nvm_dir_rewrites_and_inspects_plist(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A custom nvm root is rewritten and reported, while versioned paths outside it are left alone."""
     custom_nvm = tmp_path / "custom_nvm"
     old = custom_nvm / "versions" / "node" / "v24.22.1"
     new = custom_nvm / "versions" / "node" / "v24.22.3"
@@ -335,6 +398,7 @@ def test_custom_nvm_dir_rewrites_and_inspects_plist(tmp_path: Path, monkeypatch:
 
 
 def test_homebrew_node_alias_is_rewritten_to_link(tmp_path: Path) -> None:
+    """A Homebrew node path is replaced too, not only nvm paths."""
     link = tmp_path / ".local" / "share" / "openclaw-node"
     args = ["/bin/sh", "/path/wrapper.sh", "/opt/homebrew/bin/node", "--max-old-space-size=8192", "gateway"]
     rewritten = rt.rewrite_arguments(args, link)
@@ -343,6 +407,7 @@ def test_homebrew_node_alias_is_rewritten_to_link(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("symlinks")
 def test_apply_reloads_when_service_is_unloaded_despite_consistent_files(tmp_path: Path) -> None:
+    """Correct files are not enough: apply reloads a gateway that does not answer."""
     prefix = _node(tmp_path, "24.22.3")
     _plist(tmp_path, prefix)
     _pin(tmp_path)

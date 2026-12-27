@@ -136,6 +136,7 @@ def _refusing_open(monkeypatch: pytest.MonkeyPatch, refusals: int) -> list[str]:
     attempts: list[str] = []
 
     def fake_open(path, *args, **kwargs):
+        """Record each open of the id file, refuse the first ``refusals`` of them, and pass others through."""
         if str(path).endswith(producer_identity.ID_FILE_NAME):
             attempts.append(str(path))
             if len(attempts) <= refusals:

@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   security-invariants:
@@ -56,8 +55,16 @@ jobs:
           fi
           echo "Invariant checks passed"
 
+  # Separate job: the write token must never be in the job that runs pull request code.
+  report-failure:
+    needs: security-invariants
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
       - name: Comment on PR if failure
-        if: failure() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
