@@ -5,7 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { createAdapter } from "../src/index.ts";
 import { LOOPBACK_ADDRESS } from "./fake-alphaclaw.mjs";
 
@@ -53,7 +53,14 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "ac-stop-"));
   root = path.join(dir, "checkout");
   pidFile = path.join(dir, "server.pid");
+  // Whoever starts a process, the adapter included: ended through its handle, never by its number.
   children = [];
+  const { spawn } = childProcess;
+  mock.method(childProcess, "spawn", (...args) => {
+    const child = spawn(...args);
+    children.push(child);
+    return child;
+  });
   fs.mkdirSync(path.join(root, "bin"), { recursive: true });
   fs.mkdirSync(path.join(dir, "data"));
   fs.writeFileSync(path.join(root, "bin", "alphaclaw.js"), SERVE);
@@ -64,11 +71,13 @@ beforeEach(() => {
   process.env.ALPHACLAW_ROOT_DIR = path.join(dir, "data");
 });
 afterEach(async () => {
+  mock.restoreAll();
   for (const child of children) {
-    if (child.exitCode !== null || child.signalCode !== null) continue;
+    if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) continue;
     const gone = new Promise((resolve) => child.once("exit", resolve));
+    child.ref();
     child.kill("SIGKILL");
-    await gone;
+    await Promise.race([gone, sleep(5000)]);
   }
   for (const [name, value] of saved) {
     if (value === undefined) delete process.env[name];
@@ -86,9 +95,7 @@ async function freePort() {
   return port;
 }
 function run(args, env = {}) {
-  const child = childProcess.spawn(process.execPath, args, { cwd: root, stdio: "ignore", env: { ...process.env, ...env } });
-  children.push(child);
-  return child;
+  return childProcess.spawn(process.execPath, args, { cwd: root, stdio: "ignore", env: { ...process.env, ...env } });
 }
 /** A process that is nobody's AlphaClaw, but has the number in the PID file. */
 const bystander = () => run(["-e", "setInterval(() => {}, 1000)"]).pid;
@@ -233,6 +240,80 @@ describe("commandeering", { timeout: 30_000 }, () => {
     assert.deepEqual([theirs.identity, theirs.pid, theirs.stoppable], ["old", undefined, false]);
     assert.match(theirs.advice, /update/i);
     assert.equal(alive(old.pid), true);
+  });
+
+  /** An adapter that found the server on `port`, as ensureRunning() does on the usual ports. */
+  async function found(port) {
+    const adapter = createAdapter();
+    assert.equal((await adapter.discoverPort("localhost", [port])).found, true);
+    return adapter;
+  }
+  const NAMED = {
+    pidFile: () => ({ pidFile }),
+    alphaclawRoot: () => {
+      fs.copyFileSync(pidFile, path.join(root, "alphaclaw-server.pid"));
+      return { alphaclawRoot: root };
+    },
+    ALPHACLAW_PID_FILE: () => {
+      process.env.ALPHACLAW_PID_FILE = pidFile;
+      return {};
+    },
+  };
+  for (const [name, options] of Object.entries(NAMED)) {
+    it(`a server that was found keeps its own identity when ${name} is about another one`, async () => {
+      const a = await serving("old");
+      const b = await serving();
+      note(b.pid, b.port);
+      const adapter = await found(a.port);
+      const named = options();
+      const seen = await adapter.identify(named);
+      assert.deepEqual([seen.port, seen.identity, seen.pid, seen.stoppable], [a.port, "old", undefined, false]);
+      // The variable only sets the default file, which never leads to another port.
+      const reason = name === "ALPHACLAW_PID_FILE" ? /./ : new RegExp(`port ${b.port}\\b`);
+      assert.match(seen.advice, reason);
+      const result = await adapter.stopServer({ ...named, graceMs: 100 });
+      assert.deepEqual([result.ok, result.port, result.stopped], [false, a.port, undefined]);
+      assert.match(result.error, reason);
+      assert.deepEqual([alive(a.pid), alive(b.pid)], [true, true]);
+      assert.equal(fs.existsSync(pidFile), true);
+
+      // Pointing the adapter at the other server says which one is meant.
+      adapter.configure({ port: b.port });
+      assert.equal((await adapter.stopServer(named)).pid, b.pid);
+      assert.equal(alive(a.pid), true);
+    });
+  }
+
+  it("a server that was found is stoppable through its own PID file, with or without a port", async () => {
+    for (const [mode, withPort] of [["", true], ["old", false]]) {
+      const { pid, port } = await serving(mode);
+      note(pid, withPort && port);
+      const adapter = await found(port);
+      assert.equal((await adapter.identify({ pidFile })).stoppable, true);
+      assert.equal((await adapter.stopServer({ pidFile })).pid, pid);
+    }
+  });
+
+  it("ensureRunning() describes the server it found, also when the adapter is pointed elsewhere meanwhile", async (t) => {
+    const a = await serving("old");
+    const b = await serving();
+    note(b.pid, b.port);
+    const adapter = createAdapter();
+    // It looks at fixed ports, so the first of them leads to our server here.
+    const { request } = http;
+    let turned = false;
+    t.mock.method(http, "request", (options, ...rest) => {
+      const port = options.port === adapter.CANDIDATE_PORTS[0] ? a.port : options.port;
+      if (options.path.startsWith("/instance-proof")) turned = true;
+      return request({ ...options, port }, ...rest);
+    });
+    const running = adapter.ensureRunning({ pidFile });
+    while (!turned) {
+      adapter.configure({ port: b.port });
+      await sleep(1);
+    }
+    const seen = await running;
+    assert.deepEqual([seen.commandeered, seen.port, seen.identity, seen.stoppable], [true, adapter.CANDIDATE_PORTS[0], "old", false]);
   });
 
   it("a PID file on this machine says nothing about a server on another one", async () => {
