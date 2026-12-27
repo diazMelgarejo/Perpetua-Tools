@@ -1,0 +1,42 @@
+{
+  "id": "faab72ec8b5d",
+  "key": "manual_faab72",
+  "name": "manual_faab72",
+  "claim": "Before saying what another program does with a field that is missing, renamed or masked, read its whole save handler and run that handler on temporary data. A read route and its save route can use different field names, and a save can have side effects that no field in the request controls.",
+  "conditions": [
+    "api-contract",
+    "credentials",
+    "fake-server",
+    "round-trip"
+  ],
+  "evidence_ids": [
+    "2026-12-27T13:16:19.965799+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T13:16:19.965799+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T13:16:19.965799+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T13:16:20.467483+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "From two matching lines I concluded that AlphaClaw keeps credential profiles that a save leaves out. Running its real route showed that GET returns authProfiles while PUT reads profiles, and that every save removes provider:default API keys missing from .env. The fake server in our tests accepted any body, so the tests agreed with the wrong claim.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T13:16:19.965799+00:00"
+      ],
+      "lessons_sha": "2b2607cbd99a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T13:16:20.467483+00:00",
+  "reviewer": "learn.py",
+  "rationale": "From two matching lines I concluded that AlphaClaw keeps credential profiles that a save leaves out. Running its real route showed that GET returns authProfiles while PUT reads profiles, and that every save removes provider:default API keys missing from .env. The fake server in our tests accepted any body, so the tests agreed with the wrong claim.",
+  "supersedes": null
+}

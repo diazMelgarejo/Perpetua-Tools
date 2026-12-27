@@ -398,6 +398,9 @@
 - Before fixing a gate, open the CI workflow and find the command that really runs, then search for every other reader of the same data. Fix all of them in one change, and correct any document that names the wrong command.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_5d10d5a62d98 -->
 - When you rewrite a security scan, treat every inherited skip as an open question: prove with a test that the skipped content is covered elsewhere, or remove the skip. A docstring that states the exception is not a reason for it.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_e455fb8eb920 -->
 - When a ref or tag name becomes a file name or an upload pattern, check it against a short allowed form in the first step of the job. Quoting protects only the shell; a slash, brace or comma still changes a later path or glob.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_4df63155741f -->
+- Before saying what another program does with a field that is missing, renamed or masked, read its whole save handler and run that handler on temporary data. A read route and its save route can use different field names, and a save can have side effects that no field in the request controls.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_faab72ec8b5d -->
+- After an expired session is renewed, repeat only reads automatically. Report a change as not applied and let the caller decide, because another server may have taken over the same address since.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_9b89ce984b7e -->
+- Before reporting that all review comments are answered, query every open pull request for threads whose last author is a bot, and read the review bodies too: findings there have no thread. A push can bring a new review after the last check.  <!-- status=accepted confidence=0.6 evidence=1 id=lesson_6ac0a975ce5d -->
 
 ### 2026-11
 

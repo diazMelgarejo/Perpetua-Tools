@@ -1,0 +1,41 @@
+{
+  "id": "9b89ce984b7e",
+  "key": "manual_9b89ce",
+  "name": "manual_9b89ce",
+  "claim": "After an expired session is renewed, repeat only reads automatically. Report a change as not applied and let the caller decide, because another server may have taken over the same address since.",
+  "conditions": [
+    "http-retry",
+    "session-renewal",
+    "writes"
+  ],
+  "evidence_ids": [
+    "2026-12-27T13:16:20.847871+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T13:16:20.847871+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T13:16:20.847871+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T13:16:21.170446+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The AlphaClaw adapter logged in again after a 401 and repeated any request, so a write meant for one running instance could reach its successor on the same host and port.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T13:16:20.847871+00:00"
+      ],
+      "lessons_sha": "1a9924580cfb"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T13:16:21.170446+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The AlphaClaw adapter logged in again after a 401 and repeated any request, so a write meant for one running instance could reach its successor on the same host and port.",
+  "supersedes": null
+}
