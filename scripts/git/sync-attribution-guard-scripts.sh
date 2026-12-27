@@ -74,6 +74,14 @@ if [[ "$(cd "$source_root" && pwd)" != "$(cd "$target" && pwd)" ]]; then
   _guard_sync_abort_if_dirty "$target" "target repo ($target)"
 fi
 
+# The workspace scan above may not include this exact target, and it never judges
+# the canonical repo. So ask for a verdict on the target itself, compared with the
+# checkout we copy from. This runs after the dirty check, which has its own exit status.
+if [[ "${GUARD_SYNC_SKIP_DIVERGENCE_CHECK:-0}" != "1" ]]; then
+  GUARD_SYNC_CANON_ROOT="$source_root" \
+    bash "$SCRIPT_DIR/check-guard-sync-divergence.sh" "$target" || exit 1
+fi
+
 _repo_uses_githooks() {
   local root="$1" hooks_path hooks_abs expected_abs
   if [[ -f "$root/.githooks/.guard-sync-opt-in" ]]; then
