@@ -98,6 +98,7 @@ def test_needs_rebuild_true_when_indexed_file_deleted(monkeypatch, tmp_path):
     assert mod.needs_rebuild() is True
 
 
+@pytest.mark.skipif(not _has_fts5(), reason="SQLite FTS5 unavailable")
 def test_index_with_old_backslash_rows_is_rebuilt_without_duplicates(monkeypatch, tmp_path):
     """Rows stored with Windows separators are replaced, not kept beside the new ones."""
     mod, memory_dir = _load_module(monkeypatch, tmp_path)
