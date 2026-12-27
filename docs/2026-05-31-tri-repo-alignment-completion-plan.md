@@ -210,14 +210,16 @@ cd packages/alphaclaw-mcp && npm install && npm test
 Resolve password in order:
 
 1. `SETUP_PASSWORD` env
-2. `$ALPHACLAW_ROOT/.env` (implement in smoke script if not env-set)
-3. `~/.alphaclaw/.env`
-4. Ask human
+2. `.env` in AlphaClaw's data folder: `ALPHACLAW_ROOT_DIR`, else `ALPHACLAW_INSTALL_DIR`, else
+   `~/.alphaclaw`
+
+`smoke-test.ts` does not read `$ALPHACLAW_ROOT/.env`, because AlphaClaw does not either, and it
+does not prompt. If neither place has the password, ask the operator to set `SETUP_PASSWORD`.
 
 **Fail-closed NO:** non-interactive bootstrap may use the default password
 (`alphaclaw_bootstrap.py`); smoke skips the calls that need a login if no password is found
-(`smoke-test.ts` follows the order above). Prefer setting env for real gate runs. **Assert no
-secret is printed.**
+and still exits with 0, so a run with those lines as SKIP proves only the public calls. Prefer
+setting env for real gate runs. **Assert no secret is printed.**
 
 ```bash
 SETUP_PASSWORD='…' node packages/alphaclaw-adapter/scripts/smoke-test.ts

@@ -161,7 +161,9 @@ the
   mode determination (was §2c), AlphaClaw bootstrap delegation. Exposes `--resolve --env-only` for
   orama delegation.
 - [x] `packages/alphaclaw-adapter/scripts/smoke-test.ts` — PASS/FAIL per adapter call. Run:
-  `node packages/alphaclaw-adapter/scripts/smoke-test.ts`
+  `node packages/alphaclaw-adapter/scripts/smoke-test.ts`. It needs the setup password, from
+  `SETUP_PASSWORD` or `.env` in AlphaClaw's data folder. Without it the calls that need a login are
+  reported as SKIP and the script still exits with 0; such a run does not validate them.
 - [x] `packages/alphaclaw-adapter/package.json` — removed `"type": "module"` (CJS conflict fixed)
 - [x] PT can start/stop/query AlphaClaw via HTTP+CLI (no internal imports)
 - [x] MCP server (legacy JS, 11 tools) — absorbed into Gate 2 TypeScript canonical;

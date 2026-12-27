@@ -123,8 +123,10 @@ a `gateway` field. Otherwise it could send the password to a stranger.
 printed.
 
 **Sending a stored password:** `loginInstalled()` finds it and logs in on the target the adapter has
-when it is called, but only after that server proved that it is the installation the password belongs
-to. A port, a path or a version does not prove that: two installs can share them.
+when it is called. On this machine it does so only after that server proved that it is the
+installation the password belongs to. A port, a path or a version does not prove that: two installs
+can share them. A server on another machine cannot give this proof; the exception below says when it
+gets the password from `SETUP_PASSWORD` without one.
 
 1. At each start AlphaClaw writes `alphaclaw-instance.json` to its data folder (§4), with a new
    random key.
@@ -156,7 +158,10 @@ both.
 **PID file:** `startServer()` writes `alphaclaw-server.pid` in the checkout (`ALPHACLAW_PID_FILE`
 overrides the path) with two lines, the PID and the port. It is only a hint: the system may have
 given
-the number to another program since. A file with only a PID is still read.
+the number to another program since. A file with only a PID is still read. A file that the caller
+names (`pidFile`, or `alphaclawRoot` for its checkout) leads to the port in it, unless the adapter
+found its server by discovery: that server and the file then contradict each other, and nothing is
+stopped until `configure()` says which one is meant.
 
 **Stopping:** `stopServer()` signals a child of the same adapter through its process handle. Any
 other

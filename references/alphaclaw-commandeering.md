@@ -11,7 +11,8 @@ is `packages/alphaclaw-adapter`; the interface is in
    `gateway` is AlphaClaw.
 2. **Use.** A server that is found is used as it is, whatever its version.
 3. **Identify.** `identify()` changes nothing and returns `identity`, `stoppable` and `advice`.
-   `ensureRunning()` returns the same fields for a server that it reused.
+   `ensureRunning()` returns the same fields for a server that it reused. They describe the server
+   that was found, never another one that a PID file happens to name.
 4. **Stop** only with `stopServer()`, and only when the server is stoppable. Never kill by the
    number in a PID file, by program name, or by "whatever is on the port".
 
@@ -41,6 +42,10 @@ The system gives the number of an ended process to a new one. An AlphaClaw on th
 that the recorded number is that AlphaClaw. Both cases were reproduced: an unrelated process was
 killed while the call reported success. AlphaClaw also replaces itself when it updates, so its PID
 changes while the file stays the same.
+
+A PID file can also be about a server on another port. After discovery PT stays with the server it
+found: `stoppable` is false, the advice names the other port, and `stopServer()` stops neither. To
+stop the other one, point the adapter at it with `configure()` first.
 
 ## Force kill
 
