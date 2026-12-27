@@ -190,8 +190,10 @@ Limits: a malicious program of the same user can read the key and `.env`. A serv
 sees another address than its client, so the proof does not match. The lock covers one host, and a
 server from before it is not noticed. macOS, Linux and Docker were not tested.
 
-## Open after review 6519665437 (2026-12-27)
+## Closed after review 6519665437 (2026-12-27)
 
-- `stopServer` signals a PID from a file when an AlphaClaw server answers on the recorded port. The
-  number may belong to another process by then (`lesson_8e933f68f895`). The boot time check makes
-  this less likely but does not exclude it. The code is unchanged.
+- Fixed in PR 547: `stopServer` signalled a PID from a file when any AlphaClaw answered on the
+  recorded port, and checked nothing when the file had no port. The number may belong to another
+  process by then (`lesson_8e933f68f895`). Now the server proves its own PID, or, when it is too
+  old for that, the operating system must show the PID on the port (`lesson_af8c01ecacf0`).
+  How PT uses this: `references/alphaclaw-commandeering.md`.
