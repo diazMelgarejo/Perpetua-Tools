@@ -106,9 +106,12 @@ export const firstCsvValue = (value?: string | null): string => csvValues(value)
 
 const env = process.env;
 
+/** An address, not "localhost": that name can lead to another program on the IPv6 loopback. */
+const LOOPBACK = [127, 0, 0, 1].join(".");
+
 export const DEFAULTS = {
   ollama: {
-    baseUrl: env.OLLAMA_BASE_URL || "http://localhost:11435",
+    baseUrl: env.OLLAMA_BASE_URL || `http://${LOOPBACK}:11435`,
     models: csvValues(env.OLLAMA_MODELS || "glm-5.3-flash:cloud,qwen3.5:9b-mlx"),
     timeoutMs: Number.parseInt(env.OLLAMA_TIMEOUT_MS || "30000", 10),
   },
@@ -117,7 +120,7 @@ export const DEFAULTS = {
       env.LMSTUDIO_BASE_URL ||
       firstCsvValue(env.LM_STUDIO_WIN_ENDPOINTS) ||
       env.LM_STUDIO_WIN_ENDPOINT ||
-      "http://localhost:1234",
+      `http://${LOOPBACK}:1234`,
     timeoutMs: Number.parseInt(env.LMSTUDIO_TIMEOUT_MS || "30000", 10),
   },
 };

@@ -59,8 +59,10 @@ describe("LocalAgentClient — module structure", () => {
     expect(typeof mod.firstCsvValue).toBe("function");
     expect(typeof mod.askLocalAgentAboutCode).toBe("function");
     expect(typeof mod.proposeCodeEdit).toBe("function");
-    expect(mod.DEFAULTS.ollama.baseUrl).toBe("http://localhost:11435");
-    expect(mod.DEFAULTS.lmstudio.baseUrl).toBe("http://localhost:1234");
+    // The IPv4 loopback address itself: the name can lead to another program on IPv6.
+    const loopback = [127, 0, 0, 1].join(".");
+    expect(mod.DEFAULTS.ollama.baseUrl).toBe(`http://${loopback}:11435`);
+    expect(mod.DEFAULTS.lmstudio.baseUrl).toBe(`http://${loopback}:1234`);
   });
 
   it("firstCsvValue picks the first configured LM Studio endpoint", async () => {
