@@ -21,6 +21,7 @@ import {
   type PidRecord,
   readEnvValue,
   readPidRecord,
+  removePidFile,
   writePidFile,
 } from "./install.ts";
 import { type Instance, expectedInstance, isProof, isProofFor, newNonce, recordedInstance } from "./instance.ts";
@@ -679,7 +680,7 @@ export function createAdapter() {
     if (conflict) return { ok: false, error: `Nothing was stopped: ${conflict}`, port };
     const forget = () => {
       // Another server may have taken over the file since.
-      if (hint && readPidRecord(pidFile)?.pid === hint.pid) fs.rmSync(pidFile, { force: true });
+      if (hint) removePidFile(pidFile, hint.pid);
       if (ours && servers.get(port) === ours) servers.delete(port);
     };
 

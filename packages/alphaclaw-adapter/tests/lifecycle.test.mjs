@@ -175,6 +175,48 @@ describe("stopping", { timeout: 30_000 }, () => {
     assert.deepEqual([result.ok, result.already], [true, true]);
     assert.equal(fs.existsSync(pidFile), false);
   });
+
+  /**
+   * Stop a server that is gone, while other processes write the shared file: one as it is first
+   * moved or removed, and with `newest`, one more just after it has been moved away.
+   */
+  async function overtaken(t, { newest, noLinks } = {}) {
+    const folder = path.join(dir, "shared");
+    fs.mkdirSync(folder);
+    const pidFile = path.join(folder, "server.pid");
+    const port = await freePort();
+    fs.writeFileSync(pidFile, record(999999999, port));
+    let written = false;
+    for (const name of ["rmSync", "renameSync"]) {
+      const real = fs[name];
+      t.mock.method(fs, name, (file, ...rest) => {
+        if (file !== pidFile || written) return real(file, ...rest);
+        written = true;
+        fs.writeFileSync(pidFile, record(888888888, port));
+        const done = real(file, ...rest);
+        if (newest) fs.writeFileSync(pidFile, record(777777777, port));
+        return done;
+      });
+    }
+    if (noLinks) {
+      t.mock.method(fs, "linkSync", () => {
+        throw Object.assign(new Error("links are not supported"), { code: "ENOTSUP" });
+      });
+    }
+    const result = await newAdapter().stopServer({ pidFile });
+    assert.deepEqual([result.ok, written], [true, true]);
+    assert.deepEqual(fs.readdirSync(folder), ["server.pid"]);
+    assert.equal(read(pidFile), record(newest ? 777777777 : 888888888, port));
+  }
+
+  it("keeps the record that a successor writes while the old one is being removed", (t) => overtaken(t));
+
+  it("puts that record back where links are not supported", (t) => overtaken(t, { noLinks: true }));
+
+  for (const noLinks of [false, true]) {
+    it(`does not replace a newer record with it (${noLinks ? "without" : "with"} links)`, (t) =>
+      overtaken(t, { newest: true, noLinks }));
+  }
 });
 
 describe("waiting and starting", { timeout: 30_000 }, () => {
