@@ -281,7 +281,9 @@ mkdir -p "$cr/gitshim"
 printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = ls-files ] && exit 1; done\nexec "%s" "$@"\n' "$real_git" >"$cr/gitshim/git"
 chmod 0755 "$cr/gitshim/git"
 run_in_repo "$mk" env PATH="$cr/gitshim:$cc_bin:$PATH" bash "$SCRIPT_DIR/check_markdown_lint.sh" >/dev/null 2>"$cr/mk2.err" && mk_rc=0 || mk_rc=$?
-if [[ "$mk_rc" -ne 0 ]] && grep -q 'could not list' "$cr/mk2.err"; then
+if on_windows; then
+  skip "markdown gate with a failing git ls-files: Python on Windows starts git.exe, never this script"
+elif [[ "$mk_rc" -ne 0 ]] && grep -q 'could not list' "$cr/mk2.err"; then
   pass "markdown gate fails when git ls-files cannot list the configs"
 else
   fail "markdown gate with a failing git ls-files (rc=${mk_rc}): $(tr '\n' ' ' <"$cr/mk2.err" | cut -c1-200)"
@@ -423,18 +425,25 @@ md_gate() {
 # newline are all linted: the linter's walker processes the first two, the newline name (which the
 # walker cannot see) reaches it as an escaped static glob; every staged file is processed.
 mg="$wp2/md-paths"; make_fixture "$mg"
-nl_dir=$'nl\n'
-mkdir -p "$mg/-drafts" "$mg/$nl_dir"
-printf '# r\n' >"$mg/root.md"; printf '# d\n' >"$mg/-drafts/n.md"; printf '# n\n' >"$mg/${nl_dir}/x.md"
-git -C "$mg" add -- root.md -drafts/n.md "${nl_dir}/x.md"
+mkdir -p "$mg/-drafts"
+printf '# r\n' >"$mg/root.md"; printf '# d\n' >"$mg/-drafts/n.md"
+mg_paths=(root.md -drafts/n.md) mg_globs=('**/*.md')
+if on_windows; then
+  skip "newline-ending parent directory: Windows cannot create it; the other two names are still checked"
+else
+  nl_dir=$'nl\n'
+  mkdir -p "$mg/$nl_dir"; printf '# n\n' >"$mg/${nl_dir}/x.md"
+  mg_paths+=("${nl_dir}/x.md"); mg_globs+=("${nl_dir}/x.md")
+fi
+git -C "$mg" add -- "${mg_paths[@]}"
 md_gate "$mg"
 expected_rec="$wp2/md-paths.expected"
-printf '%s\0' 'root.md' '-drafts/n.md' "${nl_dir}/x.md" >"$expected_rec"
+printf '%s\0' "${mg_paths[@]}" >"$expected_rec"
 expected_args="$wp2/md-paths.args.expected"
-printf '%s\0' '**/*.md' "${nl_dir}/x.md" >"$expected_args"
-if [[ "$md_rc" -eq 0 && "$(nul_count "$mg.seen")" -eq 3 ]] \
+printf '%s\0' "${mg_globs[@]}" >"$expected_args"
+if [[ "$md_rc" -eq 0 && "$(nul_count "$mg.seen")" -eq "${#mg_paths[@]}" ]] \
   && same_nul_records "$mg.seen" "$expected_rec" && cmp -s "$mg.args" "$expected_args"; then
-  pass "root file, leading-dash directory and newline-ending parent directory are all linted (3 files)"
+  pass "root file, leading-dash directory and newline-ending parent directory are all linted (${#mg_paths[@]} files)"
 else
   fail "markdown paths (rc=${md_rc}, linted=$(nul_count "$mg.seen")): $(tr '\n' ' ' <"$mg.err" | cut -c1-300)"
 fi
@@ -443,13 +452,20 @@ fi
 # or {a,b}.md is found by the linter's own enumeration (no argument but '**/*.md'), and a name that
 # also needs the static route (newline + metacharacters) is handed escaped, so it is matched literally.
 mh="$wp2/md-glob"; make_fixture "$mh"
-gnl=$'g*\n[1].md'
-printf '# g\n' >"$mh/a[1].md"; printf '# b\n' >"$mh/{a,b}.md"; printf '# n\n' >"$mh/$gnl"
-git -C "$mh" add -- 'a[1].md' '{a,b}.md' "$gnl"
+printf '# g\n' >"$mh/a[1].md"; printf '# b\n' >"$mh/{a,b}.md"
+mh_paths=('a[1].md' '{a,b}.md') mh_globs=('**/*.md')
+if on_windows; then
+  skip "newline name with glob characters: Windows cannot create it; the other two names are still checked"
+else
+  gnl=$'g*\n[1].md'
+  printf '# n\n' >"$mh/$gnl"
+  mh_paths+=("$gnl"); mh_globs+=('g\*'$'\n''\[1\].md')
+fi
+git -C "$mh" add -- "${mh_paths[@]}"
 md_gate "$mh"
-printf '%s\0' 'a[1].md' '{a,b}.md' "$gnl" >"$wp2/md-glob.expected"
-printf '%s\0' '**/*.md' 'g\*'$'\n''\[1\].md' >"$wp2/md-glob.args.expected"
-if [[ "$md_rc" -eq 0 && "$(nul_count "$mh.seen")" -eq 3 ]] && same_nul_records "$mh.seen" "$wp2/md-glob.expected" \
+printf '%s\0' "${mh_paths[@]}" >"$wp2/md-glob.expected"
+printf '%s\0' "${mh_globs[@]}" >"$wp2/md-glob.args.expected"
+if [[ "$md_rc" -eq 0 && "$(nul_count "$mh.seen")" -eq "${#mh_paths[@]}" ]] && same_nul_records "$mh.seen" "$wp2/md-glob.expected" \
   && cmp -s "$mh.args" "$wp2/md-glob.args.expected"; then
   pass "glob characters in staged paths are enumerated, not globbed (static globs only for newline names, escaped)"
 else

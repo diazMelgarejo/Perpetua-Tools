@@ -247,20 +247,33 @@ else
   write_child "${runner_names[1]}" 0644 <<<'pass "child ran"; lib_finish child'
   write_child "${runner_names[2]}" 0755 <<<'pass "child ran"; exit 0; lib_finish child'
   write_child "${runner_names[3]}" 0755 <<<'fail "deliberate child failure"; lib_finish child'
+  # Some Windows shells ignore chmod, so ask the shell whether the 0644 child is executable.
+  child_is_exec=0
+  [[ ! -x "$rdir/${runner_names[1]}" ]] || child_is_exec=1
   run_runner
+  bad_children=(0 1 2 3)
+  if [[ "$child_is_exec" -eq 1 ]]; then
+    if on_windows; then
+      skip "non-executable child: this Windows shell calls a 0644 script with a #! line executable"
+      bad_children=(0 2 3)
+    else
+      fail "chmod 0644 left the child executable"
+    fi
+  fi
   runner_ok=1
   [[ "$runner_rc" -ne 0 ]] || runner_ok=0
-  grep -q 'commit_clean_test: 4 suite(s) failed' "$rdir.err" || runner_ok=0
-  for i in 0 1 2 3; do
+  grep -q "commit_clean_test: ${#bad_children[@]} suite(s) failed" "$rdir.err" || runner_ok=0
+  for i in "${bad_children[@]}"; do
     grep -q "FAIL: ${runner_names[$i]} " "$rdir.err" || runner_ok=0
   done
   # The not-executable child never ran; the early-exit child ran but must not count as complete.
   grep -q 'FAIL: .* is missing' "$rdir.err" || runner_ok=0
-  grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
+  [[ "$child_is_exec" -eq 1 ]] || grep -q 'FAIL: .* is not executable' "$rdir.err" || runner_ok=0
   grep -q 'FAIL: .* without reaching its completion check' "$rdir.err" || runner_ok=0
   ! grep -q "FAIL: ${runner_names[4]} " "$rdir.err" || runner_ok=0
-  # Aggregation continued: the passing children after the bad ones still ran.
-  [[ "$(grep -c '^OK: child ran' "$rdir.out")" -ge "$(( ${#runner_names[@]} - 3 ))" ]] || runner_ok=0
+  # Aggregation continued: every child ran except the missing, the failing and the non-executable one.
+  # Where the shell calls the 0644 child executable it runs too, so it must be counted.
+  [[ "$(grep -c '^OK: child ran' "$rdir.out")" -eq "$(( ${#runner_names[@]} - 3 + child_is_exec ))" ]] || runner_ok=0
   ! grep -q 'commit_clean_test: all checks passed' "$rdir.out" || runner_ok=0
   if [[ "$runner_ok" -eq 1 ]]; then
     pass "parent runner reports a missing, non-executable, early-exiting and failing child and still runs the rest"
