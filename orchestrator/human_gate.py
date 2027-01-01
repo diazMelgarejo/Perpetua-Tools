@@ -1,4 +1,4 @@
-"""The human gate this legacy runtime keeps until it moves to Phylax.
+"""The human gate this v1 runtime owns.
 
 A much smaller port of ``phylax.human_gate`` (oramasys/phylax pull request 33). It keeps these rules:
 
@@ -7,13 +7,17 @@ A much smaller port of ``phylax.human_gate`` (oramasys/phylax pull request 33). 
   can be installed or configured to answer instead;
 * anything it cannot confirm is refused.
 
+v1 and v2 are separate systems (operator decision, 2027-01-01). In v1, Perpetua-Tools verifies approvals and owns
+its registry and revocation state, and keeps doing so after v2 reaches parity. In v2, Phylax does that with its
+own. Neither accepts the other's keys, state, proofs or arming records.
+
 Two ways to confirm. At the interactive terminal the operator types the phrase. A portal asks for the pop-up,
 which exists only on a Mac. On a Mac both end in the same step: a prompt naming the change, which Touch ID or the
 account password answers, and a signature over the record by a key held in the machine's Secure Enclave. A reader
 believes a record only if that signature verifies, so a hand-written one carries no authority.
 
 Not ported: the action registry and the one-use receipt ledger. Other proofs (a security key, a phone, Windows
-Hello, a GitHub ceremony) belong in Phylax, not here. Off macOS nothing is signed: terminal and phrase only.
+Hello, a GitHub ceremony) are not implemented here. Off macOS nothing is signed: terminal and phrase only.
 
 Limit: this stops hand-written records and stand-ins, not hostile code. The public key file belongs to this
 account, so code running as the operator can swap it for a key of its own, change these functions, or use the
