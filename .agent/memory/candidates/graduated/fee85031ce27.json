@@ -1,0 +1,42 @@
+{
+  "id": "fee85031ce27",
+  "key": "manual_fee850",
+  "name": "manual_fee850",
+  "claim": "ps on macOS prints a command line without the borders between arguments. Match it only against known program paths, cut it off at inline code such as node -e, and replace an install path that may hold spaces before splitting.",
+  "conditions": [
+    "argv",
+    "macOS",
+    "process matching",
+    "ps"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:07.711178+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:07.711178+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:07.711178+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:07.941056+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw's package swap looks for a gateway that runs from one folder. A plain split on spaces would miss it when the folder name holds a space, and swap files under a running gateway.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:07.711178+00:00"
+      ],
+      "lessons_sha": "af27726eed0c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:07.941035+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw's package swap looks for a gateway that runs from one folder. A plain split on spaces would miss it when the folder name holds a space, and swap files under a running gateway.",
+  "supersedes": null
+}

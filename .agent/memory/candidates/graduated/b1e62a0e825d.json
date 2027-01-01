@@ -1,0 +1,43 @@
+{
+  "id": "b1e62a0e825d",
+  "key": "manual_b1e62a",
+  "name": "manual_b1e62a",
+  "claim": "macOS has no proportional memory figure (PSS). Report it as unsupported, show resident memory, and do not restart anything on a sum over processes, which counts shared pages more than once. Resident memory also leaves out compressed pages, so a leak can look small.",
+  "conditions": [
+    "PSS",
+    "RSS",
+    "auto restart",
+    "macOS",
+    "memory monitoring"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:08.555900+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:08.555900+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:08.555900+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:08.764381+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw memory monitoring on a Mac, 2027-01-01.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:08.555900+00:00"
+      ],
+      "lessons_sha": "0d4e5de0ef40"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:08.764355+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw memory monitoring on a Mac, 2027-01-01.",
+  "supersedes": null
+}

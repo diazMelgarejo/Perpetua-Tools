@@ -1,0 +1,42 @@
+{
+  "id": "f0f557c0a695",
+  "key": "manual_f0f557",
+  "name": "manual_f0f557",
+  "claim": "macOS gives every process the variable __CF_USER_TEXT_ENCODING, even one started with a hand-built environment. Put it on allow lists, and keep log lines out of output that another program parses.",
+  "conditions": [
+    "CF_USER_TEXT_ENCODING",
+    "JSON output",
+    "environment allow list",
+    "macOS"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:08.818955+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:08.818955+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:08.818955+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:09.024809+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A line about a withheld variable landed before JSON output and broke its reader on the Mac runner.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:08.818955+00:00"
+      ],
+      "lessons_sha": "d1ba1cad0f32"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:09.024780+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A line about a withheld variable landed before JSON output and broke its reader on the Mac runner.",
+  "supersedes": null
+}

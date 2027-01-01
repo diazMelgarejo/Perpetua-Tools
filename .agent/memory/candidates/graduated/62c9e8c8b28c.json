@@ -1,0 +1,42 @@
+{
+  "id": "62c9e8c8b28c",
+  "key": "manual_62c9e8",
+  "name": "manual_62c9e8",
+  "claim": "macOS limits a Unix socket path to about 103 bytes, and the default temporary folder under /var/folders uses half of that. Root test runs in a short private folder under <local-tmp-dir>.",
+  "conditions": [
+    "macOS",
+    "path length",
+    "test timeout",
+    "unix socket"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:13.823385+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:13.823385+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:13.823385+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:14.026953+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "27 AlphaClaw tests timed out on the Mac runner for this reason; the error looked like a hang, not like a path that is too long.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:13.823385+00:00"
+      ],
+      "lessons_sha": "4b9fe1f54af0"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:14.026936+00:00",
+  "reviewer": "learn.py",
+  "rationale": "27 AlphaClaw tests timed out on the Mac runner for this reason; the error looked like a hang, not like a path that is too long.",
+  "supersedes": null
+}

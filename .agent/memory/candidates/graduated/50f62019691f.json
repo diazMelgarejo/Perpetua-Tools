@@ -1,0 +1,42 @@
+{
+  "id": "50f62019691f",
+  "key": "manual_50f620",
+  "name": "manual_50f620",
+  "claim": "Bash 3.2, the version on macOS, keeps quotes that are written inside a pattern replacement as literal text. Put the pattern and the replacement in variables, and test shell scripts against a real Bash 3.2.",
+  "conditions": [
+    "bash 3.2",
+    "macOS",
+    "pattern replacement",
+    "quoting"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:14.371443+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:14.371443+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:14.371443+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:14.583662+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Two AlphaClaw scripts corrupted a token that contained an apostrophe, only on a Mac.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:14.371443+00:00"
+      ],
+      "lessons_sha": "af9b0c786f76"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:14.583618+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Two AlphaClaw scripts corrupted a token that contained an apostrophe, only on a Mac.",
+  "supersedes": null
+}

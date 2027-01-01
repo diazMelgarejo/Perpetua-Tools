@@ -1,0 +1,41 @@
+{
+  "id": "17b3958a2d44",
+  "key": "manual_17b395",
+  "name": "manual_17b395",
+  "claim": "Before a network command, require its variables with the ${VAR:?} form. An empty variable can turn a request for one item into a request for everything.",
+  "conditions": [
+    "network call",
+    "shell",
+    "unset variable"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:16.519784+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:16.519784+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:16.519784+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:16.761119+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Shell state does not persist between tool calls, so a variable set earlier can be empty.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:16.519784+00:00"
+      ],
+      "lessons_sha": "c790b30dcada"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:16.761106+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Shell state does not persist between tool calls, so a variable set earlier can be empty.",
+  "supersedes": null
+}

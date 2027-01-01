@@ -1,0 +1,42 @@
+{
+  "id": "c4a439f68e01",
+  "key": "manual_c4a439",
+  "name": "manual_c4a439",
+  "claim": "To judge a dependency update that changes stored data, write data with the old version and open it with the new one, then do it the other way round. A skipped test job means untested.",
+  "conditions": [
+    "dependency update",
+    "pyarrow",
+    "skipped tests",
+    "stored data"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:17.083310+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:17.083310+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:17.083310+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:17.334797+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "pyarrow 24 to 26 in PT 551: the repository's own tests need lancedb, which CI skips. Both directions worked with a real store.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:17.083310+00:00"
+      ],
+      "lessons_sha": "0ffe7e469e10"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:17.334777+00:00",
+  "reviewer": "learn.py",
+  "rationale": "pyarrow 24 to 26 in PT 551: the repository's own tests need lancedb, which CI skips. Both directions worked with a real store.",
+  "supersedes": null
+}

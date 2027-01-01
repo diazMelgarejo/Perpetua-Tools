@@ -1,0 +1,42 @@
+{
+  "id": "30e808530c51",
+  "key": "manual_30e808",
+  "name": "manual_30e808",
+  "claim": "Key a replayed answer on the claim's identity: the fingerprint of the authorized claim plus the caller's own prompt, constraints, role, lane and metadata. Leave out context the runtime adds, such as recalled memory, because it changes after every job and the replay then never hits.",
+  "conditions": [
+    "D17",
+    "cache key",
+    "memory context",
+    "replay"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:10.976114+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:10.976114+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:10.976114+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:11.180187+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Found while building D17: the first key held the memory-enriched prompt. Memory is on by default, so replay was useless by default while every unit test passed. Test a cache with the default settings on.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:10.976114+00:00"
+      ],
+      "lessons_sha": "4937d13dab23"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:11.180171+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Found while building D17: the first key held the memory-enriched prompt. Memory is on by default, so replay was useless by default while every unit test passed. Test a cache with the default settings on.",
+  "supersedes": null
+}

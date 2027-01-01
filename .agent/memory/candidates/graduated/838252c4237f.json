@@ -1,0 +1,42 @@
+{
+  "id": "838252c4237f",
+  "key": "manual_838252",
+  "name": "manual_838252",
+  "claim": "Key a cache of compiled patterns with a WeakMap when callers can pass a pattern made for one call. A Map keeps every one of them for the life of the process.",
+  "conditions": [
+    "RegExp cache",
+    "WeakMap",
+    "memory leak",
+    "review"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:10.118393+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:10.118393+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:10.118393+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:10.346506+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Found in review of the relay guard fix: one caller builds a new pattern per call, in a long-running server.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:10.118393+00:00"
+      ],
+      "lessons_sha": "080c1dc12357"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:10.346489+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Found in review of the relay guard fix: one caller builds a new pattern per call, in a long-running server.",
+  "supersedes": null
+}
