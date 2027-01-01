@@ -1,0 +1,41 @@
+{
+  "id": "230771603f55",
+  "key": "manual_230771",
+  "name": "manual_230771",
+  "claim": "When a test fails in one run and passes in the next, find the cause before calling it timing. Compare what differs between the machines: date, process numbers, groups, free ports.",
+  "conditions": [
+    "CI",
+    "flaky test",
+    "root cause"
+  ],
+  "evidence_ids": [
+    "2027-01-01T21:07:44.638566+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T21:07:44.638566+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T21:07:44.638566+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T21:07:44.828199+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Two late failures in AlphaClaw PR 50 looked random. One was the date, the other a process number that happened to exist.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T21:07:44.638566+00:00"
+      ],
+      "lessons_sha": "a9abb73c7796"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T21:07:44.828177+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Two late failures in AlphaClaw PR 50 looked random. One was the date, the other a process number that happened to exist.",
+  "supersedes": null
+}

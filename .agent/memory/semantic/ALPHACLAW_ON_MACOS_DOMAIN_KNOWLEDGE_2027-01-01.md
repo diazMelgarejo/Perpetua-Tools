@@ -38,6 +38,9 @@ Code: `lib/server/utils/darwin-files.js` and `lib/server/utils/mac-processes.js`
   found it.
 - Runs with the platform name changed to `darwin` were green while a real Mac was not. They prove
   branches only.
+- The short test folder under `/private/tmp` fixed the socket paths and broke seven tests about
+  folder modes: folders there get the group `wheel`, and macOS then drops a setgid bit. The run
+  folder now has the user's own group.
 
 ## Dropped designs
 
@@ -62,7 +65,12 @@ Code: `lib/server/utils/darwin-files.js` and `lib/server/utils/mac-processes.js`
 - `tests/server/macos-real-tools.test.js` runs only on a Mac and uses the real tools. The other
   Mac tests use recorded output.
 - Run the suite in a private mount view: as root it can write to `/usr/local`, `/etc` and `/tmp`.
-- Root the temporary folder of a run at `/private/tmp`, or Unix socket paths get too long.
+- Root the temporary folder of a run at `/private/tmp`, or Unix socket paths get too long. Give it
+  the user's own group.
+
+Runs on a real Mac on 2027-01-01, in order: 135 failures before this work, then 8, then 1. The last
+nine were faults in tests: the folder group, a refusal that the Mac's kernel gives earlier, and a
+made-up process number that existed on that machine. The tests with the real tools passed each time.
 
 ## Windows, for development only
 

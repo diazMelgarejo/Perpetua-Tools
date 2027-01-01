@@ -1,0 +1,42 @@
+{
+  "id": "9e902decbd6c",
+  "key": "manual_9e902d",
+  "name": "manual_9e902d",
+  "claim": "A test with a made-up process number must also fake every question about that process. Otherwise the code asks the real system, and the test hangs when that number exists there.",
+  "conditions": [
+    "flaky test",
+    "made-up pid",
+    "mock",
+    "process group"
+  ],
+  "evidence_ids": [
+    "2027-01-01T21:07:44.156659+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T21:07:44.156659+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T21:07:44.156659+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T21:07:44.345352+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "An AlphaClaw test used pid 777 and checked the real process group 777. One Mac runner had such a group, so the test timed out there and passed everywhere else. Using a live group on Linux reproduced it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T21:07:44.156659+00:00"
+      ],
+      "lessons_sha": "95f47df8d826"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T21:07:44.345330+00:00",
+  "reviewer": "learn.py",
+  "rationale": "An AlphaClaw test used pid 777 and checked the real process group 777. One Mac runner had such a group, so the test timed out there and passed everywhere else. Using a live group on Linux reproduced it.",
+  "supersedes": null
+}
