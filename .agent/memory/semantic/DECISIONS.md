@@ -1542,3 +1542,22 @@ The merge order is 546, 548, 547, 545, 551.
 in old commits is dead.
 
 **Approval.** The human operator, 2027-01-01.
+
+## 2027-01-01 — Antigravity stays off by default
+
+**Decision.** Antigravity (`agy`) starts only when the operator sets
+`PT_ALLOW_DANGEROUS_CLI_WORKERS=1`. The pushed code already works this way, and there the same
+switch also holds back Codex and Gemini.
+
+**Why.** In a test on the Windows PC, `agy --sandbox` wrote a file outside its job folder without
+asking.
+
+**Approval.** The human operator, 2027-01-01, who accepted the recommendation.
+
+## 2027-01-01 — The `pyarrow` fix goes to `main` on its own
+
+**Decision.** The critical fix does not wait for the stack. A separate pull request on `main` changes
+only `uv.lock`. This amends the entry above on PR 551: its order in the stack stays, and it has
+nothing left to add once the separate pull request is merged and the stack has taken in `main`.
+
+**Approval.** The human operator, 2027-01-01, who accepted the recommendation.
