@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -71,6 +72,11 @@ ApprovalVerifier = Callable[[DispatchRequest], bool | EscalationProof]
 
 class NotSent(RuntimeError):
     """The effect stopped before anything reached a provider. Raise it only when that is certain."""
+
+
+def clearly_successful(result: dict[str, Any]) -> bool:
+    """The one rule for marking a claim ``succeeded``; anything else is an unknown outcome."""
+    return bool(result.get("ok", True) and result.get("status") not in {"failed", "error", "cancelled"})
 
 
 class DispatchGuard:
@@ -146,9 +152,17 @@ class DispatchGuard:
         )
 
     async def execute(
-        self, request: DispatchRequest, effect: Callable[[], Awaitable[dict[str, Any]]]
+        self,
+        request: DispatchRequest,
+        effect: Callable[[], Awaitable[dict[str, Any]]],
+        *,
+        replay: Callable[[], dict[str, Any] | None] | None = None,
     ) -> dict[str, Any]:
-        """Run at most once; never release claims after an ambiguous provider outcome (``NotSent`` is not one)."""
+        """Run at most once; never release claims after an ambiguous provider outcome (``NotSent`` is not one).
+
+        ``replay`` is asked only for an authorized duplicate of a ``succeeded`` claim. An answer from it is
+        returned instead of raising; it never changes a claim or runs ``effect``.
+        """
         fingerprint = request.fingerprint()
         self._authorize(request)
         connection = self._connect()
@@ -157,8 +171,19 @@ class DispatchGuard:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute("CREATE TABLE IF NOT EXISTS dispatch_claims (fingerprint TEXT PRIMARY KEY, state TEXT NOT NULL)")
                 cursor = connection.execute("INSERT OR IGNORE INTO dispatch_claims VALUES (?, 'started')", (fingerprint,))
-                if cursor.rowcount != 1:
-                    raise DuplicateDispatch("equivalent dispatch already claimed; reconcile its outcome before new work")
+                claimed = cursor.rowcount == 1
+                state = None if claimed or replay is None else connection.execute(
+                    "SELECT state FROM dispatch_claims WHERE fingerprint=?", (fingerprint,)).fetchone()[0]
+            if not claimed:
+                if replay is not None and state == "succeeded":
+                    try:
+                        answer = replay()
+                    except Exception as exc:  # a broken replay source is a miss; never log its content
+                        logging.getLogger(__name__).warning("dispatch replay failed: %s", type(exc).__name__)
+                        answer = None
+                    if answer is not None:
+                        return answer
+                raise DuplicateDispatch("equivalent dispatch already claimed; reconcile its outcome before new work")
             try:
                 result = await effect()
             except NotSent:
@@ -171,8 +196,7 @@ class DispatchGuard:
                     connection.execute("UPDATE dispatch_claims SET state='unknown' WHERE fingerprint=?", (fingerprint,))
                 raise
             with connection:
-                successful = result.get("ok", True) and result.get("status") not in {"failed", "error", "cancelled"}
-                connection.execute("UPDATE dispatch_claims SET state=? WHERE fingerprint=?", ("succeeded" if successful else "unknown", fingerprint))
+                connection.execute("UPDATE dispatch_claims SET state=? WHERE fingerprint=?", ("succeeded" if clearly_successful(result) else "unknown", fingerprint))
             return result
         finally:
             connection.close()

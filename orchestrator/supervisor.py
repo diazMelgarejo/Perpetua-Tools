@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from utils.dispatch_models import backend_requires_dispatch_model
 from utils.hardware_policy import HardwareAffinityError, check_affinity
 from orchestrator.dispatch_guard import DispatchGuard, DispatchRequest, PolicyEvaluator, ApprovalVerifier
+from orchestrator.result_cache import ResultCache
 
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -438,6 +439,7 @@ class OrchestrationSupervisor:
         self._gossip_warned = False
         _ensure_state_dir(self._state_dir)
         self._dispatch_guard = DispatchGuard(self._state_dir, policy=dispatch_policy, approval_verifier=approval_verifier)
+        self._result_cache = ResultCache.from_env()  # None unless PT_RESULT_CACHE enables it
         # Process-global PT_STATE_DIR mutation — load-bearing for memory_node's
         # module-level `_default_bus` singleton. memory_node._get_default_bus()
         # is called from request paths that don't have a supervisor handle and
@@ -1131,7 +1133,8 @@ class OrchestrationSupervisor:
                     }
                 )
                 result = await self._guarded_worker(original_spec, spec_for_win, "lmstudio-win", worker_fn)
-                if backend in _MAC_LOCAL_BACKENDS:
+                # A replayed answer did not come from this probe, so no route is claimed for it.
+                if backend in _MAC_LOCAL_BACKENDS and not result.get("replayed"):
                     # Mac-local preempted by Windows — flag for callers/tests.
                     return {**result, "routed_to_windows": True, "windows_endpoint": win_url}
                 # Explicit lmstudio-win: no preemption flag; endpoint was injected above.
@@ -1169,6 +1172,8 @@ class OrchestrationSupervisor:
             effort=metadata.get("effort"),
             fast=metadata.get("fast"),
         )
+        if self._result_cache is not None:
+            return await self._result_cache.execute(self._dispatch_guard, request, routed, lambda: worker(routed))
         return await self._dispatch_guard.execute(request, lambda: worker(routed))
 
     @staticmethod

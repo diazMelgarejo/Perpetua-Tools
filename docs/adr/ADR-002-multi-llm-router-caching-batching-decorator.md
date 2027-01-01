@@ -8,7 +8,7 @@
 > Edit the canonical doc; never edit this pointer.
 > Drift is caught by `sync-docs-v2-pointers.sh --check` (CI/pre-commit).
 >
-> `canonical-sha256: fed25616213fc86992ddb83871a6d06b915d745c686adef2035701809e6f23bd`
+> `canonical-sha256: 67dd7bd80e1b941ac1e342aabff14d38f54dfec8378bd509f8188538ba9d1ba9`
 
 This decision's content lives **canonically** in the orama-system v2 spec
 collection (`docs/v2/`) — the single ADR/decision home for the three-repo stack
