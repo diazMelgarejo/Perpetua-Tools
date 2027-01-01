@@ -50,6 +50,11 @@
 - [PROVISIONAL] To fold names as a Mac disk does, normalize to NFC, then upper-case, then lower-case. Lower-casing alone misses letters such as the long s. realpathSync in Node keeps the caller's spelling, so it cannot be used to normalize letter case.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_94c5e6d2dc6f -->
 - [PROVISIONAL] Key a cache of compiled patterns with a WeakMap when callers can pass a pattern made for one call. A Map keeps every one of them for the life of the process.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_838252c4237f -->
 - [PROVISIONAL] A platform preload in NODE_OPTIONS is lost in tests that start Node with their own NODE_OPTIONS. Pass it as a --require argument instead, or the simulation misses failures.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_f1c91ca63a78 -->
+- [PROVISIONAL] Do not write the current year into a test that uses the real clock. Match any year, or give the test a fixed clock.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_4920c930910e -->
+- [PROVISIONAL] A test with a made-up process number must also fake every question about that process. Otherwise the code asks the real system, and the test hangs when that number exists there.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_9e902decbd6c -->
+- [PROVISIONAL] macOS gives a new folder the group of its parent and silently drops a setgid bit set by someone outside that group. After making a test folder in &lt;local-tmp-dir&gt;, set its group to the user's own.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_f81cbb6f7bef -->
+- [PROVISIONAL] When a test fails in one run and passes in the next, find the cause before calling it timing. Compare what differs between the machines: date, process numbers, groups, free ports.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_230771603f55 -->
+- [PROVISIONAL] When GitHub has no machine for a job, rerun only that job through the API, after a pause and a fixed number of times. Do not push to restart it, because a push also restarts the jobs that finished.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_8b2435ccc28f -->
 
 ### 2026-12
 

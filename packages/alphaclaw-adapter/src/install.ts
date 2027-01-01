@@ -4,6 +4,7 @@
  * Two folders matter, and they are usually different: the source checkout (ALPHACLAW_ROOT),
  * and the data folder where a running AlphaClaw keeps `.env`, `.openclaw/` and its logs.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -54,6 +55,39 @@ export function defaultPidFile(alphaclawRoot: string = ALPHACLAW_ROOT): string {
 export function writePidFile(pidFile: string, pid: number, port: number): void {
   fs.mkdirSync(path.dirname(pidFile), { recursive: true });
   fs.writeFileSync(pidFile, `${pid}\n${port}\n`, "utf8");
+}
+
+/**
+ * Remove the record of `pid`, never one that another process has written meanwhile. The file is
+ * first moved aside, so that what is read is what gets deleted. Never throws.
+ */
+export function removePidFile(pidFile: string, pid: number): void {
+  if (readPidFile(pidFile) !== pid) return;
+  const aside = `${pidFile}.${randomUUID()}`;
+  try {
+    fs.renameSync(pidFile, aside);
+  } catch {
+    return; // Gone, or held open by another program: a stale record does no harm.
+  }
+  if (readPidFile(aside) !== pid) {
+    // Another server's record: put it back. Neither way replaces a newer one.
+    try {
+      fs.linkSync(aside, pidFile);
+    } catch {
+      try {
+        // No hard links here, or a newer record is in place.
+        fs.copyFileSync(aside, pidFile, fs.constants.COPYFILE_EXCL);
+      } catch (error) {
+        // With no newer record, the moved file is the only copy, so it stays.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") return;
+      }
+    }
+  }
+  try {
+    fs.rmSync(aside, { force: true });
+  } catch {
+    /* a leftover copy does no harm */
+  }
 }
 
 export interface PidRecord {

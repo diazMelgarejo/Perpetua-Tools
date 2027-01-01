@@ -1,10 +1,11 @@
 /** Answers that arrive late, and logins that overlap. Gates fix the order of events. */
 import "./clean-env.mjs";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import http from "node:http";
 import { afterEach, describe, it } from "node:test";
 import { createAdapter } from "../src/index.ts";
-import { LOOPBACK_ADDRESS, PASSWORD, startFakeAlphaClaw } from "./fake-alphaclaw.mjs";
+import { LOOPBACK_ADDRESS, PASSWORD, proofFor, startFakeAlphaClaw, writeInstall } from "./fake-alphaclaw.mjs";
 
 const LOGIN = "POST /api/auth/login";
 const STATUS = "GET /api/status";
@@ -15,13 +16,14 @@ afterEach(async () => {
   await Promise.all(fakes.map((fake) => fake.close()));
   fakes = [];
 });
-async function server() {
-  const fake = await startFakeAlphaClaw(routes);
+async function server(port) {
+  const fake = await startFakeAlphaClaw(routes, LOOPBACK_ADDRESS, port);
   fakes.push(fake);
   return fake;
 }
-async function connect({ login = true } = {}) {
+async function connect({ login = true, proves = true } = {}) {
   const fake = await server();
+  if (proves) fake.prove();
   const adapter = createAdapter();
   adapter.configure({ host: "localhost", port: fake.port });
   if (login) assert.equal((await adapter.login(PASSWORD)).ok, true);
@@ -79,6 +81,53 @@ describe("a login that was overtaken", { timeout: 20_000 }, () => {
 });
 
 describe("renewing a session", { timeout: 20_000 }, () => {
+  const PROOF = "GET /instance-proof";
+  const routesOf = (fake) => fake.requests.map(({ route }) => route);
+
+  for (const [name, route, send] of [
+    ["a read", STATUS, (adapter) => adapter.status()],
+    ["a change", "POST /api/gateway/restart", (adapter) => adapter.restartGateway()],
+  ]) {
+    it(`gives a server that took over the port no password on ${name}`, async () => {
+      const { fake, adapter } = await connect();
+      await fake.close();
+      await new Promise((resolve) => setTimeout(resolve, 50)); // the pooled connection ends
+      const other = await server(fake.port);
+      assert.equal((await send(adapter)).status, 401);
+      assert.ok(!routesOf(other).includes(LOGIN));
+      assert.equal(routesOf(other)[0], route);
+    });
+  }
+
+  it("asks a server for its proof first, then retries the read", async () => {
+    const { fake, adapter } = await connect();
+    fake.session = "setup_token=expired";
+    assert.equal((await adapter.status()).ok, true);
+    assert.deepEqual(routesOf(fake), [LOGIN, STATUS, PROOF, LOGIN, STATUS]);
+  });
+
+  it("does not renew with a server that cannot prove itself", async () => {
+    const { fake, adapter } = await connect({ proves: false });
+    fake.session = "setup_token=expired";
+    assert.equal((await adapter.status()).status, 401);
+    assert.equal(countOf(fake, LOGIN), 1);
+    assert.equal(countOf(fake, STATUS), 1);
+  });
+
+  it("takes no cookie from a proof that it refuses", async () => {
+    const { fake, adapter } = await connect();
+    const cookie = fake.session;
+    fake.session = "setup_token=expired";
+    fake.key = crypto.randomBytes(32).toString("hex");
+    fake.cookieWithProof = "setup_token=planted";
+    await adapter.status();
+    await adapter.status();
+    assert.deepEqual(
+      fake.requests.filter(({ route }) => route === STATUS).map((request) => request.cookie),
+      [cookie, cookie]
+    );
+  });
+
   it("a late 401 is not replayed on the server the caller moved to", async () => {
     const { fake, adapter } = await connect();
     const other = await server();
@@ -161,7 +210,12 @@ describe("renewing a session", { timeout: 20_000 }, () => {
 
 it("a cookie sent with a 401 does not stand in for a new login", async () => {
   let logins = 0;
+  const key = crypto.randomBytes(32).toString("hex");
   const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/instance-proof")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ proof: proofFor(key, req.url, req.socket) }));
+    }
     if (req.url === "/api/auth/login") {
       res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": `sid=${++logins}` });
     } else if (req.headers.cookie === "sid=2") {
@@ -172,6 +226,7 @@ it("a cookie sent with a 401 does not stand in for a new login", async () => {
     res.end("{}");
   });
   await new Promise((resolve) => server.listen(0, LOOPBACK_ADDRESS, resolve));
+  const forget = writeInstall(key, server.address().port);
   try {
     const adapter = createAdapter();
     adapter.configure({ host: "localhost", port: server.address().port });
@@ -179,6 +234,7 @@ it("a cookie sent with a 401 does not stand in for a new login", async () => {
     assert.equal((await adapter.status()).status, 200);
     assert.equal(logins, 2);
   } finally {
+    forget();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }

@@ -127,12 +127,17 @@ a `gateway` field. Otherwise it could send the password to a stranger.
 **PT login flow:**
 
 1. `POST /api/auth/login` with `SETUP_PASSWORD`.
-2. Keep the session cookie, and the password in memory only.
+2. Keep the session cookie, and the password in memory only, for renewals.
 3. Send the cookie with every session request.
-4. On 401, log in again. If that login is refused, forget the password, so that a changed one cannot
-   trigger the lockout.
+4. On 401, log in again, but only after the server proves it is the installation (below), also when
+   the session began with `login(password)`. Without that proof, send no password and return the 401.
+   If the login itself is refused, forget the password, so that a changed one cannot trigger the
+   lockout.
 5. After that login, retry a `GET` once. A change is not sent again: another server may have taken
    over the address since, so the result says that nothing was changed and the caller decides.
+
+An old, remote or otherwise unproven AlphaClaw therefore needs a new `login(password)` when its
+session ends.
 
 **Where PT finds the password:** the `SETUP_PASSWORD` variable, then `.env` in the data folder. A
 `.env` in the checkout is ignored, because AlphaClaw does not read it either. The password is never
@@ -153,13 +158,13 @@ password.
    Address and port are those the request arrived on, so that a program in between cannot pass the
    question on.
 4. If the proof is right, PT sends the password over the same connection. Otherwise it sends nothing
-   and says why. Each automatic renewal of the session repeats these steps.
+   and says why. Each automatic renewal of a session repeats these steps.
 
 This keeps the password from the wrong install, not from a malicious program that runs as the same
 user: that can read the key and `.env`.
 
 - After an update, AlphaClaw must be restarted. A version without the proof needs an explicit
-  password.
+  password, again for each new session.
 - Another machine cannot prove itself this way, and AlphaClaw's plain HTTP would show the password
   on the way. A stored one is never sent there, also not from `SETUP_PASSWORD` when `ALPHACLAW_HOST`
   names that machine. To accept that risk, pass it to `login(password)`, or reach the server through

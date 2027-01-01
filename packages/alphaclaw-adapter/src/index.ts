@@ -21,6 +21,7 @@ import {
   type PidRecord,
   readEnvValue,
   readPidRecord,
+  removePidFile,
   writePidFile,
 } from "./install.ts";
 import { type Instance, expectedInstance, isProof, isProofFor, newNonce, recordedInstance } from "./instance.ts";
@@ -175,8 +176,6 @@ interface Session extends Aim {
   cookie: string | null;
   /** Kept in memory only, to log in again when the session expires. */
   password: string | null;
-  /** The password was found on this machine, so each login first checks who receives it. */
-  stored?: boolean;
   /** A login in progress. */
   login?: Promise<LoginResult>;
 }
@@ -352,7 +351,8 @@ export function createAdapter() {
   }
 
   /**
-   * Send a request; if the session has expired, log in again and retry once. Only a read is retried:
+   * Send a request; if the session has expired, log in again and retry once. The new login goes only
+   * to a server that proves it is our install, however the session began. Only a read is retried:
    * another server may have taken over the address since, so the caller decides on a change.
    */
   async function send(method: string, urlPath: string, options: RequestOptions = {}): Promise<HttpResponse> {
@@ -365,7 +365,7 @@ export function createAdapter() {
     if (response.status !== 401 || !withCookie || own !== session) return response;
     // Unless another call has renewed the cookie meanwhile, one login serves everyone waiting.
     if (own.login || own.cookie === sent) {
-      const renewal = own.login ?? (own.password === null ? undefined : authenticate(own, own.password));
+      const renewal = own.login ?? (own.password === null ? undefined : track(own, postPassword(own, own.password)));
       if (!(await renewal)?.ok || own !== session) return response;
     }
     if (method !== "GET") return { ...response, renewed: true };
@@ -432,7 +432,7 @@ export function createAdapter() {
     return { signed, valid, address };
   }
 
-  /** Why the server at the other end of `connection` may not have the stored password, or null. */
+  /** Why the server at the other end of `connection` may not have a password unasked, or null. */
   async function whyNotSend(own: Session, connection: Connection): Promise<string | null> {
     const server = `${own.host}:${own.port}`;
     const elsewhere = `The stored password is not for ${server}; pass an explicit password`;
@@ -442,22 +442,21 @@ export function createAdapter() {
     if ("refusal" in expected) return `The stored password is not for ${server}: ${expected.refusal}, or pass an explicit password`;
     const { instance } = expected;
     if (own.port !== instance.port) return elsewhere;
-    const reply = await challenge({ session: own }, connection, instance);
+    // Asked as a target, not as the session: a server that fails the check sets no cookie.
+    const reply = await challenge({ target: aimAt(own) }, connection, instance);
     if (!reply) return `No AlphaClaw answers on ${server}`;
     if (reply.valid) return null;
     return `The stored password is not for ${server}: another program or AlphaClaw install answers there; pass an explicit password`;
   }
 
-  async function postPassword(own: Session, password: string, stored = own.stored): Promise<LoginResult> {
-    if (!stored) return sendPassword(own, password);
+  /** Log in with a password that nobody just typed for this server: it proves itself first. */
+  async function postPassword(own: Session, password: string): Promise<LoginResult> {
     const connection: Connection = { agent: new http.Agent({ keepAlive: true, maxSockets: 1 }) };
     try {
       const reason = await whyNotSend(own, connection);
       if (own !== session) return refused(SUPERSEDED);
       if (reason) return refused(reason);
-      const result = await sendPassword(own, password, connection.socket && connection);
-      if (result.ok) own.stored = stored;
-      return result;
+      return await sendPassword(own, password, connection);
     } finally {
       connection.agent.destroy();
     }
@@ -484,12 +483,13 @@ export function createAdapter() {
     return { ...result, ok: false, authenticated: false };
   }
 
-  const authenticate = (own: Session, password: string) => track(own, postPassword(own, password));
-
-  /** Log in with SETUP_PASSWORD. The session lasts for later calls and renews itself. */
+  /**
+   * Log in with SETUP_PASSWORD on the target the caller chose. The session lasts for later calls, and
+   * renews itself only with a server that proves it is our install.
+   */
   function login(password: string): Promise<LoginResult> {
     session = newSession(session);
-    return authenticate(session, password);
+    return track(session, sendPassword(session, password));
   }
 
   /**
@@ -501,7 +501,7 @@ export function createAdapter() {
     if (!password) return Promise.resolve(refused("SETUP_PASSWORD is not configured; password required"));
     // One at a time, so that an older attempt cannot undo a newer one.
     const own = session;
-    const attempt = Promise.resolve(own.login).then(() => postPassword(own, password, true));
+    const attempt = Promise.resolve(own.login).then(() => postPassword(own, password));
     return track(own, attempt);
   }
 
@@ -679,7 +679,7 @@ export function createAdapter() {
     if (conflict) return { ok: false, error: `Nothing was stopped: ${conflict}`, port };
     const forget = () => {
       // Another server may have taken over the file since.
-      if (hint && readPidRecord(pidFile)?.pid === hint.pid) fs.rmSync(pidFile, { force: true });
+      if (hint) removePidFile(pidFile, hint.pid);
       if (ours && servers.get(port) === ours) servers.delete(port);
     };
 
@@ -821,7 +821,7 @@ export function createAdapter() {
 
   /**
    * What answers on the current port, and could stopServer() stop it? Changes nothing.
-   * An old AlphaClaw stays usable; only the stored password and a stop need more care.
+   * An old AlphaClaw stays usable; only automatic logins and a stop need more care.
    */
   const identify = (options: Pick<StopServerOptions, "alphaclawRoot" | "pidFile"> = {}): Promise<IdentifyResult> =>
     describe(aimAt(session), options);
