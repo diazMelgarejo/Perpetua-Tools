@@ -135,6 +135,7 @@ describe("sessions", () => {
 
   it("an expired session is renewed once and the call retried", async () => {
     const adapter = await connect(routes);
+    fake.prove();
     fake.session = "setup_token=expired";
     assert.equal((await adapter.status()).ok, true);
     assert.equal(countOf("POST /api/auth/login"), 2);
@@ -143,6 +144,7 @@ describe("sessions", () => {
   it("a change is not repeated after the renewal: another server may have taken over the address", async () => {
     const route = "PUT /api/env";
     const adapter = await connect({ [route]: { ok: true } });
+    fake.prove();
     fake.session = "setup_token=expired";
     const vars = [{ key: "TZ", value: "UTC" }];
     const result = await adapter.putEnv(vars);
@@ -155,6 +157,7 @@ describe("sessions", () => {
 
   it("a password that no longer works is tried only once", async () => {
     const adapter = await connect(routes);
+    fake.prove();
     fake.session = null;
     fake.password = "changed";
     assert.equal((await adapter.status()).status, 401);
