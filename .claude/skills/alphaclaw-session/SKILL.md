@@ -205,7 +205,7 @@ cd ~/.alphaclaw && node alphaclaw.js
 
 # Step 3: Re-verify gateway (set OPENCLAW_GATEWAY_TOKEN to gateway.auth.token from ~/.openclaw/openclaw.json)
 curl -s \
-  -H "Authorization: Bearer $OPENCLAW_GATEWAY_TOKEN" \
+  -H "Authorization: Bearer ${OPENCLAW_GATEWAY_TOKEN:?set it to gateway.auth.token from ~/.openclaw/openclaw.json}" \
   http://localhost:18789/health
 # Expected: {"status":"ok"} or similar (any non-000 response)
 ```
@@ -350,8 +350,8 @@ python3 ~/.openclaw/scripts/discover.py --restore profile:mac-only
 | Mode | token |
 
 ```bash
-# Health check
-curl -s -H "Authorization: Bearer $OPENCLAW_GATEWAY_TOKEN" \
+# Health check (set OPENCLAW_GATEWAY_TOKEN to gateway.auth.token from ~/.openclaw/openclaw.json)
+curl -s -H "Authorization: Bearer ${OPENCLAW_GATEWAY_TOKEN:?set it to gateway.auth.token from ~/.openclaw/openclaw.json}" \
   http://localhost:18789/health
 ```
 
