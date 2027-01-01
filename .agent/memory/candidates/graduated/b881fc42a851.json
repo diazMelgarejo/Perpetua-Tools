@@ -1,0 +1,42 @@
+{
+  "id": "b881fc42a851",
+  "key": "manual_b881fc",
+  "name": "manual_b881fc",
+  "claim": "A smoke test that skips calls and exits with 0 proves only the calls it made. State the prerequisites beside the command, count the skips, and do not tick a gate on a run that skipped what the gate is about.",
+  "conditions": [
+    "exit status",
+    "gate",
+    "skip",
+    "smoke test"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:04.588826+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:04.588826+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:04.588826+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:04.896882+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The Gate 1 smoke test skips every call that needs a login when it finds no password, and still succeeds.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:04.588826+00:00"
+      ],
+      "lessons_sha": "9a8fd0837b59"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:04.896882+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The Gate 1 smoke test skips every call that needs a login when it finds no password, and still succeeds.",
+  "supersedes": null
+}

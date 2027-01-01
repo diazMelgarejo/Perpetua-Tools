@@ -1,0 +1,42 @@
+{
+  "id": "f0602a9120b9",
+  "key": "manual_f0602a",
+  "name": "manual_f0602a",
+  "claim": "Put a result cache behind authorization, never in front of it. A hit must still pass the same claim check as a real call, and a cached answer is only given for a duplicate of a dispatch that succeeded.",
+  "conditions": [
+    "D17",
+    "DispatchGuard",
+    "authorization order",
+    "result cache"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:11.236697+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:11.236697+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:11.236697+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:11.434184+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "D17, approved as amended 2027-01-01. A cache in front of the claim would answer callers who were never allowed to ask.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:11.236697+00:00"
+      ],
+      "lessons_sha": "0c7b9401405f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:11.434167+00:00",
+  "reviewer": "learn.py",
+  "rationale": "D17, approved as amended 2027-01-01. A cache in front of the claim would answer callers who were never allowed to ask.",
+  "supersedes": null
+}

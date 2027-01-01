@@ -1,0 +1,43 @@
+{
+  "id": "5097b6eede93",
+  "key": "manual_5097b6",
+  "name": "manual_5097b6",
+  "claim": "When a later change fixes something documented or told to a reviewer as a known limit, update the documents in the same stack and reply on the original review with the fixing commits.",
+  "conditions": [
+    "follow-up",
+    "known limit",
+    "review reply",
+    "stacked PR",
+    "stale documentation"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:03.820886+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:03.820886+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:03.820886+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:04.148118+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 108 (draft) answered a review with two findings documented as known limits (no spool cap; Windows rename durability). PR 111 (draft) fixed both (f1f3ab1, b487988); the matrix was updated and the reviewer told on PR 108 on 2026-12-24. The rename fix is best effort, not power-cut tested. Evidence: oramasys f1f3ab1; b487988; PR 108 comments of 2026-12-24.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:03.820886+00:00"
+      ],
+      "lessons_sha": "f08ef37fdb02"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:04.148118+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 108 (draft) answered a review with two findings documented as known limits (no spool cap; Windows rename durability). PR 111 (draft) fixed both (f1f3ab1, b487988); the matrix was updated and the reviewer told on PR 108 on 2026-12-24. The rename fix is best effort, not power-cut tested. Evidence: oramasys f1f3ab1; b487988; PR 108 comments of 2026-12-24.",
+  "supersedes": null
+}

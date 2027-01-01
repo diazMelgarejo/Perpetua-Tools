@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Any base: a stacked pull request targets its parent branch, and needs the same checks.
   pull_request:
-    branches: [main]
 
 jobs:
   git-hygiene:
@@ -47,12 +47,30 @@ jobs:
           path: orama-system
           fetch-depth: 1
           persist-credentials: false
-        continue-on-error: ${{ steps.orama-policy-ref.outputs.declared != 'true' }}
+        continue-on-error: true
+
+      # The same peer by its number. That ref still exists after the branch was deleted or
+      # renamed, and it is never another revision. A pinned commit has no such second ref.
+      - name: Checkout orama-system (declared peer by pull request)
+        if: github.event_name == 'pull_request' && steps.checkout-orama-pr.outcome != 'success' && steps.orama-policy-ref.outputs.pull_ref != ''
+        id: checkout-orama-pull
+        uses: actions/checkout@v4
+        with:
+          repository: diazMelgarejo/orama-system
+          ref: ${{ steps.orama-policy-ref.outputs.pull_ref }}
+          path: orama-system
+          fetch-depth: 1
+          persist-credentials: false
+        continue-on-error: true
 
       - name: Fail if declared Orama peer checkout failed
-        if: github.event_name == 'pull_request' && steps.orama-policy-ref.outputs.declared == 'true' && steps.checkout-orama-pr.outcome != 'success'
+        if: github.event_name == 'pull_request' && steps.orama-policy-ref.outputs.declared == 'true' && steps.checkout-orama-pr.outcome != 'success' && steps.checkout-orama-pull.outcome != 'success'
+        env:
+          PEER_REF: ${{ steps.orama-policy-ref.outputs.peer_ref }}
+          PULL_REF: ${{ steps.orama-policy-ref.outputs.pull_ref }}
+          PEER_SOURCE: ${{ steps.orama-policy-ref.outputs.source }}
         run: |
-          echo "::error::Declared Orama peer '${{ steps.orama-policy-ref.outputs.peer_ref }}' (source=${{ steps.orama-policy-ref.outputs.source }}) could not be checked out; refusing silent main fallback."
+          echo "::error::Declared Orama peer '$PEER_REF' (source=$PEER_SOURCE, second ref '${PULL_REF:-none}') could not be checked out; refusing silent main fallback."
           exit 1
 
       - name: Clear orama-system before main fallback
@@ -126,6 +144,10 @@ jobs:
         # below. Files live in runner temp, mode 600; values are never echoed. Emptiness
         # is checked in the shell because a step's own env is invisible to its `if:`.
         # Forked PRs receive no secrets, so the step is a no-op there.
+        # The scanner comes from the pull request itself, so a stacked pull request (any base
+        # but main) runs without the registry here. The job stacked-private-literals scans it.
+        # Not github.base_ref: in a GitHub stack that names the base of the whole stack.
+        if: github.event_name != 'pull_request' || github.event.pull_request.base.ref == 'main'
         env:
           LITERALS_REVIEWED: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12 }}
           LITERALS_PREVIOUS: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
@@ -245,6 +267,49 @@ jobs:
           fi
           echo "OK: default_primary_model is not a stale reference"
 
+  # GitHub can merge a whole stack at once, so a stacked pull request may never target main
+  # before its content lands there. Main's own scanner reads its files; none of its code runs in
+  # this job. This does not stop a writer of this repository, who can change this file.
+  stacked-private-literals:
+    name: Private literals of a stacked pull request
+    if: github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request (data only)
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - name: Checkout main (scanner)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+
+      - name: Scan the pull request with the scanner of main
+        # The same choice of list and the same key filter as in the job git-hygiene.
+        env:
+          LITERALS_REVIEWED: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT_2026_12 }}
+          LITERALS_PREVIOUS: ${{ secrets.OPENCLAW_VERBOTEN_LITERALS_CONTENT }}
+        run: |
+          literals="${LITERALS_REVIEWED:-$LITERALS_PREVIOUS}"
+          if [ -z "$literals" ]; then
+            echo "::warning::private-literal registry secrets not provisioned (a fork never has them); not scanned"
+            exit 0
+          fi
+          umask 077
+          registry="$RUNNER_TEMP/stacked-literals.local"
+          printf '%s\n' "$literals" \
+            | grep -E '^[[:space:]]*(#|(forbidden_attribution|verboten_word|private_phone|owner_gmail|owner_name|local_path_fragment|local_workspace_fragment|verboten_path_fragment)[[:space:]]*=)' \
+            > "$registry" || { echo "::error::the registry secret holds no known key"; exit 1; }
+          OPENCLAW_VERBOTEN_LITERALS="$registry" \
+            python3 -I trusted/scripts/git/private_literal_gate.py --repo candidate --tracked \
+              --identity-exempt-list scripts/review/identity_exempt_paths.txt
+
   merge-claims-guard:
     name: Merge-claim validation (post-push)
     runs-on: ubuntu-latest
@@ -254,18 +319,19 @@ jobs:
           fetch-depth: 0
 
       - name: Determine commit range for this push/PR
+        # Commit ids from the event, as data: a branch name may hold shell characters. The
+        # checkout above has the whole history, so nothing is fetched here. A fetch with
+        # --depth would cut the history of the base and make its old commits look new.
         id: range
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          zero="0000000000000000000000000000000000000000"
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            git fetch origin "${{ github.base_ref }}" --depth=1 >/dev/null 2>&1 || true
-            echo "range=origin/${{ github.base_ref }}..HEAD" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event.before }}" == "$zero" || -z "${{ github.event.before }}" ]]; then
-            # New-branch-creation push: no prior SHA to diff against, only HEAD exists to check.
-            echo "range=HEAD~1..HEAD" >> "$GITHUB_OUTPUT"
-          else
-            echo "range=${{ github.event.before }}..${{ github.event.after }}" >> "$GITHUB_OUTPUT"
+          if [[ -z "${BASE_SHA//0/}" ]]; then
+            # New-branch-creation push: no prior SHA to diff against, only the head to check.
+            BASE_SHA="$HEAD_SHA~1"
           fi
+          echo "range=$BASE_SHA..$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Verify merge claims against reanchor_scan.sh tree-twin scan
         # Parked non-blocking (v2 fix pending): produced false-positive
@@ -276,12 +342,16 @@ jobs:
         # positive here must not block merges while the root cause (likely
         # a stopword false-match in the imported MERGED_INTO_RE regex, or
         # an environment difference in how the merge-commit range is
-        # walked) is still being investigated.
+        # walked) is still being investigated. One such difference is gone: the
+        # shallow fetch in the step above added old commits of the base.
         continue-on-error: true
-        run: python3 scripts/git/verify_merge_claims.py "${{ steps.range.outputs.range }}"
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: python3 scripts/git/verify_merge_claims.py "$RANGE"
 
+  # Does not wait for git-hygiene: that job needs the orama-system peer, these tests do not.
+  # Both still have to pass.
   lint-and-test:
-    needs: [git-hygiene]
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -298,6 +368,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+
+      # tests/test_mcp_path_boundary.py runs TypeScript with Node.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
 
       - name: Install dependencies
         run: |

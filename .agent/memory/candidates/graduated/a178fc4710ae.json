@@ -1,0 +1,42 @@
+{
+  "id": "a178fc4710ae",
+  "key": "manual_a178fc",
+  "name": "manual_a178fc",
+  "claim": "Check a skill's commands, paths, links and claims about another repository against the source before relying on it, and rerun a link check after moving a folder.",
+  "conditions": [
+    "cross-repository claim",
+    "link check",
+    "skill drift",
+    "stale path"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:02:20.440568+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:02:20.440568+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:02:20.440568+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:02:20.714274+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Skills named scripts that never existed, promised automatic claim release that Perpetua-Tools deliberately refuses, and kept links from before a folder move. Evidence: audit of the orama-system skills on 2026-12-25.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:02:20.440568+00:00"
+      ],
+      "lessons_sha": "5b46fd0c4812"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:02:20.714263+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Skills named scripts that never existed, promised automatic claim release that Perpetua-Tools deliberately refuses, and kept links from before a folder move. Evidence: audit of the orama-system skills on 2026-12-25.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "e62b17ce1cf5",
+  "key": "manual_e62b17",
+  "name": "manual_e62b17",
+  "claim": "Run runbook commands as files, not as quoted one-liners, when the operator may use PowerShell or a POSIX shell. Then run each script exactly as the document shows it.",
+  "conditions": [
+    "cross platform",
+    "documentation audit",
+    "powershell quoting",
+    "runbook"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:18.378726+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:18.378726+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:18.378726+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:18.664058+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A python -c line with nested quotes raised SyntaxError in Windows PowerShell 5.1, and the packet gave no Windows form. A saved script works in both. Evidence: oramasys 24f6b61.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:18.378726+00:00"
+      ],
+      "lessons_sha": "185a0678aebd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:18.664047+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A python -c line with nested quotes raised SyntaxError in Windows PowerShell 5.1, and the packet gave no Windows form. A saved script works in both. Evidence: oramasys 24f6b61.",
+  "supersedes": null
+}

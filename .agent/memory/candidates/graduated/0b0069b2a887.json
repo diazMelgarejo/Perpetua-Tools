@@ -1,0 +1,42 @@
+{
+  "id": "0b0069b2a887",
+  "key": "manual_0b0069",
+  "name": "manual_0b0069",
+  "claim": "Changing the line breaks of an old document makes old lines count as added, so gates for added lines find old addresses in them. Search the file for addresses and paths before rewrapping it.",
+  "conditions": [
+    "added lines",
+    "address gate",
+    "markdown",
+    "rewrap"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:15.707003+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:15.707003+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:15.707003+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:15.918110+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A rewrap of two old plan files would have published two LAN addresses again. The address gate caught it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:15.707003+00:00"
+      ],
+      "lessons_sha": "64fbba5d0123"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:15.918092+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A rewrap of two old plan files would have published two LAN addresses again. The address gate caught it.",
+  "supersedes": null
+}

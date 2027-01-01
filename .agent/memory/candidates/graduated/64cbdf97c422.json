@@ -1,0 +1,42 @@
+{
+  "id": "64cbdf97c422",
+  "key": "manual_64cbdf",
+  "name": "manual_64cbdf",
+  "claim": "An operator script that opens a store must first check that the file exists. A constructor that creates a missing store turns a mistyped path into a clean, empty report.",
+  "conditions": [
+    "operator script",
+    "runbook",
+    "sqlite",
+    "wrong path"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:17.797077+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:17.797077+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:17.797077+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:18.081210+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The C3d drain script with a wrong path created a new store and printed remaining=0, rejected=0, other=0. Found by running every runbook script literally against throwaway stores. Evidence: oramasys 24f6b61.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:17.797077+00:00"
+      ],
+      "lessons_sha": "f6097f1f65cc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:18.081199+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The C3d drain script with a wrong path created a new store and printed remaining=0, rejected=0, other=0. Found by running every runbook script literally against throwaway stores. Evidence: oramasys 24f6b61.",
+  "supersedes": null
+}

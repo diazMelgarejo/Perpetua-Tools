@@ -1,0 +1,42 @@
+{
+  "id": "57fca9b19959",
+  "key": "manual_57fca9",
+  "name": "manual_57fca9",
+  "claim": "To test code for a file system feature that CI does not have, run the real function and emulate the feature at the calls it makes, for example by redirecting the module's open. A test of the bare language call proves only the language.",
+  "conditions": [
+    "case-insensitive",
+    "emulated file system",
+    "open",
+    "test design"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:16.551143+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:16.551143+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:16.551143+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:16.851993+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The refusal of colliding Markdown names was never exercised on Linux. A proposed test with open in xb mode did not touch the project's code. The final test fails when the name check is removed (orama-system a9aeef07).",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:16.551143+00:00"
+      ],
+      "lessons_sha": "c9e8550c5007"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:16.851993+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The refusal of colliding Markdown names was never exercised on Linux. A proposed test with open in xb mode did not touch the project's code. The final test fails when the name check is removed (orama-system a9aeef07).",
+  "supersedes": null
+}

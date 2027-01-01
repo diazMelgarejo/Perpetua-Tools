@@ -1,0 +1,42 @@
+{
+  "id": "0f62c603214c",
+  "key": "manual_0f62c6",
+  "name": "manual_0f62c6",
+  "claim": "A scanner that reads tracked files must handle two tracked names that share one file on a volume that ignores case. Scan the bytes on disk and also each name's differing copy in the index, and report each line once.",
+  "conditions": [
+    "case-insensitive volume",
+    "git index",
+    "private literal gate",
+    "tracked names"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:15.315821+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:15.315821+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:15.315821+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:15.623648+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The private-literal gate read only the index copies in that case and missed a literal in the changed file (orama-system 3544b198).",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:15.315821+00:00"
+      ],
+      "lessons_sha": "45cda61ff7ed"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:15.623648+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The private-literal gate read only the index copies in that case and missed a literal in the changed file (orama-system 3544b198).",
+  "supersedes": null
+}

@@ -1,0 +1,44 @@
+{
+  "id": "67f9dc6fb162",
+  "key": "manual_67f9dc",
+  "name": "manual_67f9dc",
+  "claim": "When adopting a linter across repos, give a byte-pinned shared file a per-file ignore with a comment naming why. An autofix there would change one copy of bytes that must stay identical in every repo.",
+  "conditions": [
+    "autofix",
+    "byte-pinned",
+    "linter adoption",
+    "per-file-ignores",
+    "ruff",
+    "unused import F401"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:14.605401+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:14.605401+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:14.605401+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:14.885419+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 114 added a short Ruff rule list and kept two unused imports in src/tests/interop/c2_slice2_probe.py, which is pinned byte for byte in two repos (e7c8d0b, pyproject.toml). Evidence: oramasys e7c8d0b pyproject.toml; PR 114 description.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:14.605401+00:00"
+      ],
+      "lessons_sha": "698b23321a58"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:14.885419+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 114 added a short Ruff rule list and kept two unused imports in src/tests/interop/c2_slice2_probe.py, which is pinned byte for byte in two repos (e7c8d0b, pyproject.toml). Evidence: oramasys e7c8d0b pyproject.toml; PR 114 description.",
+  "supersedes": null
+}

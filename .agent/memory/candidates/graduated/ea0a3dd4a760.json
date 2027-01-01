@@ -1,0 +1,43 @@
+{
+  "id": "ea0a3dd4a760",
+  "key": "manual_ea0a3d",
+  "name": "manual_ea0a3d",
+  "claim": "List every script a CI gate runs in that workflow's path filter, and derive the expected list from the workflow in a test: a gate whose own script does not start it can be broken unseen.",
+  "conditions": [
+    "ci",
+    "gate",
+    "paths",
+    "trigger",
+    "workflow"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:58:25.475026+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:58:25.475026+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:58:25.475026+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:58:25.820127+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A freeze gate ran a drift checker that was missing from its pull request paths, so a change to only the checker would have merged without running the gate.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:58:25.475026+00:00"
+      ],
+      "lessons_sha": "675c361a3a68"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:58:25.820114+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A freeze gate ran a drift checker that was missing from its pull request paths, so a change to only the checker would have merged without running the gate.",
+  "supersedes": null
+}

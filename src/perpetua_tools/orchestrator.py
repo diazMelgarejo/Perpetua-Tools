@@ -306,7 +306,7 @@ async def call_perplexity(prompt: str, model: str = "sonar-reasoning-pro"):
 async def call_lmstudio(prompt: str, endpoint: str = "", model: str = "") -> Optional[str]:
     """POST to LM Studio's OpenAI-compatible /v1/chat/completions; return the reply content.
 
-    Matches the convention used by packages/local-agents/src/client.js. The previous
+    Matches the convention used by packages/local-agents/src/client.ts. The previous
     implementation hit a nonexistent /api/v1/chat with a Responses-API payload shape,
     so it always errored out.
     """

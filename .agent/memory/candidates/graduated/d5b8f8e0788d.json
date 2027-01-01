@@ -1,0 +1,42 @@
+{
+  "id": "d5b8f8e0788d",
+  "key": "manual_d5b8f8",
+  "name": "manual_d5b8f8",
+  "claim": "In zsh an unquoted variable is not split into words. Keep a list of files in an array, or a test command gets one long name that does not exist. Also quote globs in options, because an unmatched glob stops the command.",
+  "conditions": [
+    "glob",
+    "test command",
+    "word splitting",
+    "zsh"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:16.247958+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:16.247958+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:16.247958+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:16.463553+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A list of test files in one variable matched nothing in zsh, and an unquoted include pattern stopped a search.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:16.247958+00:00"
+      ],
+      "lessons_sha": "799f0f0cdcd6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:16.463534+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A list of test files in one variable matched nothing in zsh, and an unquoted include pattern stopped a search.",
+  "supersedes": null
+}

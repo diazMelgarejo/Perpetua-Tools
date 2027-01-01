@@ -42,6 +42,38 @@
       "equivalents": [
         "refs/pull/363/head"
       ]
+    },
+    "2026-12-24-001-commit-clean-windows-worktrees": {
+      "peer_ref": "2026-12-26-002-shared-file-and-scan-proof",
+      "peer_pull": 553,
+      "peer_repository": "diazMelgarejo/orama-system",
+      "equivalents": [
+        "refs/pull/553/head"
+      ]
+    },
+    "2026-12-25-003-windows-test-failures": {
+      "peer_ref": "2026-12-26-002-shared-file-and-scan-proof",
+      "peer_pull": 553,
+      "peer_repository": "diazMelgarejo/orama-system",
+      "equivalents": [
+        "refs/pull/553/head"
+      ]
+    },
+    "2026-12-25-002-alphaclaw-typescript": {
+      "peer_ref": "2026-12-26-002-shared-file-and-scan-proof",
+      "peer_pull": 553,
+      "peer_repository": "diazMelgarejo/orama-system",
+      "equivalents": [
+        "refs/pull/553/head"
+      ]
+    },
+    "memory/2026-12-24-c3c-c6-windows-lessons": {
+      "peer_ref": "2026-12-26-002-shared-file-and-scan-proof",
+      "peer_pull": 553,
+      "peer_repository": "diazMelgarejo/orama-system",
+      "equivalents": [
+        "refs/pull/553/head"
+      ]
     }
   }
 }

@@ -26,7 +26,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Callable
 
 LABEL = "ai.openclaw.gateway"
@@ -47,6 +47,7 @@ class RuntimeSyncError(RuntimeError):
 
 @dataclass(frozen=True)
 class Paths:
+    """The home folder and the places under it (or under NVM_DIR) that this module reads or writes."""
     home: Path
     nvm: Path
     link: Path
@@ -55,6 +56,7 @@ class Paths:
 
     @classmethod
     def under(cls, home: Path, nvm_dir: Path | None = None) -> "Paths":
+        """Paths for ``home``; without ``nvm_dir``, NVM_DIR applies to the real home or a home with no .nvm."""
         if nvm_dir is None:
             env_nvm = os.environ.get("NVM_DIR")
             if env_nvm and (home == Path.home() or not (home / ".nvm").exists()):
@@ -72,6 +74,7 @@ class Paths:
 
 @dataclass(frozen=True)
 class NodeInstall:
+    """One nvm node: its version, its folder and the global openclaw version under it, if any."""
     version: Version
     prefix: Path
     openclaw_version: str | None
@@ -79,11 +82,13 @@ class NodeInstall:
 
 @dataclass(frozen=True)
 class Finding:
+    """One drift that ``inspect`` found: a short code and a message for the operator."""
     code: str
     message: str
 
 
 def parse_version(raw: str) -> Version:
+    """Turn ``v24.22.3`` or ``24.22.3`` into a tuple that compares by number."""
     parts = raw.lstrip("v").split(".")
     return (int(parts[0]), int(parts[1]), int(parts[2]))
 
@@ -94,6 +99,7 @@ def satisfies_engines(version: Version) -> bool:
 
 
 def _read_json(path: Path) -> dict:
+    """Return the parsed file, or an empty dict when it cannot be read or is not valid JSON."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -137,8 +143,13 @@ def _versioned_suffix(arg: str, nvm: Path | None) -> str | None:
     regex so older call sites keep working.
     """
     if nvm is not None:
-        root = str(nvm).rstrip("/")
-        match = re.match(rf"^{re.escape(root)}/v\d+\.\d+\.\d+(/.*)$", arg)
+        # Compare in "/" form: on Windows both the root and the argument use backslashes.
+        root = nvm.as_posix().rstrip("/")
+        path = type(nvm)(arg).as_posix()
+        # pathlib drops a trailing separator, which the argument must keep.
+        if arg.endswith(("/", "\\") if isinstance(nvm, PureWindowsPath) else "/"):
+            path += "/"
+        match = re.match(rf"^{re.escape(root)}/v\d+\.\d+\.\d+(/.*)$", path)
         return match.group(1) if match else None
     match = _VERSIONED.match(arg)
     return match.group("rest") if match else None
@@ -162,10 +173,12 @@ def rewrite_arguments(args: list[str], link: Path, nvm: Path | None = None) -> l
 
 
 def _service_arguments(plist: Path) -> list[str]:
+    """Return the launch agent's ProgramArguments, or an empty list when the plist has none."""
     return list(plistlib.loads(plist.read_bytes()).get("ProgramArguments", []))
 
 
 def _port(args: list[str]) -> int:
+    """The number after ``--port`` in the service arguments, else the default gateway port."""
     for flag, value in zip(args, args[1:]):
         if flag == "--port" and value.isdigit():
             return int(value)
@@ -195,6 +208,7 @@ def inspect(paths: Paths) -> list[Finding]:
 
 
 def _atomic_symlink(target: Path, link: Path) -> None:
+    """Point ``link`` at ``target`` through a temporary link, so ``link`` is replaced in one step."""
     link.parent.mkdir(parents=True, exist_ok=True)
     tmp = link.with_name(f".{link.name}.tmp")
     if tmp.is_symlink() or tmp.exists():
@@ -204,10 +218,12 @@ def _atomic_symlink(target: Path, link: Path) -> None:
 
 
 def default_run(cmd: list[str]) -> int:
+    """Run a command with a 60 second limit and return its exit code; its output is discarded."""
     return subprocess.run(cmd, capture_output=True, timeout=60, check=False).returncode
 
 
 def default_probe(port: int) -> bool:
+    """True when something accepts a TCP connection on this localhost port."""
     try:
         with socket.create_connection(("localhost", port), timeout=2):
             return True
@@ -289,6 +305,7 @@ def apply(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Command line entry: return 0 when fine, 1 when --check finds drift, 2 when --apply fails."""
     parser = argparse.ArgumentParser(description="Keep the OpenClaw gateway service independent of any node version")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="read-only; exit 1 on drift (default)")

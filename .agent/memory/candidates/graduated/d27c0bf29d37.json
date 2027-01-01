@@ -1,0 +1,42 @@
+{
+  "id": "d27c0bf29d37",
+  "key": "manual_d27c0b",
+  "name": "manual_d27c0b",
+  "claim": "Review the redesign again, not only the first version, and check every reviewer's proposed fix before you use it. Reviewers from different model families find different faults.",
+  "conditions": [
+    "adversarial review",
+    "codex",
+    "redesign",
+    "reviewer triage"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:18.943304+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:18.943304+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:18.943304+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:19.231554+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Three Sonnet reviews found the error paths and runbook faults; two Codex reviews found that the replacement counter design was still wrong. One proposed fix did not close its race, and one finding assumed a format that was never merged. Evidence: oramasys PR 111 comment 8037346248.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:18.943304+00:00"
+      ],
+      "lessons_sha": "c6731bdec62e"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:19.231543+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Three Sonnet reviews found the error paths and runbook faults; two Codex reviews found that the replacement counter design was still wrong. One proposed fix did not close its race, and one finding assumed a format that was never merged. Evidence: oramasys PR 111 comment 8037346248.",
+  "supersedes": null
+}

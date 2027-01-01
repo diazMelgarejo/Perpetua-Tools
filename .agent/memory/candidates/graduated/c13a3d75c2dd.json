@@ -1,0 +1,42 @@
+{
+  "id": "c13a3d75c2dd",
+  "key": "manual_c13a3d",
+  "name": "manual_c13a3d",
+  "claim": "When killing a half-started process cannot be confirmed, say so in the error and hand the caller the process and the reason. Derive the confirmed flag from whether a process is attached, so the two cannot disagree.",
+  "conditions": [
+    "LaunchError",
+    "process handle",
+    "suspended child",
+    "unconfirmed cleanup"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:17.802014+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:17.802014+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:17.802014+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:18.120665+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "win_exec raised the same LaunchError for confirmed and unconfirmed cleanup of a suspended child. Fixed in Perpetua-Tools 5acbce94 and orama-system b0a2ebf2 for every failure after the suspended start.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:17.802014+00:00"
+      ],
+      "lessons_sha": "252566a246db"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:18.120665+00:00",
+  "reviewer": "learn.py",
+  "rationale": "win_exec raised the same LaunchError for confirmed and unconfirmed cleanup of a suspended child. Fixed in Perpetua-Tools 5acbce94 and orama-system b0a2ebf2 for every failure after the suspended start.",
+  "supersedes": null
+}

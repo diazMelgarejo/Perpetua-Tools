@@ -1,0 +1,42 @@
+{
+  "id": "7ad912653bdb",
+  "key": "manual_7ad912",
+  "name": "manual_7ad912",
+  "claim": "When an id is derived from a counter in the store, plan for a restore that turns the counter back. Move the counter forward to records already saved under later ids; do not rebuild review state by searching outcome text.",
+  "conditions": [
+    "audit spool",
+    "backup restore",
+    "deterministic event id",
+    "review counter"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:40:28.579797+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:40:28.579797+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:40:28.579797+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:40:28.845840+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "After restoring an older backup and importing newer spool records, a recovered refusal was in audit but never shown for review, because its id came from a later counter. A search for one outcome would miss malformed requests and cannot tell reviewed rows from unreviewed ones. Evidence: oramasys 79815e7; test_ic25_a_recovered_record_waits_for_a_review_after_a_restore.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:40:28.579797+00:00"
+      ],
+      "lessons_sha": "dcdca7490e84"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:40:28.845840+00:00",
+  "reviewer": "learn.py",
+  "rationale": "After restoring an older backup and importing newer spool records, a recovered refusal was in audit but never shown for review, because its id came from a later counter. A search for one outcome would miss malformed requests and cannot tell reviewed rows from unreviewed ones. Evidence: oramasys 79815e7; test_ic25_a_recovered_record_waits_for_a_review_after_a_restore.",
+  "supersedes": null
+}

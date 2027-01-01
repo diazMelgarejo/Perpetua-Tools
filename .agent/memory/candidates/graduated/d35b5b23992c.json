@@ -1,0 +1,44 @@
+{
+  "id": "d35b5b23992c",
+  "key": "manual_d35b5b",
+  "name": "manual_d35b5b",
+  "claim": "A lock-wait budget must cover every step that can wait, including connection setup and COMMIT. Immediately before each blocking statement, set SQLite's busy_timeout to only what remains, not the original value.",
+  "conditions": [
+    "COMMIT",
+    "busy_timeout",
+    "deadline",
+    "remaining wait",
+    "sqlite",
+    "time budget"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:05.034629+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:05.034629+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:05.034629+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:05.324605+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "COMMIT waited with the original timeout: probe 99 ms plus 167 ms against a 100 ms limit (8303022). Setup PRAGMA could wait before BEGIN and the read; the controlled-clock test fails without c14f36f (PR 110 comment 5045081483). Not a hard ceiling: busy-handler sleeps overshoot. Evidence: oramasys oramasys 8303022; oramasys c14f36f; test_connection_setup_leaves_begin_and_read_only_the_remainder; PR 110 review comment 5045081483.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:05.034629+00:00"
+      ],
+      "lessons_sha": "843b079a6c14"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:05.324605+00:00",
+  "reviewer": "learn.py",
+  "rationale": "COMMIT waited with the original timeout: probe 99 ms plus 167 ms against a 100 ms limit (8303022). Setup PRAGMA could wait before BEGIN and the read; the controlled-clock test fails without c14f36f (PR 110 comment 5045081483). Not a hard ceiling: busy-handler sleeps overshoot. Evidence: oramasys oramasys 8303022; oramasys c14f36f; test_connection_setup_leaves_begin_and_read_only_the_remainder; PR 110 review comment 5045081483.",
+  "supersedes": null
+}

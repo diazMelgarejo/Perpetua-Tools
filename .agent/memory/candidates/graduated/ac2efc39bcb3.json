@@ -1,0 +1,42 @@
+{
+  "id": "ac2efc39bcb3",
+  "key": "manual_ac2efc",
+  "name": "manual_ac2efc",
+  "claim": "When a pull request shows no checks after a push, read its mergeable state first. GitHub starts no pull request workflow while the branch conflicts with its base, so the missing checks look like a delay and not like a failure.",
+  "conditions": [
+    "conflict",
+    "mergeable",
+    "no checks reported",
+    "pull_request workflow"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:12.227873+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:12.227873+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:12.227873+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:12.540386+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Perpetua-Tools 548 reported no checks after a push. It was in conflict with 546, whose branch had changed the same file shortly before. After the lower branch was merged in, the checks started.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:12.227873+00:00"
+      ],
+      "lessons_sha": "54afe0662101"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:12.540386+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Perpetua-Tools 548 reported no checks after a push. It was in conflict with 546, whose branch had changed the same file shortly before. After the lower branch was merged in, the checks started.",
+  "supersedes": null
+}

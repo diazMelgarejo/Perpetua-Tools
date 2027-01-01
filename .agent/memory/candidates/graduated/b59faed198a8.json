@@ -1,0 +1,43 @@
+{
+  "id": "b59faed198a8",
+  "key": "manual_b59fae",
+  "name": "manual_b59fae",
+  "claim": "A check that cannot find its input must refuse, never report nothing to check. Prove each gate on every platform by feeding it a known-bad input and seeing it refuse.",
+  "conditions": [
+    "CI guard",
+    "Markdown lint",
+    "gate passes vacuously",
+    "missing input",
+    "new platform"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:40:27.597083+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:40:27.597083+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:40:27.597083+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:40:27.863652+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "check_markdown_lint.sh resolved a linked worktree's Git index to a path that did not exist on Windows, saw an empty index and passed. Bad Markdown was never linted there, and nothing reported it. When the path was fixed, a second hidden fault appeared: the verifier compared C:/ with C:\\ paths. Evidence: orama-system PR 548, commits bd251803 and 8a64c74c; case e2_linked_worktree_markdown fails on the old script.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:40:27.597083+00:00"
+      ],
+      "lessons_sha": "d9cf9ece77f4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:40:27.863652+00:00",
+  "reviewer": "learn.py",
+  "rationale": "check_markdown_lint.sh resolved a linked worktree's Git index to a path that did not exist on Windows, saw an empty index and passed. Bad Markdown was never linted there, and nothing reported it. When the path was fixed, a second hidden fault appeared: the verifier compared C:/ with C:\\ paths. Evidence: orama-system PR 548, commits bd251803 and 8a64c74c; case e2_linked_worktree_markdown fails on the old script.",
+  "supersedes": null
+}

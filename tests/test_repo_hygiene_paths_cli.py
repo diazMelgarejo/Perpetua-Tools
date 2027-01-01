@@ -5,8 +5,8 @@ Companion to test_repo_hygiene_paths.py; fixtures use only ``zzsample`` and ``zz
 from __future__ import annotations
 
 import os
-import stat
 import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -16,9 +16,11 @@ from repo_hygiene_paths_lib import (  # noqa: F401  (git_env and hygiene are fix
     BAD_WORKSPACE,
     _commit_all,
     _git,
+    _index_only,
     _registry,
     _repo,
     _run_cli,
+    _run_cli_without_ancestor_workspace,
     _seeded_repo,
     _write,
     git_env,
@@ -38,11 +40,12 @@ def test_cli_never_prints_marker_filename_on_either_stream(
     _write(repo, "zzmachinestem-old.md", "seed\n")
     _commit_all(repo)
     _git(repo, "mv", "zzmachinestem-old.md", "renamed.md")
-    _write(repo, "left -> zzmachinestem.md", _ADDR_LINE)
     _write(repo, "zzmachinestem é.md", _ADDR_LINE)
     _write(repo, "dir/plain.md", _ADDR_LINE)
     _git(repo, "add", "-A")
     _git(repo, "mv", "renamed.md", "zzmachinestem-final.md")
+    # After ``add -A``, which would stage the deletion of an entry with no worktree file.
+    _index_only(repo, "left -> zzmachinestem.md", _ADDR_LINE)
 
     result = _run_cli(repo, dict(os.environ))
 
@@ -77,25 +80,41 @@ def test_cli_status_failure_is_not_clean(
     repo = _repo(tmp_path)
     _write(repo, "dir/plain.md", "ok\n")
     _git(repo, "add", "-A")
-    real_git = subprocess.check_output(["which", "git"], text=True).strip()
-    shim_dir = tmp_path / "shim"
-    shim_dir.mkdir()
-    shim = shim_dir / "git"
-    shim.write_text(
-        "#!/bin/sh\n"
-        'for a in "$@"; do\n'
-        '  if [ "$a" = status ]; then echo "fatal: simulated" >&2; exit 2; fi\n'
-        "done\n"
-        f'exec "{real_git}" "$@"\n',
-        encoding="utf-8",
-    )
-    shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+    # Only ``git status`` reads this setting, so every other git call still works.
+    _git(repo, "config", "status.showUntrackedFiles", "zzbogus")
 
-    result = _run_cli(repo, {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"})
+    result = _run_cli(repo, dict(os.environ))
 
     assert result.returncode != 0
     assert "OK: repo hygiene" not in result.stdout
     assert "git status failed" in result.stderr
+
+
+def test_cli_survives_names_the_output_encoding_or_filesystem_cannot_hold(
+    git_env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Non-UTF-8 and non-cp1252 names are printed escaped, never a traceback."""
+    _registry(tmp_path, monkeypatch, "forbidden_attribution=zzsample\n")
+    repo = _repo(tmp_path)
+    _write(repo, "doc.md", "ok\n")
+    _git(repo, "add", "-A")
+    oid = subprocess.check_output(["git", "-C", str(repo), "rev-parse", ":doc.md"]).strip()
+    subprocess.run(
+        ["git", "-C", str(repo), "update-index", "--index-info"],
+        input=b"100644 " + oid + b"\tzz\xff.md\n100644 " + oid + b"\t\xe6\x97\xa5.md\n",
+        check=True,
+    )
+
+    result = _run_cli(repo, {**os.environ, "PYTHONIOENCODING": "cp1252"})
+
+    assert "Traceback" not in result.stderr
+    assert r"zz\xff.md" in result.stdout
+    assert r"\u65e5.md" in result.stdout
+    if sys.getfilesystemencodeerrors() == "surrogateescape":
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0
+        assert "content cannot be scanned" in result.stderr
 
 
 # --- invalid OPENCLAW_ROOT -----------------------------------------------------------------
@@ -108,13 +127,35 @@ def test_cli_invalid_workspace_fails_without_traceback_or_path(
     monkeypatch.setenv("OPENCLAW_ROOT", BAD_WORKSPACE)
     repo = _seeded_repo(tmp_path)
 
-    result = _run_cli(repo, dict(os.environ))
+    result = _run_cli_without_ancestor_workspace(repo, dict(os.environ))
 
     assert result.returncode != 0
     assert "OK: repo hygiene" not in result.stdout
+    assert "invalid workspace setting" in result.stderr
     for stream in (result.stdout, result.stderr):
         assert "Traceback" not in stream
         assert "zzsamplenouser" not in stream
+
+
+def test_guessed_home_of_an_unknown_user_is_refused(
+    hygiene: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows expands an unknown ``~user`` to a sibling path instead of failing; refuse it."""
+    gate = hygiene.private_literal_gate
+    guessed = tmp_path / "no-such-profile"
+
+    def guess(path: Path) -> Path:
+        """Expand ``~name`` the way Windows does: no lookup, no error."""
+        parts = path.parts
+        return guessed.joinpath(*parts[1:]) if parts and parts[0].startswith("~") else path
+
+    is_dir = Path.is_dir
+    monkeypatch.setattr(Path, "is_dir", lambda path: path.name != "orama-system" and is_dir(path))
+    monkeypatch.setattr(Path, "expanduser", guess)
+    monkeypatch.setenv("OPENCLAW_ROOT", BAD_WORKSPACE)
+
+    with pytest.raises(gate.WorkspaceSettingError):
+        gate.openclaw_workspace_root(tmp_path)
 
 
 def test_hygiene_drops_the_dead_workspace_wrapper(hygiene: ModuleType) -> None:

@@ -242,22 +242,89 @@ else
     warn "After enabling, rerun this script"
 fi
 
+# Adds alphaclaw when it is missing. An existing registration is only read:
+# it is never changed or removed here.
+register_alphaclaw_mcp() {
+    local entry="$1"
+    local relative="packages/alphaclaw-mcp/src/index.ts"
+    local details="" rc=0 line="" scope="" status="" args="" mixed="$1"
+
+    details=$("$CLAUDE_BIN" mcp get alphaclaw 2>&1) || rc=$?
+    if [[ $rc -ne 0 ]]; then
+        case "$details" in
+            *"No MCP server"*)
+                if "$CLAUDE_BIN" mcp add --transport stdio alphaclaw -- node "$entry"; then
+                    ok "Registered 'alphaclaw' MCP server ($entry)"
+                else
+                    warn "Could not register the 'alphaclaw' MCP server"
+                fi
+                ;;
+            *)
+                warn "Could not read the 'alphaclaw' registration — left as it is"
+                warn "Run: claude mcp get alphaclaw"
+                ;;
+        esac
+        return 0
+    fi
+
+    # Never echo $details: it can hold env values.
+    while IFS= read -r line; do
+        line="${line%$'\r'}"
+        case "$line" in
+            "  Scope: "*)  case "${line#  Scope: }" in
+                               Local*)   scope="local" ;;
+                               User*)    scope="user" ;;
+                               Project*) scope="project" ;;
+                           esac ;;
+            "  Status: "*) status="${line#  Status: }" ;;
+            "  Args: "*)   args="${line#  Args: }" ;;
+        esac
+    done <<< "$details"
+
+    # Git Bash on Windows: the CLI stores C:/... for a /c/... argument.
+    if command -v cygpath >/dev/null 2>&1; then
+        mixed=$(cygpath -m "$entry" 2>/dev/null) || mixed="$entry"
+    fi
+    args=${args//\\//}
+
+    if [[ "$args" != "$entry" && "$args" != "$mixed" && "$args" != "$relative" ]]; then
+        warn "'alphaclaw' is registered with a stale entry (scope: ${scope:-unknown}) — not changed"
+        if [[ "$scope" == "project" ]]; then
+            echo "    Edit .mcp.json: set the alphaclaw args to [\"$relative\"]"
+        elif [[ -n "$scope" ]]; then
+            echo "    To repair it, run these from this same folder:"
+            echo "      claude mcp remove alphaclaw -s $scope"
+            printf '      claude mcp add --transport stdio -s %s alphaclaw -- node %q\n' "$scope" "$entry"
+            echo "    Note its env settings first (claude mcp get alphaclaw) and add them"
+            echo "    back with -e, for example ALPHACLAW_MCP_PROFILE."
+        else
+            echo "    Check it with: claude mcp get alphaclaw"
+        fi
+        return 0
+    fi
+
+    case "$status" in
+        *Connected*) ok "'alphaclaw' MCP server already registered (scope: ${scope:-unknown})" ;;
+        *"Pending approval"*)
+            warn "'alphaclaw' is registered (scope: ${scope:-unknown}) but pending approval"
+            warn "Run 'claude' in this folder and approve it" ;;
+        *)
+            warn "'alphaclaw' is registered (scope: ${scope:-unknown}) but not connected"
+            warn "Check it with: claude mcp get alphaclaw" ;;
+    esac
+}
+
 # Register alphaclaw MCP server
 sep
 log "Step 6b: Registering alphaclaw MCP server"
 SCRIPT_DIR_TMP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT_TMP="$(dirname "$SCRIPT_DIR_TMP")"
-ALPHACLAW_MCP="$PROJECT_ROOT_TMP/lib/mcp/alphaclaw-mcp.js"
+ALPHACLAW_MCP="$PROJECT_ROOT_TMP/packages/alphaclaw-mcp/src/index.ts"
 
 if [[ -f "$ALPHACLAW_MCP" ]]; then
-    if "$CLAUDE_BIN" mcp list 2>/dev/null | grep -q "^alphaclaw"; then
-        ok "'alphaclaw' MCP server already registered"
-    else
-        "$CLAUDE_BIN" mcp add --transport stdio alphaclaw -- node "$ALPHACLAW_MCP"
-        ok "Registered 'alphaclaw' MCP server ($ALPHACLAW_MCP)"
-    fi
+    register_alphaclaw_mcp "$ALPHACLAW_MCP"
 else
-    warn "lib/mcp/alphaclaw-mcp.js not found — skipping alphaclaw MCP registration"
+    warn "packages/alphaclaw-mcp/src/index.ts not found — skipping alphaclaw MCP registration"
 fi
 
 # ─── STEP 7: Xcode CodingAssistant config ────────────────────────────────

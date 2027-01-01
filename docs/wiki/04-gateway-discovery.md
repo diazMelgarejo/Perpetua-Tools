@@ -1,12 +1,14 @@
 # 04. Gateway Discovery — Commandeer-First Bootstrap
 
-**TL;DR:** Probe all candidate ports before installing. If a compatible gateway answers `/health`, commandeer it — never start a duplicate or restart a running daemon.
+**TL;DR:** Probe all candidate ports before installing. If a compatible gateway answers `/health`,
+commandeer it — never start a duplicate or restart a running daemon.
 
 ---
 
 ## Root Cause (2026-04-07)
 
-Old bootstrap only checked `127.0.0.1:18789`. AlphaClaw or other OpenClaw-compatible forks on alternate ports caused a second daemon to spawn, conflicting with already-loaded agents.
+Old bootstrap only checked loopback port 18789. AlphaClaw or other OpenClaw-compatible forks on
+alternate ports caused a second daemon to spawn, conflicting with already-loaded agents.
 
 ---
 
@@ -48,14 +50,22 @@ async def bootstrap_alphaclaw():
 3. **Never call `onboard --install-daemon` on a running gateway** — evicts loaded models
 4. **Set `OPENCLAW_GATEWAY_URL`** env var after discovery
 5. **Probe by interface** — `/health` or `/v1/models`, not process name
+6. **Identify before you stop** — a PID file is only a hint; see [commandeering
+   AlphaClaw](../../references/alphaclaw-commandeering.md), also for a version too old to prove
+   itself
 
 ---
 
 ## Commit
+
 - `6bc40d0` (UTS) — feat(bootstrap): probe all candidate ports and commandeer any running gateway
 
 ## Related
 
-- [Session log 2026-04-07](../LESSONS.md#2026-04-07--claude--idempotent-gateway-discovery-commandeer-first-bootstrap)
-- [UTS/04](https://github.com/diazMelgarejo/orama-system/blob/main/docs/wiki/04-gateway-discovery.md) — full code examples
-- [AlphaClaw wiki/03-gateway-config.md](https://github.com/diazMelgarejo/AlphaClaw/blob/feature/MacOS-post-install/docs/wiki/03-gateway-config.md)
+- [Session log
+  2026-04-07](../LESSONS.md#2026-04-07--claude--idempotent-gateway-discovery-commandeer-first-bootstrap)
+-
+  [UTS/04](https://github.com/diazMelgarejo/orama-system/blob/main/docs/wiki/04-gateway-discovery.md)
+  — full code examples
+- [AlphaClaw
+  wiki/03-gateway-config.md](https://github.com/diazMelgarejo/AlphaClaw/blob/feature/MacOS-post-install/docs/wiki/03-gateway-config.md)

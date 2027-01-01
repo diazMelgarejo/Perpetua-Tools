@@ -1,0 +1,39 @@
+{
+  "id": "28544d3e6659",
+  "key": "manual_28544d",
+  "name": "manual_28544d",
+  "claim": "Check that every Git path exists on the scratch volume under exactly its own name before a tool reads it. A volume that ignores case can merge two paths, folders included, and exclusive file creation does not notice every case.",
+  "conditions": [
+    "Copying files from a Git index or tree to Windows or macOS volumes"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:43:09.194706+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:43:09.194706+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:43:09.194706+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:43:09.541434+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A staged-Markdown gate could lint a document with other rules than the staged ones. Exclusive creation would also refuse one configuration written twice for good reasons.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:43:09.194706+00:00"
+      ],
+      "lessons_sha": "db9509bda0fb"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:43:09.541422+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A staged-Markdown gate could lint a document with other rules than the staged ones. Exclusive creation would also refuse one configuration written twice for good reasons.",
+  "supersedes": null
+}

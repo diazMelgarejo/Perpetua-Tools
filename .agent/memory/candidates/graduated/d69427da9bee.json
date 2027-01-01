@@ -1,0 +1,43 @@
+{
+  "id": "d69427da9bee",
+  "key": "manual_d69427",
+  "name": "manual_d69427",
+  "claim": "macOS has no /proc. Get open files from lsof, process start and command from ps, and mounts from mount. Treat a failed, timed out or implausible reading as unknown, never as nothing found.",
+  "conditions": [
+    "lsof",
+    "macOS",
+    "no proc filesystem",
+    "ps",
+    "unknown is not empty"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:12.771276+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:12.771276+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:12.771276+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:12.969957+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw cleanup and lock code read /proc only, so on a Mac the cleanup was off and lock owners were unchecked. An empty list from a failed lsof would have allowed deleting files in use.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:12.771276+00:00"
+      ],
+      "lessons_sha": "e9a7e5be80e7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:12.969940+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw cleanup and lock code read /proc only, so on a Mac the cleanup was off and lock owners were unchecked. An empty list from a failed lsof would have allowed deleting files in use.",
+  "supersedes": null
+}

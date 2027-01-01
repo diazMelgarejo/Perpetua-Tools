@@ -1,0 +1,42 @@
+{
+  "id": "7a7d32de31bb",
+  "key": "manual_7a7d32",
+  "name": "manual_7a7d32",
+  "claim": "One ps call lists every process. Read the table once, share it for a short time, and read it again only for an unknown pid. One call for each pid is slow and mixes different moments.",
+  "conditions": [
+    "macOS",
+    "memory monitoring",
+    "process tree",
+    "ps"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:08.292505+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:08.292505+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:08.292505+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:08.497130+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Used for the gateway's memory tree on macOS: one table is one instant, so parents and children fit together.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:08.292505+00:00"
+      ],
+      "lessons_sha": "6164d332af83"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:08.497108+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Used for the gateway's memory tree on macOS: one table is one instant, so parents and children fit together.",
+  "supersedes": null
+}

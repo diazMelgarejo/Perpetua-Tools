@@ -1,0 +1,42 @@
+{
+  "id": "f11da1df48b3",
+  "key": "manual_f11da1",
+  "name": "manual_f11da1",
+  "claim": "On macOS, <local-tmp-dir>, /var and /etc are links into /private. Resolve the folder once before walking or comparing, or a walk that refuses links sees nothing and a comparison never matches.",
+  "conditions": [
+    "macOS",
+    "private tmp",
+    "realpath",
+    "symlink"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:13.552934+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:13.552934+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:13.552934+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:13.760142+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The <local-tmp-dir> watch sized the link itself and always found an empty folder.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:13.552934+00:00"
+      ],
+      "lessons_sha": "097423be3074"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:13.760124+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The <local-tmp-dir> watch sized the link itself and always found an empty folder.",
+  "supersedes": null
+}

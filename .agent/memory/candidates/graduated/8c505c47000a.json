@@ -1,0 +1,41 @@
+{
+  "id": "8c505c47000a",
+  "key": "manual_8c505c",
+  "name": "manual_8c505c",
+  "claim": "When a document moves from an old branch name to its replacement, check again every claim beside it: commit id, files present and settings. Text that was true for the old branch can be false for the new one.",
+  "conditions": [
+    "branch rename",
+    "documentation",
+    "stale claim"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:08.785542+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:08.785542+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:08.785542+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:09.158890+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: after changing the AlphaClaw branch to clean/macos-26, a note still said the files were registered in .mcp.json, which that branch does not have.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:08.785542+00:00"
+      ],
+      "lessons_sha": "59f9d92aa14c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:09.158879+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: after changing the AlphaClaw branch to clean/macos-26, a note still said the files were registered in .mcp.json, which that branch does not have.",
+  "supersedes": null
+}

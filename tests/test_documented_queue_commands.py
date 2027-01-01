@@ -87,7 +87,7 @@ def _only_line(section: str, start: str) -> str:
 
 def _run(argv: list[str], db_path: str) -> subprocess.CompletedProcess[str]:
     """Run a documented command against the isolated test database."""
-    env = {**os.environ, "GOSSIP_DB_PATH": db_path, "GOSSIP_PEERS": "", "OLLAMA_BASE_URL": NO_EMBEDDINGS_URL}
+    env = {**os.environ, "GOSSIP_DB_PATH": str(db_path), "GOSSIP_PEERS": "", "OLLAMA_BASE_URL": NO_EMBEDDINGS_URL}
     return subprocess.run(
         [sys.executable, *argv], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, check=False
     )

@@ -1,0 +1,42 @@
+{
+  "id": "04e3eecb1939",
+  "key": "manual_04e3ee",
+  "name": "manual_04e3ee",
+  "claim": "When moving a folder by copying, compare source and copy first and remove the source only after the comparison is empty; then check the old path is gone before making a link there.",
+  "conditions": [
+    "copy then delete",
+    "data loss",
+    "parity check",
+    "symlink nesting"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:02:19.962331+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:02:19.962331+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:02:19.962331+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:02:20.224302+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A documented rsync command removed the source while copying, so the comparison could never run, and a link made at a path that still existed landed inside it. Evidence: audit of the orama-system skills on 2026-12-25.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:02:19.962331+00:00"
+      ],
+      "lessons_sha": "02961bab9dc3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:02:20.224291+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A documented rsync command removed the source while copying, so the comparison could never run, and a link made at a path that still existed landed inside it. Evidence: audit of the orama-system skills on 2026-12-25.",
+  "supersedes": null
+}

@@ -92,8 +92,16 @@ case "$index_path" in
     exit 1
     ;;
 esac
+# On Windows Git prints an absolute path with a drive (C:/...), always so in a linked worktree.
+# Elsewhere "C:/..." is an ordinary relative path, so the platform decides.
 case "$index_path" in
   /*) ;;
+  [A-Za-z]:[/\\]*)
+    case "${OSTYPE:-}" in
+      msys* | cygwin*) ;;
+      *) index_path="$PWD/$index_path" ;;
+    esac
+    ;;
   *) index_path="$PWD/$index_path" ;;
 esac
 unset GIT_INDEX_FILE

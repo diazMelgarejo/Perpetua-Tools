@@ -1,0 +1,43 @@
+{
+  "id": "fc46a6b5ccc5",
+  "key": "manual_fc46a6",
+  "name": "manual_fc46a6",
+  "claim": "Make no disruptive change in the version 1 repositories (orama-system, Perpetua-Tools, AlphaClaw, periscope): no major dependency upgrade and no change that forces a build or config rewrite. Version 2 repositories under oramasys replace them. Close such a bot pull request instead of adapting the code to it, and tell the operator.",
+  "conditions": [
+    "Dependabot",
+    "Vite",
+    "legacy",
+    "major version",
+    "version 1 repositories"
+  ],
+  "evidence_ids": [
+    "2026-12-27T07:41:27.924554+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T07:41:27.924554+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T07:41:27.924554+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T07:41:28.369185+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator decision on 2026-12-27. Dependabot raised Vite from 6 to 8 in orama-system 552, which broke the web build; the operator closed it and deleted the branch as too disruptive for repositories that are about to be replaced.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T07:41:27.924554+00:00"
+      ],
+      "lessons_sha": "498cd2d2585d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T07:41:28.369185+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator decision on 2026-12-27. Dependabot raised Vite from 6 to 8 in orama-system 552, which broke the web build; the operator closed it and deleted the branch as too disruptive for repositories that are about to be replaced.",
+  "supersedes": null
+}

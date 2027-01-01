@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const indexPath = path.resolve(__dirname, "../build/index.js");
+const indexPath = path.resolve(__dirname, "../src/index.ts");
 
 async function loadModule() {
   return import(pathToFileURL(indexPath).href);

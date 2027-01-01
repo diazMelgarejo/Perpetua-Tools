@@ -9,6 +9,12 @@ user-invocable: true
 
 Encodes durable knowledge about the AlphaClaw/OpenClaw environment so you never have to figure it out again each time.
 
+### Before stopping or restarting a commandeered AlphaClaw
+
+Call the adapter's `identify()` first and follow its `advice`. Stop only with `stopServer()`. A version
+too old to prove itself stays in use; see
+[commandeering AlphaClaw](../../../references/alphaclaw-commandeering.md).
+
 ### Before applying defaults or restarting
 
 Use the [PT model-selection preflight](../../../SKILL.md#local-selection-is-not-permission-to-load)
@@ -53,7 +59,7 @@ load approval is not provider attestation, and neither grants a service scope.
 | Mac model ID | `qwen3.5-9b-mlx` | **all lowercase, no `-4bit` suffix** |
 | Win model ID | `qwen3.5-27b-claude-4.6-opus-reasoning-distilled-v2` | **all lowercase** |
 | OpenClaw gateway | `http://localhost:18789` | loopback only |
-| Bearer token | `d3aea7fea7ba51a1dff69b84662ae97d53dd3c2bcb182781` | from openclaw.json |
+| Bearer token | `$OPENCLAW_GATEWAY_TOKEN` | from openclaw.json |
 | openclaw CLI Node | `~/.nvm/versions/node/v24.14.1/bin/openclaw` | Node v14 is too old |
 | Agent timeout | 300s (300000ms) | reasoning models need long budget |
 | Mac thinking | `thinkingDefault: "off"` in openclaw.json agents | correct field (NOT `thinkingLevel`/`modelParameters` — schema rejects those) |
@@ -203,9 +209,9 @@ ps aux | grep -i alphaclaw | grep -v grep
 cd ~/.alphaclaw && node alphaclaw.js
 # Or: bash ~/.alphaclaw/start.sh
 
-# Step 3: Re-verify gateway
+# Step 3: Re-verify gateway (set OPENCLAW_GATEWAY_TOKEN to gateway.auth.token from ~/.openclaw/openclaw.json)
 curl -s \
-  -H "Authorization: Bearer d3aea7fea7ba51a1dff69b84662ae97d53dd3c2bcb182781" \
+  -H "Authorization: Bearer $OPENCLAW_GATEWAY_TOKEN" \
   http://localhost:18789/health
 # Expected: {"status":"ok"} or similar (any non-000 response)
 ```
@@ -346,12 +352,12 @@ python3 ~/.openclaw/scripts/discover.py --restore profile:mac-only
 |------|-------|
 | Address | `http://localhost:18789` |
 | Bind | loopback only (not reachable from remote) |
-| Auth | `Authorization: Bearer d3aea7fea7ba51a1dff69b84662ae97d53dd3c2bcb182781` |
+| Auth | `Authorization: Bearer $OPENCLAW_GATEWAY_TOKEN` |
 | Mode | token |
 
 ```bash
 # Health check
-curl -s -H "Authorization: Bearer d3aea7fea7ba51a1dff69b84662ae97d53dd3c2bcb182781" \
+curl -s -H "Authorization: Bearer $OPENCLAW_GATEWAY_TOKEN" \
   http://localhost:18789/health
 ```
 

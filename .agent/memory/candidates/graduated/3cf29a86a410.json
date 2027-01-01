@@ -1,0 +1,43 @@
+{
+  "id": "3cf29a86a410",
+  "key": "manual_3cf29a",
+  "name": "manual_3cf29a",
+  "claim": "A test of crash recovery must start from a file left by the real writer, stopped at the crash point. A fixture that builds its own leftover keeps passing after the writer changes its names or format.",
+  "conditions": [
+    "crash recovery",
+    "leftover file",
+    "runbook",
+    "temporary file",
+    "test fixture"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:27:29.475833+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:27:29.475833+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:27:29.475833+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:27:29.762136+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "In PR 111 the writer began to use random temporary names, but the leftover fixture still named its file after the event id. The test passed while the documented rename would have set a complete record aside instead of importing it. A review bot found it. The fixture now stops the real writer before its rename. Evidence: oramasys 3b1ddb2; c6ad248; PR 111 comment 5046637735; test_ic25_drain_method_counts_a_leftover_temporary_file.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:27:29.475833+00:00"
+      ],
+      "lessons_sha": "773141f547ad"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:27:29.762136+00:00",
+  "reviewer": "learn.py",
+  "rationale": "In PR 111 the writer began to use random temporary names, but the leftover fixture still named its file after the event id. The test passed while the documented rename would have set a complete record aside instead of importing it. A review bot found it. The fixture now stops the real writer before its rename. Evidence: oramasys 3b1ddb2; c6ad248; PR 111 comment 5046637735; test_ic25_drain_method_counts_a_leftover_temporary_file.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "573c09633408",
+  "key": "manual_573c09",
+  "name": "manual_573c09",
+  "claim": "macOS can refuse a symlink anywhere in a path with the open flag O_NOFOLLOW_ANY (0x20000000). Do not combine it with O_NOFOLLOW: the kernel rejects both together. Resolve the trusted root first, because <local-tmp-dir> itself is a link.",
+  "conditions": [
+    "O_NOFOLLOW_ANY",
+    "file pickup",
+    "macOS",
+    "symlink race"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:14.098507+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:14.098507+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:14.098507+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:14.311868+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Replaces the check of /proc/self/fd that the Linux code uses after opening a member's file.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:14.098507+00:00"
+      ],
+      "lessons_sha": "926ee2f6be43"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:14.311853+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Replaces the check of /proc/self/fd that the Linux code uses after opening a member's file.",
+  "supersedes": null
+}

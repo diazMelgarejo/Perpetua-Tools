@@ -1,0 +1,39 @@
+{
+  "id": "e8f0fc256a96",
+  "key": "manual_e8f0fc",
+  "name": "manual_e8f0fc",
+  "claim": "Move or delete a file only after the commit when that step depends on a database row. A rollback undoes the row but not the file, so a valid record can end up hidden.",
+  "conditions": [
+    "Imports that change files and database rows together"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:43:08.548863+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:43:08.548863+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:43:08.548863+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:43:08.878307+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "An import inside a transaction moved a conflicting record to rejected; the row it conflicted with could still roll back. A review found it and a rollback test proves the fix.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:43:08.548863+00:00"
+      ],
+      "lessons_sha": "de541d1a6540"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:43:08.878296+00:00",
+  "reviewer": "learn.py",
+  "rationale": "An import inside a transaction moved a conflicting record to rejected; the row it conflicted with could still roll back. A review found it and a rollback test proves the fix.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "4e0032cac8c5",
+  "key": "manual_4e0032",
+  "name": "manual_4e0032",
+  "claim": "On macOS identify a process by pid plus start time from ps, in whole seconds, read with TZ=UTC0 and LC_ALL=C. Two readers with different time zones would otherwise disagree about the same process.",
+  "conditions": [
+    "macOS",
+    "pid reuse",
+    "process identity",
+    "time zone"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:08.002219+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:08.002219+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:08.002219+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:08.239866+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The AlphaClaw server and the telemetry inside the gateway each derive the identity of the gateway and compare them.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:08.002219+00:00"
+      ],
+      "lessons_sha": "ef6b21219961"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:08.239848+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The AlphaClaw server and the telemetry inside the gateway each derive the identity of the gateway and compare them.",
+  "supersedes": null
+}

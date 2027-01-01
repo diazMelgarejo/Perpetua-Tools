@@ -1,0 +1,41 @@
+{
+  "id": "f1c91ca63a78",
+  "key": "manual_f1c91c",
+  "name": "manual_f1c91c",
+  "claim": "A platform preload in NODE_OPTIONS is lost in tests that start Node with their own NODE_OPTIONS. Pass it as a --require argument instead, or the simulation misses failures.",
+  "conditions": [
+    "NODE_OPTIONS",
+    "platform simulation",
+    "test evidence"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:10.400891+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:10.400891+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:10.400891+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:10.604453+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Simulated macOS runs of AlphaClaw looked greener than they were until the preload reached the child processes.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:10.400891+00:00"
+      ],
+      "lessons_sha": "6ffef799a445"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:10.604435+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Simulated macOS runs of AlphaClaw looked greener than they were until the preload reached the child processes.",
+  "supersedes": null
+}

@@ -1,0 +1,44 @@
+{
+  "id": "0bc7cb46d3ea",
+  "key": "manual_0bc7cb",
+  "name": "manual_0bc7cb",
+  "claim": "When adding a retry because cached data was replaced, retry only for a specific staleness failure that followed successful authentication with unchanged trust, and only once. Every other preparation failure stays final.",
+  "conditions": [
+    "fail closed",
+    "key rotation",
+    "retry",
+    "revocation",
+    "stale snapshot",
+    "trust failure"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:06.795798+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:06.795798+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:06.795798+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:07.085754+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "oramasys db5a45d retried any non-trust failure; review rejected it because a consistently replaced key looks like a bad snapshot and a retry after trust returns could allow. 4c92318 retries only after publication.stale with all keys unchanged (PR 111 draft). Evidence: oramasys oramasys db5a45d; oramasys 4c92318; test_key_replaced_before_preparation_is_refused_even_when_trust_returns.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:06.795798+00:00"
+      ],
+      "lessons_sha": "923a172b9995"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:07.085754+00:00",
+  "reviewer": "learn.py",
+  "rationale": "oramasys db5a45d retried any non-trust failure; review rejected it because a consistently replaced key looks like a bad snapshot and a retry after trust returns could allow. 4c92318 retries only after publication.stale with all keys unchanged (PR 111 draft). Evidence: oramasys oramasys db5a45d; oramasys 4c92318; test_key_replaced_before_preparation_is_refused_even_when_trust_returns.",
+  "supersedes": null
+}

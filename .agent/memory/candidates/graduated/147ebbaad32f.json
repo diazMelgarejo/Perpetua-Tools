@@ -1,0 +1,43 @@
+{
+  "id": "147ebbaad32f",
+  "key": "manual_147ebb",
+  "name": "manual_147ebb",
+  "claim": "A test that writes shell scripts into a temporary repository must set their executable bit. Git Bash on Windows treats any file with a shebang as executable, so the missing bit fails only on Linux. Wait for the finished Linux job before you call such a change done.",
+  "conditions": [
+    "Git Bash",
+    "Linux CI",
+    "chmod",
+    "executable bit",
+    "shebang"
+  ],
+  "evidence_ids": [
+    "2026-12-27T07:41:28.733648+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T07:41:28.733648+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T07:41:28.733648+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T07:41:29.047472+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Four new tests on orama-system 553 passed on Windows and failed on Linux with 'missing or not executable'. The change was reported while those jobs were still running.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T07:41:28.733648+00:00"
+      ],
+      "lessons_sha": "f02ba2a58b35"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T07:41:29.047472+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Four new tests on orama-system 553 passed on Windows and failed on Linux with 'missing or not executable'. The change was reported while those jobs were still running.",
+  "supersedes": null
+}

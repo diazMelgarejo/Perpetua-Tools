@@ -1,0 +1,44 @@
+{
+  "id": "e68815255dda",
+  "key": "manual_e68815",
+  "name": "manual_e68815",
+  "claim": "Evidence attached to a request must be a detached, recursively immutable copy with type, depth, size and cycle limits. Refusing dict or accepting a read-only proxy does not make it immutable.",
+  "conditions": [
+    "MappingProxyType",
+    "TOCTOU",
+    "UserDict",
+    "deep freeze",
+    "evidence",
+    "immutable snapshot"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:00.901321+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:00.901321+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:00.901321+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:01.183874+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A UserDict passed the 'not a dict' check, and a MappingProxyType over the caller's header left the original and nested values mutable after validation. 30a3808 copies into proxies over fresh dicts and tuples and refuses header.invalid otherwise (PR 108 draft, thread 5010079547). Evidence: oramasys 30a3808; src/orama/orchestrator_controller/envelope.py; src/tests/orchestrator_controller/test_envelope.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:00.901321+00:00"
+      ],
+      "lessons_sha": "56b69f5e3da6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:01.183874+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A UserDict passed the 'not a dict' check, and a MappingProxyType over the caller's header left the original and nested values mutable after validation. 30a3808 copies into proxies over fresh dicts and tuples and refuses header.invalid otherwise (PR 108 draft, thread 5010079547). Evidence: oramasys 30a3808; src/orama/orchestrator_controller/envelope.py; src/tests/orchestrator_controller/test_envelope.py.",
+  "supersedes": null
+}

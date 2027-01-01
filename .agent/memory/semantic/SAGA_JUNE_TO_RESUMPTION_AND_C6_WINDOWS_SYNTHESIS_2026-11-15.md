@@ -241,3 +241,9 @@ characteristic, not noise) or keep the 60 ms line, on which alone Windows stays
 unqualified. Adversarial fail-open suite and service-account context still owed; serving
 OFF; R6/R7/R8 unchanged. Gossip note c7f3890fdc9145e893de2f1b44e6879e, pulse
 a0ec4fb2428748f8938f7822d4068b9d.
+
+Correction, 2026-12-24: the p95 of 136-139 ms is stable, but "a platform characteristic" was too
+strong. Later single-run probes on a newer tree gave 35.84 ms with a 1 ms timer and 30.35 ms with an
+in-process queue, against 139.27 ms unchanged. Most of the delay was SQLite lock waiters sleeping,
+which code can reduce. The probes are diagnostic and qualify no host. See
+`SQLITE_CONTENTION_AND_BENCHMARK_EVIDENCE_DOMAIN_KNOWLEDGE_2026-12-24.md`.

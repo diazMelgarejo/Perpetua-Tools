@@ -126,7 +126,12 @@ def test_a_symlinked_store_is_refused(tmp_path: Path) -> None:
     target = tmp_path / "budget.sqlite3"
     moved = tmp_path / "elsewhere.sqlite3"
     target.rename(moved)
-    target.symlink_to(moved)
+    try:
+        target.symlink_to(moved)
+    except OSError as exc:
+        if os.name != "nt":
+            raise
+        pytest.skip(f"this Windows account may not create symlinks: {exc}")
     with pytest.raises(PermissionError):
         CostGuard(state_dir=str(tmp_path)).snapshot()
 

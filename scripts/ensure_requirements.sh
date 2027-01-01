@@ -159,19 +159,24 @@ fi
 # ──────────────────────────────────────────────────────────────────────────────
 _info "Phase 3 — Node packages"
 
-# Require Node 20+
+# The packages are TypeScript that Node runs directly, so the version floor is exact.
+_NODE_RANGE="24.22.1+ (24.x) or 26.12.1+"
 _NODE_OK=0
 if command -v node >/dev/null 2>&1; then
-  _NODE_MAJOR="$(node --version 2>/dev/null | sed 's/v//' | cut -d. -f1 || echo 0)"
-  if [ "$_NODE_MAJOR" -ge 20 ] 2>/dev/null; then
+  _NODE_VERSION="$(node --version 2>/dev/null || echo unknown)"
+  if node -e '
+    const [major, minor, patch] = process.versions.node.split(".").map(Number);
+    const from = (m, p) => minor > m || (minor === m && patch >= p);
+    process.exit((major === 24 && from(22, 1)) || (major === 26 && from(12, 1)) || major > 26 ? 0 : 1);
+  ' 2>/dev/null; then
     _NODE_OK=1
-    _ok "Node.js v$_NODE_MAJOR present"
+    _ok "Node.js $_NODE_VERSION present"
   else
-    _warn "Node.js v$_NODE_MAJOR found — Node 20+ required for alphaclaw packages"
+    _warn "Node.js $_NODE_VERSION found — $_NODE_RANGE required for alphaclaw packages"
   fi
 else
   _warn "Node.js not in PATH — alphaclaw Node packages will not be installed"
-  _warn "Install Node 20+: https://nodejs.org or: brew install node"
+  _warn "Install Node $_NODE_RANGE: https://nodejs.org or: brew install node"
 fi
 
 if [ "$_NODE_OK" -eq 1 ]; then

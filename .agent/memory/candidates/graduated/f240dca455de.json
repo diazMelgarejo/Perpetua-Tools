@@ -1,0 +1,43 @@
+{
+  "id": "f240dca455de",
+  "key": "manual_f240dc",
+  "name": "manual_f240dc",
+  "claim": "Handle the close of an HTTP response as well as its end. When the server cuts an answer short, Node emits close without end, and a promise that waits for end never settles.",
+  "conditions": [
+    "close",
+    "end",
+    "http",
+    "node",
+    "response"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:40:10.494330+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:40:10.494330+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:40:10.494330+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:40:10.803948+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Reproduced by a test in Perpetua-Tools PR 547: a login waited forever, and so did every call behind it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:40:10.494330+00:00"
+      ],
+      "lessons_sha": "b26586e2584e"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:40:10.803936+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Reproduced by a test in Perpetua-Tools PR 547: a login waited forever, and so did every call behind it.",
+  "supersedes": null
+}

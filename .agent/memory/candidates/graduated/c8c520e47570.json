@@ -1,0 +1,44 @@
+{
+  "id": "c8c520e47570",
+  "key": "manual_c8c520",
+  "name": "manual_c8c520",
+  "claim": "When temporary files get random names, remove them on every handled failure. Otherwise each retry of a failing save leaves a new file, and a caller limited to one record can still fill the disk or the quota.",
+  "conditions": [
+    "cleanup",
+    "failed save",
+    "quota",
+    "random temporary name",
+    "retry",
+    "unverified caller"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:27:30.015389+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:27:30.015389+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:27:30.015389+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:27:30.287409+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 111 limited unverified callers to one audit record, but while the final rename kept failing each retry left one more random temporary file, up to the 10,000 entry limit. A fixed name had hidden this. A crash can still leave one file, which the operator recovers by its saved event id. Evidence: oramasys 3b1ddb2; test_ic25_a_failed_save_leaves_no_temporary_file.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:27:30.015389+00:00"
+      ],
+      "lessons_sha": "e9c623db81d7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:27:30.287409+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 111 limited unverified callers to one audit record, but while the final rename kept failing each retry left one more random temporary file, up to the 10,000 entry limit. A fixed name had hidden this. A crash can still leave one file, which the operator recovers by its saved event id. Evidence: oramasys 3b1ddb2; test_ic25_a_failed_save_leaves_no_temporary_file.",
+  "supersedes": null
+}

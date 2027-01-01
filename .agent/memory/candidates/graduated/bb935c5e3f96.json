@@ -1,0 +1,41 @@
+{
+  "id": "bb935c5e3f96",
+  "key": "manual_bb935c",
+  "name": "manual_bb935c",
+  "claim": "Simulating macOS on Linux by changing the platform name proves your branches, not the system. It misses Bash 3.2, folding of letter case, variables macOS adds to every process, BSD tool options and real tool output. Add a few tests that run the real tools on the Mac runner.",
+  "conditions": [
+    "macOS CI",
+    "platform simulation",
+    "test evidence"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:14.637930+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:14.637930+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:14.637930+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:14.866119+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The AlphaClaw Mac lanes passed in simulation; each of these items was found only from Mac runner logs or a real Bash 3.2 build.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:14.637930+00:00"
+      ],
+      "lessons_sha": "96b967a7e5b6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:14.866102+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The AlphaClaw Mac lanes passed in simulation; each of these items was found only from Mac runner logs or a real Bash 3.2 build.",
+  "supersedes": null
+}

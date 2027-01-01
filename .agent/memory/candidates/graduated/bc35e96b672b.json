@@ -1,0 +1,43 @@
+{
+  "id": "bc35e96b672b",
+  "key": "manual_bc35e9",
+  "name": "manual_bc35e9",
+  "claim": "A check before a start does not stop two servers that start together. Let each write its claim, wait a moment, and stop if the claim is no longer its own, before anything boots. Measure such a race with real simultaneous starts before calling it rare.",
+  "conditions": [
+    "claim",
+    "data",
+    "folder",
+    "race",
+    "startup"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:40:09.839674+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:40:09.839674+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:40:09.839674+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:40:10.146324+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "In AlphaClaw PR 44 both servers survived one of three simultaneous starts with checks alone, and none of ten completed rounds with the claim.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:40:09.839674+00:00"
+      ],
+      "lessons_sha": "fe878441c67d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:40:10.146311+00:00",
+  "reviewer": "learn.py",
+  "rationale": "In AlphaClaw PR 44 both servers survived one of three simultaneous starts with checks alone, and none of ten completed rounds with the claim.",
+  "supersedes": null
+}

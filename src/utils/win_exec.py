@@ -73,7 +73,30 @@ class WinExecError(ValueError):
 
 
 class LaunchError(WinExecError):
-    """A process could not be started safely (the half-started child was killed)."""
+    """A process could not be started safely.
+
+    ``process`` is None when no child is left behind. When it is set, the
+    half-started child could not be confirmed ended: it never ran an instruction
+    as far as we know, and the caller owns the handle and can pass it to
+    ``terminate_tree``. ``cleanup_error`` is why the end could not be confirmed.
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        process: subprocess.Popen | None = None,
+        cleanup_error: BaseException | None = None,
+    ) -> None:
+        """Store the message and, for an unconfirmed cleanup, the child and the error."""
+        super().__init__(message)
+        self.process = process
+        self.cleanup_error = cleanup_error
+
+    @property
+    def cleanup_confirmed(self) -> bool:
+        """True when no half-started child is left for the caller to deal with."""
+        return self.process is None
 
 
 class CmdArgumentRefused(WinExecError):
@@ -427,17 +450,34 @@ def _nt_resume_process(handle) -> int:
     return int(ntdll.NtResumeProcess(handle))
 
 
-def _launch_suspended_in_job(argv: Sequence[str], **kwargs) -> "subprocess.Popen":
+def _end_suspended_child(proc: subprocess.Popen) -> Exception | None:
+    """Kill ``proc``; return None once it is known to have ended, else the error."""
+    try:
+        proc.kill()
+        proc.wait(timeout=5)
+    except Exception as exc:  # noqa: BLE001 - reported to the caller, not swallowed
+        try:
+            if proc.poll() is not None:
+                return None
+        except Exception:  # noqa: BLE001 - an unreadable state is not a confirmation
+            pass
+        return exc
+    return None
+
+
+def _launch_suspended_in_job(argv: Sequence[str], require_job: bool = False, **kwargs) -> "subprocess.Popen":
     """Windows: start ``argv`` suspended, assign it to a new kill-on-close job, then resume it.
 
     The child therefore runs its first instruction already inside the job, so
     every descendant started from it (including re-parented ones) is a job
     member. If only the job is unavailable (create or assign fails) the child
     is still resumed and runs without membership, so ``terminate_tree`` reports
-    ``unknown``. Any other failure after the suspended start (an exception or a
-    non-zero NTSTATUS from the resume) kills the child and raises
-    ``LaunchError``: a suspended child is never left behind. The job handle is
-    closed by a finalizer when the Popen is collected (see ``launch_tree``).
+    ``unknown``; with ``require_job`` that is a failure too. Any other failure
+    after the suspended start (an exception or a non-zero NTSTATUS from the
+    resume) kills the child and raises ``LaunchError``. If the child cannot be
+    confirmed ended, that error carries it as ``process`` (with
+    ``cleanup_error``) for the caller to deal with. The job handle is closed by a
+    finalizer when the Popen is collected (see ``launch_tree``).
     """
     from ctypes import wintypes
 
@@ -451,35 +491,44 @@ def _launch_suspended_in_job(argv: Sequence[str], **kwargs) -> "subprocess.Popen
         if job is not None and not k.AssignProcessToJobObject(job, handle):
             _close_job_handle(job)
             job = None
+        if job is None and require_job:
+            raise LaunchError("no job object could hold the process; it was not started")
         status = _nt_resume_process(handle)
         if status != 0:
             raise LaunchError("NtResumeProcess failed with NTSTATUS 0x%08X" % (status & 0xFFFFFFFF))
     except BaseException as exc:
         if job is not None:
             _close_job_handle(job)
-        try:
-            proc.kill()
-            proc.wait(timeout=5)
-        except Exception:  # noqa: BLE001
-            pass
+        cleanup_error = _end_suspended_child(proc)
+        message = (str(exc) if isinstance(exc, LaunchError)
+                   else "could not start process inside a job: %s" % (exc,))
+        if cleanup_error is not None:
+            raise LaunchError(
+                f"{message}; the child process (pid {proc.pid}) "
+                f"could not be confirmed ended ({type(cleanup_error).__name__})",
+                process=proc, cleanup_error=cleanup_error,
+            ) from exc
         if isinstance(exc, LaunchError):
             raise
-        raise LaunchError("could not start process inside a job: %s" % (exc,)) from exc
+        raise LaunchError(message) from exc
     proc._win_exec_job = job  # type: ignore[attr-defined]
     if job is not None:
         proc._win_exec_close = weakref.finalize(proc, _close_job_handle, job)  # type: ignore[attr-defined]
     return proc
 
 
-def launch_tree(argv: Sequence[str], **kwargs) -> "subprocess.Popen":
+def launch_tree(argv: Sequence[str], *, require_job: bool = False, **kwargs) -> "subprocess.Popen":
     """``subprocess.Popen`` whose whole tree ``terminate_tree`` can contain authoritatively.
 
     Windows: suspended start, Job Object (KILL_ON_JOB_CLOSE) assignment, then
-    NtResumeProcess, so no descendant can predate the job. POSIX: new session
-    (the child leads its own process group). Other Popen kwargs pass through.
+    NtResumeProcess, so no descendant can predate the job. Without a job the
+    child runs uncontained, unless ``require_job``: then it is killed before its
+    first instruction and ``LaunchError`` is raised; if its end cannot be
+    confirmed, the error's ``process`` holds it. POSIX: new session (the child
+    leads its own process group). Other Popen kwargs pass through.
     """
     if _win():
-        return _launch_suspended_in_job(argv, **kwargs)
+        return _launch_suspended_in_job(argv, require_job, **kwargs)
     kwargs.setdefault("start_new_session", True)
     proc = subprocess.Popen(list(argv), **kwargs)
     if kwargs.get("start_new_session"):

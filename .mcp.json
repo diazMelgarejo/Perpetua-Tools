@@ -11,7 +11,7 @@
     "alphaclaw": {
       "command": "node",
       "args": [
-        "packages/alphaclaw-mcp/build/index.js"
+        "packages/alphaclaw-mcp/src/index.ts"
       ],
       "env": {
         "ALPHACLAW_MCP_PROFILE": "readonly"

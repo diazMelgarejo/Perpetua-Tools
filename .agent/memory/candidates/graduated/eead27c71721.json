@@ -1,0 +1,42 @@
+{
+  "id": "eead27c71721",
+  "key": "manual_eead27",
+  "name": "manual_eead27",
+  "claim": "Keep the CI job that writes comments or issues apart from the job that runs pull request code. The writing job does no checkout and reads only the other job's result, so tested code never holds the write token.",
+  "conditions": [
+    "failure comment",
+    "issues: write",
+    "separate job",
+    "write token"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:14.692720+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:14.692720+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:14.692720+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:15.003614+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The security invariants workflow in Perpetua-Tools ran tests with issues: write. It was split in 091da81f; the failure comment on pull requests was kept.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:14.692720+00:00"
+      ],
+      "lessons_sha": "9462f04970e8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:15.003614+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The security invariants workflow in Perpetua-Tools ran tests with issues: write. It was split in 091da81f; the failure comment on pull requests was kept.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "93e302aaf224",
+  "key": "manual_93e302",
+  "name": "manual_93e302",
+  "claim": "Disk encryption such as FileVault or BitLocker is an operator option: never on by default and never a condition to install, qualify or serve. The design must support it. When an operator chooses it for an installation, it applies to every private store there, and work is held if the check fails or cannot tell. Do not report missing encryption as a defect where nobody chose it.",
+  "conditions": [
+    "BitLocker",
+    "FileVault",
+    "encryption at rest",
+    "operator option",
+    "policy"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:03.264028+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:03.264028+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:03.264028+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:03.572206+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Operator decision of 2026-12-27, recorded in the loaded deployment identity ADR of oramasys.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:03.264028+00:00"
+      ],
+      "lessons_sha": "13676a56633b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:03.572206+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Operator decision of 2026-12-27, recorded in the loaded deployment identity ADR of oramasys.",
+  "supersedes": null
+}

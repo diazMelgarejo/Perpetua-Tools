@@ -1,0 +1,44 @@
+{
+  "id": "a8e0e264f4f3",
+  "key": "manual_a8e0e2",
+  "name": "manual_a8e0e2",
+  "claim": "To find which process receives a connection, match the exact address first, then the wildcard of the same address family, then for IPv4 only the IPv6 wildcard, because one IPv6 socket often serves IPv4 too; the reverse does not exist. Compare IPv6 addresses by value, not as text, and ask lsof for the family, since it prints the same star for both.",
+  "conditions": [
+    "IPv6",
+    "dual-stack",
+    "listener",
+    "lsof",
+    "netstat",
+    "wildcard"
+  ],
+  "evidence_ids": [
+    "2026-12-27T09:59:21.431627+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T09:59:21.431627+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T09:59:21.431627+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T09:59:21.748672+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Treating all wildcards alike blamed an IPv6-only listener for an IPv4 connection. Matching families strictly would have broken the dual-stack default of Node.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T09:59:21.431627+00:00"
+      ],
+      "lessons_sha": "39f707e374e4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T09:59:21.748672+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Treating all wildcards alike blamed an IPv6-only listener for an IPv4 connection. Matching families strictly would have broken the dual-stack default of Node.",
+  "supersedes": null
+}

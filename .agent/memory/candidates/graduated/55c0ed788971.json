@@ -1,0 +1,41 @@
+{
+  "id": "55c0ed788971",
+  "key": "manual_55c0ed",
+  "name": "manual_55c0ed",
+  "claim": "A health answer says which product listens on a port, never which installation. Send a stored password only to the server that its own source names: environment password to the environment's host and port, file password to this machine on the port in that file. Refuse anything else and ask for an explicit password. Do the lookup, the check and the login on one fixed session.",
+  "conditions": [
+    "credential target",
+    "health check",
+    "stored password"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:03.746644+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:03.746644+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:03.746644+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:04.039584+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: the login tool sent the stored password to whatever host was set. Remaining limit: a local program that imitates the health answer on that port is still trusted.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:03.746644+00:00"
+      ],
+      "lessons_sha": "c68361e544ed"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:04.039573+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: the login tool sent the stored password to whatever host was set. Remaining limit: a local program that imitates the health answer on that port is still trusted.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "f7690344081d",
+  "key": "manual_f76903",
+  "name": "manual_f76903",
+  "claim": "BSD script on macOS needs a real pipe or terminal as standard input. Node gives a child a socket pair, and script then ends with an error. Feed it through cat in a small bash wrapper that uses exec, so that signals and the exit code still reach script.",
+  "conditions": [
+    "BSD script",
+    "macOS",
+    "pseudo terminal",
+    "socket stdin"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:12.256600+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:12.256600+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:12.256600+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:12.455002+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw PR 49 found it in the watchdog terminal. PR 50 had the same fault in a second place, the Claude sign-in terminal, so the relay moved into the shared function that both use.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:12.256600+00:00"
+      ],
+      "lessons_sha": "efb39f78a43a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:12.454987+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw PR 49 found it in the watchdog terminal. PR 50 had the same fault in a second place, the Claude sign-in terminal, so the relay moved into the shared function that both use.",
+  "supersedes": null
+}

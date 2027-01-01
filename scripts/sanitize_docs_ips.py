@@ -50,6 +50,7 @@ _IP_RE = re.compile(
 
 
 def _is_private(ip_str: str) -> bool:
+    """Return True when the string is an address inside an RFC1918 range; anything unparseable is False."""
     try:
         addr = ipaddress.ip_address(ip_str)
     except ValueError:
@@ -58,7 +59,9 @@ def _is_private(ip_str: str) -> bool:
 
 
 def _replace(text: str) -> str:
+    """Replace each private address with the placeholder, keeping any port suffix or CIDR prefix."""
     def repl(match: re.Match) -> str:
+        """Return the placeholder for a private match, or the matched text unchanged."""
         ip = match.group("ip")
         if not _is_private(ip):
             return match.group(0)
@@ -72,7 +75,8 @@ def _replace(text: str) -> str:
 
 
 def _should_process(path: Path) -> bool:
-    rel = str(path)
+    """Accept Markdown files outside the skipped directories and not a skipped file at the repository root."""
+    rel = path.as_posix()  # the skip lists use "/", on Windows too
     # Skip only root-level memory/history files.
     if "/" not in rel and path.name in _SKIP_BASENAMES:
         return False
@@ -83,6 +87,7 @@ def _should_process(path: Path) -> bool:
 
 
 def main(argv: List[str] | None = None) -> int:
+    """Report the Markdown files that hold private addresses, rewriting them only with ``--apply``."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Write changes to disk")
     parser.add_argument("--paths", nargs="*", help="Restrict to specific paths")

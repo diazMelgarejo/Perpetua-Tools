@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Mapping
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -17,9 +18,12 @@ _DEFAULT_PEER_REPOSITORY = "diazMelgarejo/orama-system"
 
 
 class OramaPeerResolution:
-    """Checkout target plus whether the stack mapping is declared."""
+    """Checkout target plus whether the stack mapping is declared.
 
-    __slots__ = ("peer_ref", "declared", "source", "merged", "head_ref")
+    ``pull_ref`` is a second name for an open peer's branch, or empty when there is none.
+    """
+
+    __slots__ = ("peer_ref", "declared", "source", "merged", "head_ref", "pull_ref")
 
     def __init__(
         self,
@@ -28,12 +32,25 @@ class OramaPeerResolution:
         source: str,
         merged: bool,
         head_ref: str,
+        pull_ref: str = "",
     ) -> None:
+        self.pull_ref = pull_ref
         self.peer_ref = peer_ref
         self.declared = declared
         self.source = source
         self.merged = merged
         self.head_ref = head_ref
+
+
+def _pull_ref(entry: Mapping[str, Any]) -> str:
+    """Return the recorded ref of the peer's pull request.
+
+    A peer pinned to a commit gets none: its pull request may have moved on since the review.
+    """
+    if re.fullmatch(r"[0-9a-f]{40}", str(entry["peer_ref"])):
+        return ""
+    ref = f"refs/pull/{entry['peer_pull']}/head"
+    return ref if ref in entry["equivalents"] else ""
 
 
 def load_policy_stacks() -> dict[str, Any]:
@@ -72,8 +89,8 @@ def _stack_entry(raw: Any) -> dict[str, Any] | None:
     raise ValueError(f"unsupported orama stack entry type: {type(raw)!r}")
 
 
-def fetch_pull_merged(repository: str, pull_number: int) -> bool:
-    """Return True when the GitHub pull request is merged into its base."""
+def _fetch_pull(repository: str, pull_number: int) -> dict[str, Any]:
+    """Return what GitHub reports about one pull request."""
     url = f"https://api.github.com/repos/{repository}/pulls/{int(pull_number)}"
     headers = {
         "Accept": "application/vnd.github+json",
@@ -93,14 +110,21 @@ def fetch_pull_merged(repository: str, pull_number: int) -> bool:
         ) from exc
     if not isinstance(payload, dict):
         raise RuntimeError(f"unexpected pull payload for {repository}#{pull_number}")
-    return bool(payload.get("merged"))
+    return payload
+
+
+def fetch_pull_state(repository: str, pull_number: int) -> str:
+    """Return ``merged``, ``open``, or ``closed`` for a pull request given up without a merge."""
+    payload = _fetch_pull(repository, pull_number)
+    if payload.get("merged"):
+        return "merged"
+    return "open" if payload.get("state") == "open" else "closed"
 
 
 def resolve_orama_policy_stack(
     head_ref: str,
     *,
     pull_merged: bool | None = None,
-    merge_checker: Callable[[str, int], bool] | None = None,
 ) -> OramaPeerResolution:
     """Return the Orama checkout ref for a PT head, preferring main after merge."""
     normalized = normalize_head_ref(head_ref)
@@ -124,9 +148,16 @@ def resolve_orama_policy_stack(
             head_ref=normalized,
         )
     if pull_merged is None:
-        checker = merge_checker or fetch_pull_merged
-        pull_merged = bool(checker(str(entry["peer_repository"]), int(peer_pull)))
-    if pull_merged:
+        state = fetch_pull_state(str(entry["peer_repository"]), int(peer_pull))
+    else:
+        state = "merged" if pull_merged else "open"
+    if state == "closed":
+        # Its branch and its ref may still exist, but that work was given up.
+        raise RuntimeError(
+            f"declared peer {entry['peer_repository']}#{peer_pull} was closed without a merge; "
+            f"update {_STACKS_PATH.name} for {normalized!r}"
+        )
+    if state == "merged":
         return OramaPeerResolution(
             peer_ref="main",
             declared=True,
@@ -140,6 +171,7 @@ def resolve_orama_policy_stack(
         source="open-pr",
         merged=False,
         head_ref=normalized,
+        pull_ref=_pull_ref(entry),
     )
 
 
@@ -147,12 +179,9 @@ def resolve_orama_policy_ref(
     head_ref: str,
     *,
     pull_merged: bool | None = None,
-    merge_checker: Callable[[str, int], bool] | None = None,
 ) -> str:
     """Return the declared Orama peer ref, or the same-named ref by default."""
-    return resolve_orama_policy_stack(
-        head_ref, pull_merged=pull_merged, merge_checker=merge_checker
-    ).peer_ref
+    return resolve_orama_policy_stack(head_ref, pull_merged=pull_merged).peer_ref
 
 
 def write_github_output(resolution: OramaPeerResolution, output_path: str) -> None:
@@ -161,6 +190,7 @@ def write_github_output(resolution: OramaPeerResolution, output_path: str) -> No
     merged = "true" if resolution.merged else "false"
     with open(output_path, "a", encoding="utf-8") as handle:
         handle.write(f"peer_ref={resolution.peer_ref}\n")
+        handle.write(f"pull_ref={resolution.pull_ref}\n")
         handle.write(f"declared={declared}\n")
         handle.write(f"source={resolution.source}\n")
         handle.write(f"merged={merged}\n")
@@ -180,6 +210,7 @@ def main() -> int:
         print(f"GITHUB_HEAD_REF={args.head_ref}")
         print(f"normalized_head_ref={resolution.head_ref}")
         print(f"peer_ref={resolution.peer_ref}")
+        print(f"pull_ref={resolution.pull_ref}")
         print(f"declared={str(resolution.declared).lower()}")
         print(f"source={resolution.source}")
         print(f"merged={str(resolution.merged).lower()}")

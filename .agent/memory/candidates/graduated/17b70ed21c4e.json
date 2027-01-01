@@ -1,0 +1,44 @@
+{
+  "id": "17b70ed21c4e",
+  "key": "manual_17b70e",
+  "name": "manual_17b70e",
+  "claim": "When import can renumber records, duplicate detection must compare the original identity in both directions: a row's own id counts only if it was not renumbered, and a renumbered row matches only by the original id stored with it.",
+  "conditions": [
+    "detection",
+    "duplicate",
+    "idempotency",
+    "identity",
+    "lineage",
+    "renumber"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:34.493679+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:34.493679+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:34.493679+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:34.790081+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A look-alike record saved with the number that a renumbered row now holds was otherwise treated as a copy and dropped.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:34.493679+00:00"
+      ],
+      "lessons_sha": "501a617350b8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:34.790071+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A look-alike record saved with the number that a renumbered row now holds was otherwise treated as a copy and dropped.",
+  "supersedes": null
+}

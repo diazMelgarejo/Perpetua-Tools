@@ -93,12 +93,14 @@ openclaw_workspace_root() {
   if [[ -z "$root" ]]; then
     root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
   fi
-  local cur="$root"
-  while [[ "$cur" != "/" && -n "$cur" ]]; do
+  local cur="$root" child=""
+  # Stop where dirname stops changing: "/" on POSIX, "C:" for a Windows drive path.
+  while [[ "$cur" != "/" && -n "$cur" && "$cur" != "$child" ]]; do
     if [[ -d "$cur/orama-system" ]]; then
       printf '%s' "$cur"
       return 0
     fi
+    child="$cur"
     cur="$(dirname "$cur")"
   done
   # A worktree outside the OpenClaw tree has no such ancestor. OPENCLAW_ROOT is the

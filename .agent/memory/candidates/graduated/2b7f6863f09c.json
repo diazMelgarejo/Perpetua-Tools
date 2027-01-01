@@ -1,0 +1,42 @@
+{
+  "id": "2b7f6863f09c",
+  "key": "manual_2b7f68",
+  "name": "manual_2b7f68",
+  "claim": "Without root, lsof on macOS lists only the files of your own account's processes. A cleanup may therefore delete only entries that your account owns completely, and must keep everything else.",
+  "conditions": [
+    "lsof",
+    "macOS",
+    "other accounts",
+    "tmp cleanup"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:13.024505+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:13.024505+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:13.024505+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:13.224813+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Used in the AlphaClaw <local-tmp-dir> watch. Another account's process could hold a file open and lsof would not show it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:13.024505+00:00"
+      ],
+      "lessons_sha": "103fad64d683"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:13.224796+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Used in the AlphaClaw <local-tmp-dir> watch. Another account's process could hold a file open and lsof would not show it.",
+  "supersedes": null
+}

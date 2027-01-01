@@ -1,0 +1,42 @@
+{
+  "id": "83e85e462fd9",
+  "key": "manual_83e85e",
+  "name": "manual_83e85e",
+  "claim": "Do not wait for a slow lock while holding a process-wide one. In shutdown code, finish the step under the global lock, release it, and only then wait for the running transaction.",
+  "conditions": [
+    "close",
+    "lock nesting",
+    "process-wide lock",
+    "shutdown"
+  ],
+  "evidence_ids": [
+    "2026-12-24T14:40:30.074414+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T14:40:30.074414+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T14:40:30.074414+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T14:40:30.338085+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "ControllerStore.close took the process-wide gate and then waited for its own busy store, which stopped unverified callers of every other store in the process. Reversing the lock order would also work, but never holding both is simpler. Evidence: oramasys 79815e7; test_ic25_closing_a_busy_store_does_not_hold_up_another_store.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T14:40:30.074414+00:00"
+      ],
+      "lessons_sha": "133e8506ad0c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T14:40:30.338085+00:00",
+  "reviewer": "learn.py",
+  "rationale": "ControllerStore.close took the process-wide gate and then waited for its own busy store, which stopped unverified callers of every other store in the process. Reversing the lock order would also work, but never holding both is simpler. Evidence: oramasys 79815e7; test_ic25_closing_a_busy_store_does_not_hold_up_another_store.",
+  "supersedes": null
+}

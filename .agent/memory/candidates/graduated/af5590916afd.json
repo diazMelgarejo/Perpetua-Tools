@@ -1,0 +1,42 @@
+{
+  "id": "af5590916afd",
+  "key": "manual_af5590",
+  "name": "manual_af5590",
+  "claim": "Keep one session object per server holding its address, cookie and password, and replace the object on login, logout or a new target. Each request keeps the object it started with, so a late answer lands on a dead session. Loose variables or an epoch counter need a check after every await, and one missed check brings the bug back.",
+  "conditions": [
+    "async race",
+    "client",
+    "login",
+    "session handling"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:02.673513+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:02.673513+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:02.673513+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:02.986322+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Perpetua-Tools PR 547 review: with loose variables, server B received the password for A, and a login in flight undid a logout. Regression tests are in the adapter's session.test.mjs.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:02.673513+00:00"
+      ],
+      "lessons_sha": "d5316b9778fc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:02.986310+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Perpetua-Tools PR 547 review: with loose variables, server B received the password for A, and a login in flight undid a logout. Regression tests are in the adapter's session.test.mjs.",
+  "supersedes": null
+}

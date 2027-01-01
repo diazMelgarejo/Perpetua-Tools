@@ -1,0 +1,41 @@
+{
+  "id": "14112728f080",
+  "key": "manual_141127",
+  "name": "manual_141127",
+  "claim": "If redaction changes an input, do not cache the result. Two different secrets redact to the same text, so a hash of the redacted text makes two different requests look the same.",
+  "conditions": [
+    "cache key",
+    "hash collision",
+    "redaction"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:11.486725+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:11.486725+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:11.486725+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:11.692220+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "D17 key design: redact-then-hash collides. Skipping the cache is the safe answer.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:11.486725+00:00"
+      ],
+      "lessons_sha": "9eeb4f278f66"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:11.692197+00:00",
+  "reviewer": "learn.py",
+  "rationale": "D17 key design: redact-then-hash collides. Skipping the cache is the safe answer.",
+  "supersedes": null
+}

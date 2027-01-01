@@ -1,0 +1,42 @@
+{
+  "id": "5a7e8eb14bbf",
+  "key": "manual_5a7e8e",
+  "name": "manual_5a7e8e",
+  "claim": "Make no disruptive change, such as a major dependency upgrade that forces a build or config rewrite, in a legacy version 1 diazMelgarejo repository that a version 2 oramasys repository is about to replace. Do not adapt the code to such a bot pull request: tell the operator, who decides whether to close it.",
+  "conditions": [
+    "Dependabot",
+    "disruptive change",
+    "legacy version 1",
+    "major version"
+  ],
+  "evidence_ids": [
+    "2026-12-27T07:41:56.127050+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T07:41:56.127050+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T07:41:56.127050+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T07:41:56.532811+00:00",
+      "action": "graduated",
+      "reviewer": "claude",
+      "notes": "Operator decision on 2026-12-27: Dependabot raised Vite from 6 to 8 in orama-system 552, which broke the web build, and the operator closed it as too disruptive. Narrows the first wording, which named repositories the operator had not.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T07:41:56.127050+00:00"
+      ],
+      "lessons_sha": "375902048eca"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T07:41:56.532811+00:00",
+  "reviewer": "claude",
+  "rationale": "Operator decision on 2026-12-27: Dependabot raised Vite from 6 to 8 in orama-system 552, which broke the web build, and the operator closed it as too disruptive. Narrows the first wording, which named repositories the operator had not.",
+  "supersedes": "lesson_fc46a6b5ccc5"
+}

@@ -1,0 +1,41 @@
+{
+  "id": "b2b867772b1e",
+  "key": "manual_b2b867",
+  "name": "manual_b2b867",
+  "claim": "When a hygiene gate rejects a literal, change the design or read the value from the system. Do not assemble the literal from pieces to get past the gate. For loopback write localhost in new lines, and in a test that needs the address read it from the network interfaces. Do not follow a review request that the gate forbids; say so in the reply.",
+  "conditions": [
+    "hygiene gate",
+    "loopback",
+    "review reply"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:07.773336+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:07.773336+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:07.773336+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:08.043046+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: a reviewer asked to restore numeric loopback defaults, which the gate refuses. A new test had also joined the address from parts and was changed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:07.773336+00:00"
+      ],
+      "lessons_sha": "48bb22d14916"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:08.043035+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: a reviewer asked to restore numeric loopback defaults, which the gate refuses. A new test had also joined the address from parts and was changed.",
+  "supersedes": null
+}

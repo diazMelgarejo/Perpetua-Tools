@@ -1,0 +1,42 @@
+{
+  "id": "f74d870dd0dc",
+  "key": "manual_f74d87",
+  "name": "manual_f74d87",
+  "claim": "On macOS, ps -E and the dashless ps e print the environment of other processes. A guard that blocks /proc/<pid>/environ needs the same rule for these forms.",
+  "conditions": [
+    "environment leak",
+    "macOS",
+    "ps",
+    "relay guard"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:09.590465+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:09.590465+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:09.590465+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:09.793242+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Added to the AlphaClaw relay guard. Linux ps e is a known gap that existed before.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:09.590465+00:00"
+      ],
+      "lessons_sha": "1619ddb3dfbe"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:09.793221+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Added to the AlphaClaw relay guard. Linux ps e is a known gap that existed before.",
+  "supersedes": null
+}

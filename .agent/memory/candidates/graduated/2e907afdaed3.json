@@ -1,0 +1,43 @@
+{
+  "id": "2e907afdaed3",
+  "key": "manual_2e907a",
+  "name": "manual_2e907a",
+  "claim": "An online SQLite backup must refuse an existing destination, escape the path when it builds a file: address, stop after a deadline, and print a final success line. Accept it only when both the exit code and that line are there.",
+  "conditions": [
+    "SQLite backup",
+    "WAL",
+    "evidence copy",
+    "file URI",
+    "locked database"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:41.155707+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:41.155707+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:41.155707+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:41.457385+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A supplied snippet could overwrite evidence, would open the wrong file when the path held a #, and a copy made in steps can start over for as long as another process writes. Evidence: oramasys acee155, the C3d legacy-job packet.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:41.155707+00:00"
+      ],
+      "lessons_sha": "2d32915f40a7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:41.457374+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A supplied snippet could overwrite evidence, would open the wrong file when the path held a #, and a copy made in steps can start over for as long as another process writes. Evidence: oramasys acee155, the C3d legacy-job packet.",
+  "supersedes": null
+}

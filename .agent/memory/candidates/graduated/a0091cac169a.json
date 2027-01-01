@@ -1,0 +1,43 @@
+{
+  "id": "a0091cac169a",
+  "key": "manual_a0091c",
+  "name": "manual_a0091c",
+  "claim": "Judge a test run by its exit code and also read the cancelled count. Node's runner counts tests that a timeout cancels apart from failures, so a run with nine cancelled tests still reports zero failures.",
+  "conditions": [
+    "cancelled",
+    "node",
+    "runner",
+    "test",
+    "timeout"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:40:08.364587+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:40:08.364587+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:40:08.364587+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:40:08.842948+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A summary that showed only pass and fail hid a hanging group in Perpetua-Tools PR 547.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:40:08.364587+00:00"
+      ],
+      "lessons_sha": "d59954a63907"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:40:08.842937+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A summary that showed only pass and fail hid a hanging group in Perpetua-Tools PR 547.",
+  "supersedes": null
+}
