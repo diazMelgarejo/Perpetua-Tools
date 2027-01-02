@@ -547,7 +547,8 @@ _PT_STATE_SCHEMA = {
         "mac_lmstudio_endpoint": {"type": "string", "pattern": r"^https?://"},
         "lmstudio_endpoint": {"type": "string", "pattern": r"^https?://"},
         "manager_endpoint": {"type": "string", "pattern": r"^https?://"},
-        "coder_endpoint": {"type": "string", "pattern": r"^https?://"},
+        # Empty only for the CLI backends, which have no HTTP endpoint.
+        "coder_endpoint": {"type": "string", "pattern": r"^(https?://|$)"},
         "coder_model": {"type": "string", "maxLength": 128},
         "manager_model": {"type": "string", "maxLength": 128},
         "coder_backend": {
@@ -558,6 +559,9 @@ _PT_STATE_SCHEMA = {
                 "mac-lmstudio",
                 "mac-ollama",
                 "mac-degraded",
+                "wandb",
+                "antigravity",
+                "codex",
                 "perplexity",
                 "anthropic",
                 "unknown",
@@ -569,8 +573,9 @@ _PT_STATE_SCHEMA = {
     "additionalProperties": True,
 }
 
-_CLOUD_CODER_BACKENDS = frozenset({"perplexity", "anthropic"})
-_ALLOWED_CLOUD_HOST_RE = re.compile(r"^(api\.perplexity\.ai|api\.anthropic\.com)$")
+_CLOUD_CODER_BACKENDS = frozenset({"wandb", "perplexity", "anthropic"})
+_CLI_CODER_BACKENDS = frozenset({"antigravity", "codex"})
+_ALLOWED_CLOUD_HOST_RE = re.compile(r"^(api\.perplexity\.ai|api\.anthropic\.com|api\.inference\.wandb\.ai)$")
 
 
 def _validate_endpoint_host(key: str, url: str, *, cloud: bool = False) -> None:
@@ -588,7 +593,8 @@ def _validate_endpoint_host(key: str, url: str, *, cloud: bool = False) -> None:
         if not _ALLOWED_CLOUD_HOST_RE.match(host):
             raise ValueError(
                 f"routing.json {key}={url!r} resolves to disallowed cloud host {host!r}. "
-                "Only api.perplexity.ai and api.anthropic.com are permitted for cloud coder backends."
+                "Only api.perplexity.ai, api.anthropic.com and api.inference.wandb.ai are "
+                "permitted for cloud coder backends."
             )
         return
     if host == "localhost":
@@ -623,6 +629,8 @@ def _validate_pt_state(state: dict) -> dict:
     except ValidationError as exc:
         raise ValueError(f"routing.json schema violation: {exc.message}") from exc
     coder_backend = state.get("coder_backend", "")
+    if state.get("coder_endpoint") == "" and coder_backend not in _CLI_CODER_BACKENDS:
+        raise ValueError("routing.json coder_endpoint may be empty only for a CLI coder backend.")
     for key in (
         "mac_lmstudio_endpoint",
         "lmstudio_endpoint",
@@ -781,6 +789,9 @@ def build_openclaw_config(pt: dict | None = None) -> dict[str, object]:
         coder_backend, coder_endpoint, mac_lms_ok = "unknown", None, False
         ollama_mac_url, ollama_win_url = OLLAMA_MAC, OLLAMA_WIN
 
+    if is_offline_mode() and coder_backend in _CLOUD_CODER_BACKENDS | _CLI_CODER_BACKENDS:
+        coder_backend, coder_endpoint = "mac-degraded", None  # a saved cloud choice is not used offline
+
     if coder_backend == "windows-lmstudio":
         coder_primary = f"lmstudio-win/{coder_model}"
     elif coder_backend == "windows-ollama":
@@ -788,6 +799,11 @@ def build_openclaw_config(pt: dict | None = None) -> dict[str, object]:
     elif coder_backend in ("perplexity", "anthropic"):
         coder_primary = f"{coder_backend}/{coder_model}"
     else:
+        # The accounts run through PT's "cloud-coder" worker, not the gateway:
+        # the CLIs have no endpoint, and gateway W&B calls would skip the spend guard.
+        if coder_backend == "wandb" or coder_backend in _CLI_CODER_BACKENDS:
+            print(f"[alphaclaw] \u26a0 {coder_backend} is not wired into openclaw.json; "
+                  "PT runs coder jobs on it through cloud-coder")
         coder_primary = f"lmstudio-mac/{manager_model}"
 
     manager_primary = (

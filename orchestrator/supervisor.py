@@ -17,17 +17,21 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import logging
 import os
+import sys
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from utils.dispatch_models import backend_requires_dispatch_model
 from utils.hardware_policy import HardwareAffinityError, check_affinity
+from orchestrator.cost_guard import subagent_report
 from orchestrator.dispatch_guard import DispatchGuard, DispatchRequest, PolicyEvaluator, ApprovalVerifier
 
 
@@ -87,6 +91,20 @@ async def wait_process_exit(proc: asyncio.subprocess.Process, timeout: float) ->
 _MAC_LOCAL_BACKENDS: frozenset = frozenset(
     {"ollama", "ollama-mac", "lmstudio-mac", "mlx"}
 )
+
+
+# Jobs that write code; only these may be moved to a cloud coder when local coders are down.
+_CODER_SPECIALIZATIONS: frozenset = frozenset({"python-coding", "test-writing"})
+# Workers that take none of the model, effort or fast options.
+_NO_OVERRIDE_BACKENDS: frozenset = frozenset({"codex", "gemini", "agy", "cloud-coder"})
+
+
+def _refuse_overrides(backend: str, metadata: dict) -> None:
+    """Reject options the worker would ignore."""
+    if backend in _NO_OVERRIDE_BACKENDS and any(
+        metadata.get(key) is not None for key in ("model", "effort", "fast")
+    ):
+        raise ValueError("CLI model, effort and fast overrides are not supported by this worker")
 
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
@@ -1139,7 +1157,15 @@ class OrchestrationSupervisor:
             # Pool unreachable: Mac-local falls through to normal routing (may fail);
             # explicit lmstudio-win falls through to worker's LM_STUDIO_WIN_ENDPOINTS.
 
+        # Coder jobs move to a cloud account only after a live probe finds the local coders
+        # down. original_spec: retrieved memory is not sent to a cloud service this way.
+        if self._may_use_cloud_coder(original_spec, backend) and not await self._local_coder_up(backend):
+            _log.warning("job %s: local coders are down, using cloud-coder", spec.job_id)
+            return await self._dispatch_cloud_coder(original_spec, original_spec)
+
         # 4. Normal backend routing (resolve_backend already called above)
+        if backend == "cloud-coder":
+            return await self._dispatch_cloud_coder(original_spec, spec)
         worker_fn = WORKER_REGISTRY.get(backend, WORKER_REGISTRY["echo"])
         if backend_requires_dispatch_model(backend):
             spec = self._prepare_spec_for_inference(spec, backend)
@@ -1152,11 +1178,37 @@ class OrchestrationSupervisor:
         because these workers do not pass any of these options to the process.
         """
         metadata = routed.metadata or {}
-        if backend in {"codex", "gemini", "agy"} and any(
-            metadata.get(key) is not None for key in ("model", "effort", "fast")
-        ):
-            raise ValueError("CLI model, effort and fast overrides are not supported by this worker")
-        request = DispatchRequest(
+        _refuse_overrides(backend, metadata)
+        request = self._dispatch_request(original, backend, metadata)
+
+        def tier() -> Optional[int]:
+            from orchestrator import gate
+
+            return gate.load_frugality_tier_by_name().get(request.model)
+
+        async def reported_worker() -> dict:
+            reason = metadata.get("escalation_reason")
+            with subagent_report(
+                state_dir=self._state_dir,
+                parent_id=original.parent_orchestrator_id,
+                agent_type=original.role or backend,
+                model=request.model,
+                tier=tier,
+                escalation_reason=reason if isinstance(reason, str) else None,
+            ) as report:
+                result = await worker(routed)
+                if isinstance(result, dict) and (
+                    not result.get("ok", True) or result.get("status") in {"failed", "error", "cancelled"}
+                ):
+                    report["outcome"] = "failed"
+            return result
+
+        return await self._dispatch_guard.execute(request, reported_worker)
+
+    @staticmethod
+    def _dispatch_request(original: JobSpec, backend: str, metadata: dict) -> DispatchRequest:
+        """The envelope that policy and the dispatch guard judge."""
+        return DispatchRequest(
             scope=str((original.metadata or {}).get("dispatch_scope") or Path(__file__).resolve().parent.parent),
             provider=backend,
             model=str(metadata.get("model") or ("echo" if backend == "echo" else "provider-default")),
@@ -1169,7 +1221,89 @@ class OrchestrationSupervisor:
             effort=metadata.get("effort"),
             fast=metadata.get("fast"),
         )
-        return await self._dispatch_guard.execute(request, lambda: worker(routed))
+
+    async def _dispatch_cloud_coder(self, original: JobSpec, routed: JobSpec) -> dict:
+        """Run ``cloud-coder`` with a claim for the job and a second one for each real backend tried."""
+        from orchestrator.worker_registry import run_cloud_coder
+
+        _refuse_overrides("cloud-coder", routed.metadata or {})
+
+        async def through(backend: str, model: str | None, effect: Any) -> dict:
+            spec = routed
+            if model:
+                spec = routed.model_copy(update={"metadata": {**(routed.metadata or {}), "model": model}})
+            return await self._guarded_worker(original, spec, backend, lambda _spec: effect())
+
+        # The job's own claim: a repeat of the same job is refused whichever account answered first.
+        request = self._dispatch_request(original, "cloud-coder", routed.metadata or {})
+        return await self._dispatch_guard.execute(request, lambda: run_cloud_coder(routed, through))
+
+    @staticmethod
+    def _may_use_cloud_coder(spec: JobSpec, backend: str) -> bool:
+        """A coder job bound for a local coder, whose caller named no backend or model."""
+        from orchestrator.frugality_router import is_offline_mode
+
+        metadata = spec.metadata or {}
+        if spec.backend_hint not in (None, "", "auto") or is_offline_mode():
+            return False
+        if metadata.get("privacy_critical") or any(
+            metadata.get(key) not in (None, "") for key in ("model", "effort", "fast")
+        ):
+            return False
+        if backend != "lmstudio-win" and backend not in _MAC_LOCAL_BACKENDS:
+            return False
+        return (
+            spec.role == "coder"
+            or (spec.role == "executor-agent" and spec.specialization in _CODER_SPECIALIZATIONS)
+            or spec.task_type == "coding"
+        )
+
+    @staticmethod
+    async def _local_coder_up(backend: str) -> bool:
+        """Probe the local coders now; saved routing state is never consulted.
+
+        The launcher's trigger: the Windows LM Studio and Ollama coders. A Mac-local job also
+        counts its own server. Any HTTP answer is "up", and so is a setting that cannot be read,
+        so that doubt never sends code to the cloud.
+        """
+        import httpx
+
+        from utils.model_endpoint_url import (
+            parse_model_endpoint_list,
+            validate_model_endpoint_url,
+        )
+
+        try:
+            from perpetua_tools import agent_launcher
+
+            urls = []
+            for name in ("WIN_CODER_ENDPOINTS", "LM_STUDIO_WIN_ENDPOINTS"):
+                urls += [f"{u}/v1/models" for u in parse_model_endpoint_list(os.environ.get(name, ""))]
+            for url, path in (
+                (agent_launcher.REMOTE_WINDOWS_LMS_URL, "/v1/models"),
+                (agent_launcher.REMOTE_WINDOWS_URL, "/api/tags"),
+            ):
+                if urlparse(url).hostname:  # no host means no Windows address is configured
+                    urls.append(validate_model_endpoint_url(url) + path)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning("local coder settings unreadable (%s)", type(exc).__name__)
+            return True
+        if sys.platform == "win32":
+            urls += ["http://localhost:1234/v1/models", "http://localhost:11434/api/tags"]
+        if backend == "lmstudio-mac":
+            urls.append("http://localhost:1234/v1/models")
+        elif backend in _MAC_LOCAL_BACKENDS:
+            urls.append("http://localhost:11434/api/tags")
+
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+            async def answers(url: str) -> bool:
+                try:
+                    await client.get(url)
+                except httpx.HTTPError:
+                    return False
+                return True
+
+            return any(await asyncio.gather(*(answers(u) for u in dict.fromkeys(urls))))
 
     @staticmethod
     def _try_skill_envelope(spec: "JobSpec"):

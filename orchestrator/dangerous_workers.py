@@ -1,7 +1,9 @@
-"""Env gate for subprocess-spawning CLI workers (security fix 6).
+"""Env gate for CLI workers that skip approvals (security fix 6).
 
-Codex, Gemini, and Antigravity (agy) workers spawn external CLIs with permission
-bypass flags. They are disabled unless explicitly opted in.
+The Gemini and Antigravity (agy) workers run an external CLI that acts without approval
+prompts; ``agy --sandbox`` does not limit file writes either. Both are disabled unless
+explicitly opted in, including agy inside cloud-coder. The sandboxed Codex worker does
+not need the switch; it writes to the job's folder and the system temp folder.
 
 Set PT_ALLOW_DANGEROUS_CLI_WORKERS=1 (or true/yes/on) on the control plane host.
 """
@@ -9,7 +11,7 @@ from __future__ import annotations
 
 import os
 
-DANGEROUS_CLI_BACKENDS = frozenset({"codex", "gemini", "agy"})
+DANGEROUS_CLI_BACKENDS = frozenset({"gemini", "agy"})
 
 
 def dangerous_cli_workers_enabled() -> bool:
@@ -25,5 +27,5 @@ def assert_dangerous_cli_worker_allowed(backend: str) -> None:
     raise RuntimeError(
         f"CLI subprocess worker '{backend}' is disabled. "
         "Set PT_ALLOW_DANGEROUS_CLI_WORKERS=1 on the orchestrator to enable "
-        "codex/gemini/agy workers."
+        "gemini and agy workers."
     )
