@@ -1244,6 +1244,9 @@ class OrchestrationSupervisor:
             log = __import__("logging").getLogger(__name__)
             log.error("windows_coder_pool: invalid WIN_CODER_ENDPOINTS — %s", exc)
             return None
+        from orchestrator.connectivity import offline_blocks_url
+
+        pool = [url for url in pool if not offline_blocks_url(url)]
         if not pool:
             return None
 

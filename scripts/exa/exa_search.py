@@ -68,7 +68,14 @@ def _resolve_api_key() -> str:
 # Client factory
 # ---------------------------------------------------------------------------
 
+def _refuse_offline() -> None:
+    """Stop before any key lookup or request when ORAMASYS_OFFLINE=1."""
+    if os.environ.get("ORAMASYS_OFFLINE") == "1":
+        sys.exit("ORAMASYS_OFFLINE=1: Exa is a cloud service; nothing was sent.")
+
+
 def exa_client():
+    _refuse_offline()
     try:
         from exa_py import Exa  # type: ignore[import]
     except ImportError:

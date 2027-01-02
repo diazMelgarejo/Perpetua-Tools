@@ -101,6 +101,9 @@ SOUL_SRC: Path = (
     else Path(_UTS_HOME) / "bin" / "agents"
 )
 
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.append(str(SCRIPT_DIR))  # orchestrator/ sits at the repo root
+from orchestrator.frugality_router import is_offline_mode
 from utils.env_paths import resolve_alphaclaw_install_dir
 from utils.model_endpoint_url import ModelEndpointPolicyError, validate_model_endpoint_url
 
@@ -948,6 +951,9 @@ def _ensure_autoresearch() -> None:
     if repo.exists():
         print("[alphaclaw] ✓ ~/autoresearch already exists")
         return
+    if is_offline_mode():
+        print("[alphaclaw] offline mode — ~/autoresearch not cloned (ORAMASYS_OFFLINE=1)")
+        return
     remote = os.environ.get(
         "AUTORESEARCH_REMOTE", "https://github.com/uditgoenka/autoresearch"
     )
@@ -1164,6 +1170,10 @@ async def bootstrap_alphaclaw(force: bool = False) -> dict[str, object]:
         )
 
     # Step 2: install @chrysb/alphaclaw locally if missing.
+    if not _is_alphaclaw_installed() and is_offline_mode():
+        error = "offline mode: @chrysb/alphaclaw is not installed and was not fetched (ORAMASYS_OFFLINE=1)"
+        print(f"[alphaclaw] \u2717 {error}")
+        return asdict(AlphaClawBootstrapResult(ok=False, gateway_ready=False, error=error))
     if not _is_alphaclaw_installed():
         print(
             f"[alphaclaw] \u2192 Installing @chrysb/alphaclaw into"
@@ -1228,7 +1238,8 @@ async def bootstrap_alphaclaw(force: bool = False) -> dict[str, object]:
         # a detached subprocess log — do not wrap in `with` (that closes it early).
         _log_fh = open(_log_dir / "alphaclaw.log", "a")  # noqa: SIM115 — kept open intentionally; see comment above
         subprocess.Popen(
-            [npx_bin, "alphaclaw", "start"],
+            # --offline: npx runs the installed package and never asks the registry.
+            [npx_bin, *(["--offline"] if is_offline_mode() else []), "alphaclaw", "start"],
             cwd=str(ALPHACLAW_INSTALL_DIR),
             stdin=subprocess.DEVNULL,  # prevent stdin inheritance from parent shell
             env={**os.environ,

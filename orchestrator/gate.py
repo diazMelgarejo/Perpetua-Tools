@@ -39,6 +39,10 @@ pure superset of prior behavior for every model that has no
 decision (offline egress refused, privacy_critical ceiling hit) and must
 never be treated as "no opinion" / silently ignored.
 
+One exception to "no tier, no opinion": with `ORAMASYS_OFFLINE=1`, a model
+that `config/models.yml` marks `online: true` is denied even without a tier.
+A model the file does not list keeps the no-opinion answer.
+
 Override contract — CRITICAL, read before touching override_confirmed
 ------------------------------------------------------------------------
 The gate must never silently escalate a `privacy_critical` dispatch past
@@ -78,6 +82,7 @@ __all__ = [
     "gate_permits",
     "filter_chain_by_gate",
     "load_frugality_tier_by_name",
+    "load_online_model_names",
 ]
 
 
@@ -132,6 +137,16 @@ def _override_required_reason(tier: int, ceiling: int, *, offline: bool) -> str:
         "required to escalate past it -- obtain human confirmation first "
         "(AskUserQuestion in an agent context, or a CLI/dashboard "
         "confirmation modal in an operator context) before setting them"
+    )
+
+
+def _offline_unclassified_reason(model_name: Optional[str]) -> Optional[str]:
+    """Why offline mode refuses an untiered model, or None when it has no opinion."""
+    if not (model_name and is_offline_mode() and model_name in load_online_model_names()):
+        return None
+    return (
+        f"ORAMASYS_OFFLINE=1 refuses {model_name}: config/models.yml marks it "
+        "online and gives it no frugality_tier"
     )
 
 
@@ -267,6 +282,10 @@ def consult_gate(
             override_reason=override_reason,
         )
 
+    offline_reason = _offline_unclassified_reason(model_hint)
+    if offline_reason:
+        return GateDecision(has_route=False, denied_reason=offline_reason)
+
     if registry is None:
         # No BackendRegistry to probe tier 1, and no pre-classified tier to
         # check directly -- the gate genuinely has no opinion. Callers MUST
@@ -290,6 +309,7 @@ def gate_permits(
     privacy_critical: bool = False,
     override_confirmed: bool = False,
     override_reason: Optional[str] = None,
+    model_name: Optional[str] = None,
 ) -> tuple[bool, Optional[str]]:
     """Convenience over `consult_gate()` for a single already-known
     `frugality_tier` value (e.g. a model name looked up in
@@ -297,10 +317,12 @@ def gate_permits(
 
     Returns `(True, None)` when the gate has no opinion (`frugality_tier`
     is `None`) or actively approves. Returns `(False, <reason>)` when the
-    gate actively denies -- callers must not dispatch in that case.
+    gate actively denies -- callers must not dispatch in that case. Pass
+    `model_name` so offline mode can refuse a known online model with no tier.
     """
     if frugality_tier is None:
-        return True, None
+        reason = _offline_unclassified_reason(model_name)
+        return reason is None, reason
     decision = consult_gate(
         task_type,
         privacy_critical=privacy_critical,
@@ -324,8 +346,8 @@ def filter_chain_by_gate(
     gate, using each candidate's `frugality_tier` attribute.
 
     Pure superset contract: a candidate with `frugality_tier is None` (not
-    yet classified in `config/models.yml`) is ALWAYS kept -- the gate has
-    no opinion about it. A chain built entirely from unclassified
+    yet classified in `config/models.yml`) is kept -- the gate has no
+    opinion about it, unless offline mode knows it as an online model. A chain built entirely from unclassified
     candidates comes back byte-identical to the input. A classified
     candidate is dropped only when its tier exceeds the current ceiling
     (see `gate_permits()` / the override contract in the module
@@ -341,6 +363,7 @@ def filter_chain_by_gate(
             privacy_critical=privacy_critical,
             override_confirmed=override_confirmed,
             override_reason=override_reason,
+            model_name=getattr(candidate, "name", None),
         )
         if allowed:
             kept.append(candidate)
@@ -358,6 +381,20 @@ def load_backend_by_name(config_dir: Optional[str] = None) -> Dict[str, Optional
         item["name"]: item.get("backend")
         for item in raw.get("models", [])
         if "name" in item
+    }
+
+
+def load_online_model_names(config_dir: Optional[str] = None) -> set[str]:
+    """Names that `config/models.yml` marks `online: true` (the static flag, no probe)."""
+    base = Path(config_dir) if config_dir else Path(__file__).resolve().parent.parent / "config"
+    path = base / "models.yml"
+    if not path.exists():
+        return set()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {
+        item["name"]
+        for item in raw.get("models", [])
+        if "name" in item and item.get("online") is True
     }
 
 

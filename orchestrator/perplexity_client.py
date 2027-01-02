@@ -4,6 +4,20 @@ import os
 import sys
 from typing import Any, Dict, Iterator, List, Optional
 
+_OFFLINE_MESSAGE = "ORAMASYS_OFFLINE=1: Perplexity is a cloud service; no call made"
+
+
+def _offline() -> bool:
+    # Imported here so loading this client does not load the router and discovery.
+    from orchestrator.frugality_router import is_offline_mode
+
+    return is_offline_mode()
+
+
+def _refuse_offline() -> None:
+    if _offline():
+        raise RuntimeError(_OFFLINE_MESSAGE)
+
 
 class PerplexityClient:
     """
@@ -49,7 +63,7 @@ class PerplexityClient:
 
         key = (api_key or os.getenv("PERPLEXITY_API_KEY", "")).strip()
 
-        if not self._web_login_mode:
+        if not self._web_login_mode and not _offline():
             if validate and key:
                 if not self._test_key(key):
                     key = ""   # will trigger interactive prompt below
@@ -88,6 +102,8 @@ class PerplexityClient:
     @staticmethod
     def _test_key(key: str) -> bool:
         """Validate a Perplexity key with a cheap real sonar ping."""
+        if _offline():
+            return False
         try:
             from orchestrator.key_helper import test_perplexity_key
             return test_perplexity_key(key)
@@ -113,6 +129,8 @@ class PerplexityClient:
     @classmethod
     def _prompt_for_key(cls) -> Optional[str]:
         """Interactive key prompt; saves valid key to .env. Returns key or None."""
+        if _offline():
+            return None
         try:
             from pathlib import Path
             from dotenv import set_key
@@ -156,6 +174,7 @@ class PerplexityClient:
         **kw: Any,
     ) -> Dict[str, Any]:
         """Synchronous chat completion — returns the full response dict."""
+        _refuse_offline()
         r = self._sync.chat.completions.create(
             model=model or self.DEFAULT_MODEL,
             messages=messages,
@@ -185,6 +204,7 @@ class PerplexityClient:
         temperature: float = 0.2,
     ) -> Iterator[str]:
         """Yield text deltas (backward-compatible streaming interface)."""
+        _refuse_offline()
         response = self._sync.chat.completions.create(
             model=model or self.DEFAULT_MODEL,
             messages=messages,
@@ -206,6 +226,7 @@ class PerplexityClient:
         **kw: Any,
     ) -> Dict[str, Any]:
         """Async chat completion."""
+        _refuse_offline()
         if self._web_login_mode:
             raise RuntimeError(
                 "Cannot make programmatic API calls in web-login fallback mode. "
@@ -250,6 +271,14 @@ def ensure_credentials(
     Called by control_plane.orchestrate() as Stage 1.
     """
     from pathlib import Path
+
+    if _offline():
+        return {
+            "configured": False,
+            "message": "offline mode (ORAMASYS_OFFLINE=1): Perplexity not used",
+            "auth_mode": "none",
+            "ready_for_api": False,
+        }
 
     # If web-login mode is already configured, return immediately.
     auth_mode_env = os.getenv("PERPLEXITY_AUTH_MODE", "").strip()

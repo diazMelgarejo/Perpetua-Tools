@@ -126,6 +126,10 @@ class LANDiscovery:
             raise RuntimeError("httpx not installed. Run: pip install httpx")
 
         base_url = f"http://{host}:{port}"
+        from orchestrator.connectivity import offline_blocks_url
+
+        if offline_blocks_url(base_url):
+            return None
         
         try:
             async with httpx.AsyncClient(timeout=PROBE_TIMEOUT) as client:

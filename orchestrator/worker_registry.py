@@ -420,6 +420,9 @@ async def _lmstudio_win_worker(spec: Any) -> dict:
     import httpx
     import logging
 
+    from orchestrator.connectivity import offline_blocks_url
+    from orchestrator.dispatch_guard import NotSent
+
     _log = logging.getLogger(__name__)
 
     from utils.dispatch_models import resolve_dispatch_model
@@ -454,6 +457,8 @@ async def _lmstudio_win_worker(spec: Any) -> dict:
     pre_probed = metadata.get("_win_endpoint")
     if pre_probed:
         endpoint = validate_model_endpoint_url(str(pre_probed))
+        if offline_blocks_url(endpoint):
+            raise NotSent("ORAMASYS_OFFLINE=1: the Windows LM Studio host is not local")
         _log.debug(
             "lmstudio-win: using pre-probed endpoint %s",
             redact_endpoint_for_log(endpoint),
@@ -470,6 +475,9 @@ async def _lmstudio_win_worker(spec: Any) -> dict:
                 "LM_STUDIO_WIN_ENDPOINTS is not set. "
                 "Set it to the Windows LM Studio URL, e.g. http://127.0.1.1:1234"
             )
+        candidates = [c for c in candidates if not offline_blocks_url(c)]
+        if not candidates:
+            raise NotSent("ORAMASYS_OFFLINE=1: no Windows LM Studio host is local")
         endpoint = None
         async with httpx.AsyncClient(timeout=5.0) as probe_client:
             for candidate in candidates:

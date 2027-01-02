@@ -14,13 +14,19 @@ _VALIDATION_MODEL = "sonar"          # cheapest model for key probing
 _VALIDATION_TIMEOUT = 8              # seconds
 
 
+def _offline() -> bool:
+    from orchestrator.frugality_router import is_offline_mode
+
+    return is_offline_mode()
+
+
 def test_perplexity_key(key: str) -> bool:
     """Validate a Perplexity API key with a real (cheap) sonar call.
 
     Returns True if the key is accepted, False for any auth / network error.
     Uses max_tokens=1 to minimise cost.
     """
-    if not key or not key.startswith("pplx-"):
+    if _offline() or not key or not key.startswith("pplx-"):
         return False
     try:
         from openai import OpenAI
@@ -44,6 +50,9 @@ def prompt_for_perplexity_key(env_path: str | os.PathLike | None = None) -> str 
     skips (empty input).
     """
     from pathlib import Path
+
+    if _offline():
+        return None
 
     print("\n  No PERPLEXITY_API_KEY found (or key is invalid).")
     print("  Get yours at: https://www.perplexity.ai/settings/api")

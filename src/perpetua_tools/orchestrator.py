@@ -43,12 +43,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 # fix(orchestrator): migrate from deprecated Pydantic V1 @validator to V2 @field_validator
 from pydantic import BaseModel, Field, field_validator
+from orchestrator.connectivity import offline_blocks_url
 from orchestrator.control_plane import bootstrap_runtime_sync, load_runtime_payload
 from orchestrator.state_transition_manager import StateTransitionManager
 from orchestrator.audit_log import AuditLog
 from orchestrator.distance_bucket import KBucketTable
 from orchestrator.equivocation import EquivocationLog
 from orchestrator.reputation import ReputationLedger
+from orchestrator.frugality_router import is_offline_mode
 from orchestrator.gate import gate_permits, load_frugality_tier_by_name
 from perpetua_tools import local_model_gate
 try:
@@ -273,8 +275,12 @@ async def call_perplexity(prompt: str, model: str = "sonar-reasoning-pro"):
     """Call the Perplexity AI chat completions endpoint with budget and key guards.
 
     Returns the assistant message text on success, or None when the API key is
-    missing, the daily spend budget is exceeded, or a network/API error occurs.
+    missing, the daily spend budget is exceeded, offline mode is on, or a
+    network/API error occurs.
     """
+    if is_offline_mode():
+        logger.info("ORAMASYS_OFFLINE=1; skipping cloud call")
+        return None
     # sec: refuse to call if API key is missing
     if not PERPLEXITY_API_KEY:
         logger.warning("PERPLEXITY_API_KEY not configured; skipping cloud call")
@@ -311,6 +317,9 @@ async def call_lmstudio(prompt: str, endpoint: str = "", model: str = "") -> Opt
     so it always errored out.
     """
     ep = endpoint or (LMS_WIN_ENDPOINTS[0] if LMS_WIN_ENDPOINTS else LMS_MAC_ENDPOINT)
+    if offline_blocks_url(ep):
+        logger.info("ORAMASYS_OFFLINE=1; not sending to a non-local LM Studio host")
+        return None
     mdl = model or LMS_WIN_MODEL
     headers: Dict[str, str] = {"Content-Type": "application/json"}
     if LMS_API_TOKEN:
@@ -339,6 +348,9 @@ async def call_lmstudio(prompt: str, endpoint: str = "", model: str = "") -> Opt
 
 async def call_ollama(prompt: str, model: str, endpoint: str):
     url = f"{endpoint}/api/generate"
+    if offline_blocks_url(url):
+        logger.info("ORAMASYS_OFFLINE=1; not sending to a non-local Ollama host")
+        return None
     payload = {
         "model": model,
         "prompt": prompt,
@@ -365,6 +377,9 @@ async def call_oramasys(task: str):
         url = endpoint[: -len("/ultrathink")] + "/oramasys"
     else:
         url = endpoint + "/oramasys"
+    if offline_blocks_url(url):
+        logger.info("ORAMASYS_OFFLINE=1; not sending to a non-local Oramasys host")
+        return None
     async with aiohttp.ClientSession() as session:
         try:
             async with session.post(url, json={"task_description": task}) as resp:
@@ -434,7 +449,7 @@ async def orchestrate(req: OrchestrationRequest, request: Request):
         if not result:
             routing_log.append("Oramasys unavailable, trying LM Studio Win agents.")
             win_tier = _FRUGALITY_TIER_BY_MODEL.get(LMS_WIN_MODEL)
-            allowed, denied_reason = gate_permits(win_tier, privacy_critical=True)
+            allowed, denied_reason = gate_permits(win_tier, privacy_critical=True, model_name=LMS_WIN_MODEL)
             if allowed:
                 for ep in LMS_WIN_ENDPOINTS:
                     result = await call_lmstudio(req.task_description, endpoint=ep, model=LMS_WIN_MODEL)
@@ -446,7 +461,7 @@ async def orchestrate(req: OrchestrationRequest, request: Request):
         if not result:
             routing_log.append("LM Studio Win failed, trying LM Studio Mac.")
             mac_tier = _FRUGALITY_TIER_BY_MODEL.get(LMS_MAC_MODEL)
-            allowed, denied_reason = gate_permits(mac_tier, privacy_critical=True)
+            allowed, denied_reason = gate_permits(mac_tier, privacy_critical=True, model_name=LMS_MAC_MODEL)
             if allowed:
                 result = await call_lmstudio(req.task_description, endpoint=LMS_MAC_ENDPOINT, model=LMS_MAC_MODEL)
             else:
@@ -455,7 +470,7 @@ async def orchestrate(req: OrchestrationRequest, request: Request):
             routing_log.append("LM Studio Mac failed, falling back to Ollama.")
             ollama_model = "qwen3.5:35b-a3b-q4_K_M"
             ollama_tier = _FRUGALITY_TIER_BY_MODEL.get(ollama_model)
-            allowed, denied_reason = gate_permits(ollama_tier, privacy_critical=True)
+            allowed, denied_reason = gate_permits(ollama_tier, privacy_critical=True, model_name=ollama_model)
             if allowed:
                 result = await call_ollama(req.task_description, ollama_model, OLLAMA_WINDOWS_ENDPOINT)
             else:

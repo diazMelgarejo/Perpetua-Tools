@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 import httpx
 import yaml
 
+from orchestrator.connectivity import offline_blocks_url
+from orchestrator.dispatch_guard import NotSent
 from orchestrator.model_registry import ModelRegistry, ModelTarget
 from orchestrator.tiered_pipeline import (
     PIPELINE_TIER,
@@ -37,6 +39,10 @@ class ProviderConfigError(PipelineCandidateUnavailableError):
 
     def __init__(self, message: str, *, fallback_safe: bool = False) -> None:
         super().__init__(message, fallback_safe=fallback_safe)
+
+
+class ProviderOfflineError(ProviderConfigError, NotSent):
+    """Offline mode: nothing was sent, and no other candidate is to be tried."""
 
 
 class ProviderTransportError(PipelineCandidateUnavailableError):
@@ -363,8 +369,10 @@ class ProviderTransportRegistry:
             if provider is None:
                 raise ProviderConfigError(f"no provider transport is configured for backend {target.backend!r}")
             self._require_verified_provenance(target, provider)
-            credential = self._credential(provider)
             endpoint = self._endpoint(target, provider)
+            if offline_blocks_url(endpoint):
+                raise ProviderOfflineError("offline mode: provider request not sent (ORAMASYS_OFFLINE=1)")
+            credential = self._credential(provider)
 
             def extract_openai_text(body: Mapping[str, Any]) -> str:
                 return self._openai_text(body, target.backend)
@@ -407,6 +415,8 @@ class ProviderTransportRegistry:
                 extract_usage = self._openai_usage
             else:
                 raise ProviderConfigError(f"backend {target.backend!r} has no native adapter")
+        except ProviderOfflineError:
+            raise
         except ProviderConfigError as exc:
             # All configuration and native-payload validation above happens
             # before commit()/I/O, so another approved candidate may be tried.

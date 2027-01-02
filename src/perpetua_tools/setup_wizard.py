@@ -49,6 +49,11 @@ ENV_PATH   = _REPO_ROOT / ".env"
 _BOOTSTRAP_SCRIPT = Path(__file__).resolve().parent / "alphaclaw_bootstrap.py"
 
 
+def _offline() -> bool:
+    """ORAMASYS_OFFLINE=1: the wizard may run before the orchestrator package imports."""
+    return os.getenv("ORAMASYS_OFFLINE") == "1"
+
+
 def _pt_subprocess_env() -> dict[str, str]:
     env = dict(os.environ)
     paths = [str(_REPO_ROOT), str(_REPO_ROOT / "src")]
@@ -146,6 +151,8 @@ def detect_hardware_profile() -> str:
 
 def _test_perplexity_key(key: str) -> bool:
     """Validate key with a real sonar ping. Imports from key_helper if available."""
+    if _offline():
+        return False
     try:
         from orchestrator.key_helper import test_perplexity_key
         return test_perplexity_key(key)
@@ -173,7 +180,11 @@ def _resolve_perplexity_key() -> str | None:
       2. If missing or invalid, prompt interactively.
       3. Save via dotenv set_key() so future runs skip the prompt.
       4. Allow skipping (empty Enter) — cloud search will be disabled.
+    Offline mode skips the whole step: no key lookup, prompt or call.
     """
+    if _offline():
+        print("  ORAMASYS_OFFLINE=1 — skipping the Perplexity key (cloud service).")
+        return None
     key = os.getenv("PERPLEXITY_API_KEY", "").strip()
 
     if key:
@@ -243,6 +254,9 @@ def detect_alphaclaw() -> tuple[bool, bool]:
 
 def _install_alphaclaw_interactive() -> bool:
     """Install @chrysb/alphaclaw and start the gateway. Returns True on success."""
+    if _offline():
+        print("  ORAMASYS_OFFLINE=1 — skipping the AlphaClaw download.")
+        return False
     install_dir = resolve_alphaclaw_install_dir()
     install_dir.mkdir(parents=True, exist_ok=True)
 
@@ -314,7 +328,9 @@ def run_wizard(args: argparse.Namespace) -> None:
         print()
 
         # AlphaClaw lifecycle
-        if not alphaclaw_installed:
+        if not alphaclaw_installed and _offline():
+            print("  AlphaClaw not found. ORAMASYS_OFFLINE=1 — not installing it.\n")
+        elif not alphaclaw_installed:
             ans = input("  AlphaClaw not found. Install @chrysb/alphaclaw now? [Y/n]: ").strip()
             if ans.lower() != "n":
                 ok = _install_alphaclaw_interactive()
@@ -329,6 +345,9 @@ def run_wizard(args: argparse.Namespace) -> None:
                         cwd=str(_REPO_ROOT),
                         env=_pt_subprocess_env(),
                     )
+                elif _offline():
+                    # npx would download a package it does not find locally.
+                    print("  ORAMASYS_OFFLINE=1 — not starting it through npx.")
                 else:
                     install_dir = resolve_alphaclaw_install_dir()
                     subprocess.Popen(["npx", "alphaclaw", "start"],
@@ -403,7 +422,9 @@ def run_wizard(args: argparse.Namespace) -> None:
     requirements_exist = (_REPO_ROOT / "requirements.txt").exists()
     pyproject_exists   = (_REPO_ROOT / "pyproject.toml").exists()
 
-    if pyproject_exists and check_command("uv"):
+    if _offline():
+        print("  ORAMASYS_OFFLINE=1 — skipping dependency installation.")
+    elif pyproject_exists and check_command("uv"):
         install_deps = input(
             "  Install via uv sync --dev? [Y/n]: "
         ).strip().lower()

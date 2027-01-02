@@ -40,7 +40,7 @@ from perpetua_tools import local_model_gate
 from orchestrator import autoresearch_bridge
 from orchestrator import __version__ as _ORCHESTRATOR_VERSION
 from orchestrator.agent_tracker import AgentTracker
-from orchestrator.connectivity import backend_health_map, check_lm_studio
+from orchestrator.connectivity import backend_health_map, check_lm_studio, offline_blocks_url
 from utils.endpoint_policy_core import build_transport_url
 from utils.model_endpoint_url import ModelEndpointPolicyError, validate_model_endpoint_url
 from orchestrator.control_plane import (
@@ -56,6 +56,7 @@ from orchestrator.cost_guard import (
     UnknownReservationError,
 )
 from orchestrator.ecc_tools_sync import ecc_sync_enabled, get_sync_status, sync_ecc_tools
+from orchestrator.frugality_router import is_offline_mode
 from orchestrator.model_registry import ModelRegistry
 from orchestrator.policy_stacks import (
     candidate_dispatch_allowed,
@@ -571,6 +572,9 @@ async def _candidate_availability(model: Any) -> tuple[bool, str]:
     try:
         base_url = _candidate_base_url(model.host, model.port)
         timeout = float(os.getenv("MODEL_PROBE_TIMEOUT", "3"))
+        # The GLM candidate is a cloud model behind a local Ollama: the host check alone would pass it.
+        if offline_blocks_url(base_url) or (name == _GLM_ORCHESTRATOR_MODEL and is_offline_mode()):
+            return False, "offline mode: probe not sent (ORAMASYS_OFFLINE=1)"
         if name == _GLM_ORCHESTRATOR_MODEL:
             return await _probe_glm_cloud_candidate(model)
         if backend == "ollama":
