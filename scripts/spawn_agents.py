@@ -123,6 +123,17 @@ else:
         codex_bin = shutil.which("codex") or "/opt/homebrew/bin/codex"
         return [codex_bin, *args] if os.path.exists(codex_bin) else None
 
+    _OFFLINE_REFUSAL = "refused: ORAMASYS_OFFLINE=1: codex is a cloud service; not started"
+
+    def _offline() -> bool:
+        """PT's own exact ORAMASYS_OFFLINE=1 rule."""
+        for path in (_PT_ROOT, _PT_ROOT / "src"):
+            if str(path) not in sys.path:
+                sys.path.insert(0, str(path))
+        from orchestrator.frugality_router import is_offline_mode
+
+        return is_offline_mode()
+
     def discover_agents():  # type: ignore[override]
         """Implement discover agents."""
         from dataclasses import dataclass
@@ -132,7 +143,7 @@ else:
             """Helper type ``_AI``."""
             name: str; kind: str; available: bool = False; version: str = ""; detail: str = ""
 
-        argv = _codex_argv("--version")
+        argv = None if _offline() else _codex_argv("--version")
         ok = argv is not None and subprocess.run(argv, capture_output=True, timeout=4).returncode == 0
         return {"codex": _AI("Codex", "cli", ok, detail=argv[0] if argv else "codex")}
 
@@ -146,6 +157,9 @@ else:
         from orchestrator.dispatch_guard import DispatchGuard, DispatchRequest
         from orchestrator.state_dir import resolve_default_state_dir
 
+        # Before the claim and before any process: nothing was run, so nothing is recorded.
+        if agent.lower().strip() == "codex" and _offline():
+            return {"ok": False, "output": _OFFLINE_REFUSAL}
         request = DispatchRequest(scope or str(_PT_ROOT), agent, model or "provider-default", "spawn-agent", task)
         return await DispatchGuard(resolve_default_state_dir()).execute(
             request, lambda: _dispatch_unchecked(agent, task, model)
@@ -154,7 +168,7 @@ else:
     async def _dispatch_unchecked(agent: str, task: str, model: Optional[str] = None) -> Dict[str, Any]:
         """Implement dispatch."""
         try:
-            argv = _codex_argv("--full-auto", task) if agent == "codex" else None
+            argv = _codex_argv("exec", "--sandbox", "workspace-write", "--", task) if agent == "codex" else None
         except ValueError:  # win_exec.CmdArgumentRefused (a WinExecError/ValueError)
             return {"ok": False, "output": "refused: cmd metacharacters in arguments"}
         if argv is not None:

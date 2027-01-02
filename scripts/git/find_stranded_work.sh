@@ -120,11 +120,11 @@ print_branch_issues() {
     SCAN_HAD_ERRORS=1
     return 1
   fi
-  # reanchor_scan.sh itself exits 0 even when origin/main doesn't resolve
-  # (it prints "  no origin/main" and continues) -- that 0 is not proof the
-  # scan actually ran, so check its output for that case explicitly.
-  if [[ "$reanchor_output" == *"no origin/main"* ]]; then
-    echo "  ERROR: reanchor_scan.sh could not resolve origin/main for ${repo} -- cannot classify merged/orphaned branches" >&2
+
+  # Exit 0 is not proof: an older scanner prints "no origin/main" and still
+  # exits 0. The main=/root= line appears only once the reference resolved.
+  if ! grep -Eq '^  main=[0-9a-f]+  root=[0-9a-f]+' <<<"$reanchor_output"; then
+    echo "  ERROR: reanchor_scan.sh did not report a resolved origin/main for ${repo} -- cannot classify merged/orphaned branches" >&2
     SCAN_HAD_ERRORS=1
     return 1
   fi

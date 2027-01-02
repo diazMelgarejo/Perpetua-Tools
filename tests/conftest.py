@@ -110,3 +110,20 @@ def _isolated_producer_id_file(tmp_path):
         os.environ.pop("PT_STATE_DIR", None)
     else:
         os.environ["PT_STATE_DIR"] = prev_state
+
+
+@pytest.fixture(autouse=True)
+def no_cloud_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches this machine's agy, codex or W&B sign-ins; tests of the cloud order stub their own."""
+    from perpetua_tools import cloud_accounts
+
+    monkeypatch.setattr(cloud_accounts, "_which", lambda name: None)
+    monkeypatch.setattr(cloud_accounts, "_netrc_paths", list)
+    # No test probes this LAN to decide on a cloud coder; those tests stub the probe themselves.
+    from orchestrator.supervisor import OrchestrationSupervisor
+
+    async def local_up(backend: str) -> bool:
+        return True
+
+    monkeypatch.setattr(OrchestrationSupervisor, "_local_coder_up", local_up, raising=False)
+    monkeypatch.delenv("DEEPSEEK_V4_FLASH_WANDB", raising=False)

@@ -21,6 +21,7 @@ from typing import Optional
 
 import httpx
 
+from orchestrator.connectivity import offline_blocks_url
 from perpetua_tools import local_model_gate
 
 
@@ -51,6 +52,9 @@ def probe_embed_dim() -> int:
         _PROBED_DIM = int(env_dim)
         return _PROBED_DIM
 
+    if offline_blocks_url(_OLLAMA_URL):
+        return 1024  # not asked, so not cached
+
     try:
         with local_model_gate.local_slot("ollama", _EMBED_MODEL, _OLLAMA_URL, wait=False):
             response = httpx.post(
@@ -78,6 +82,10 @@ async def get_embedding(text: str) -> list[float]:
     """
     model = os.environ.get("EMBED_MODEL", _EMBED_MODEL)
     base_url = os.environ.get("OLLAMA_BASE_URL", _OLLAMA_URL)
+
+    if offline_blocks_url(base_url):
+        # A refusal, not a failure: the event stays pending and is embedded later.
+        raise local_model_gate.LocalModelRefused("offline mode: embedding not sent (ORAMASYS_OFFLINE=1)")
 
     # Refused or busy raises, and callers carry on without a vector.
     async with local_model_gate.local_slot_async("ollama", model, base_url):

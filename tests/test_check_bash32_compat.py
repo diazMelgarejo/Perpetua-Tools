@@ -161,7 +161,7 @@ def repo(tmp_path: Path) -> Path:
     _git(work, "config", "user.name", "t")
     _git(work, "config", "user.email", "t@example.invalid")
     script = work / "legacy.sh"
-    script.write_text("#!/usr/bin/env bash\nmapfile -t a < f\n", encoding="utf-8")
+    script.write_text("#!/usr/bin/env bash\nmapfile -t a < f\n", encoding="utf-8", newline="\n")
     _git(work, "add", "legacy.sh")
     _git(work, "commit", "-qm", "legacy")
     return work
@@ -178,10 +178,10 @@ def _run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def test_staged_flags_only_added_lines(repo: Path) -> None:
     """Flags only staged added lines; the untouched legacy mapfile line is not re-flagged."""
     script = repo / "legacy.sh"
-    script.write_text(script.read_text() + "echo ok\n", encoding="utf-8")
+    script.write_text(script.read_text() + "echo ok\n", encoding="utf-8", newline="\n")
     _git(repo, "add", "legacy.sh")
     assert _run(repo, "--staged").returncode == 0  # legacy mapfile line untouched
-    script.write_text(script.read_text() + 'x="${y,,}"\n', encoding="utf-8")
+    script.write_text(script.read_text() + 'x="${y,,}"\n', encoding="utf-8", newline="\n")
     _git(repo, "add", "legacy.sh")
     result = _run(repo, "--staged")
     assert result.returncode == 1
@@ -191,16 +191,16 @@ def test_staged_flags_only_added_lines(repo: Path) -> None:
 def test_staged_reads_the_index_not_the_worktree(repo: Path) -> None:
     """Checks the staged blob even when the worktree copy has been cleaned."""
     script = repo / "new.sh"
-    script.write_text("declare -A seen=()\n", encoding="utf-8")
+    script.write_text("declare -A seen=()\n", encoding="utf-8", newline="\n")
     _git(repo, "add", "new.sh")
-    script.write_text("echo clean\n", encoding="utf-8")
+    script.write_text("echo clean\n", encoding="utf-8", newline="\n")
     assert _run(repo, "--staged").returncode == 1
 
 
 def test_range_mode_for_ci(repo: Path) -> None:
     """In --range mode flags lines a commit adds, and passes an empty range."""
     base = _git_out(repo, "rev-parse", "HEAD")
-    (repo / "hook").write_text("#!/bin/bash\ncmd |& tee log\n", encoding="utf-8")
+    (repo / "hook").write_text("#!/bin/bash\ncmd |& tee log\n", encoding="utf-8", newline="\n")
     _git(repo, "add", "hook")
     _git(repo, "commit", "-qm", "hook")
     result = _run(repo, "--range", base, "HEAD")
@@ -211,7 +211,7 @@ def test_range_mode_for_ci(repo: Path) -> None:
 
 def test_non_shell_files_are_ignored(repo: Path) -> None:
     """Ignores non-shell files even when they contain bash-4 text."""
-    (repo / "notes.md").write_text('Use `${y,,}` only in bash 4.\n', encoding="utf-8")
+    (repo / "notes.md").write_text('Use `${y,,}` only in bash 4.\n', encoding="utf-8", newline="\n")
     _git(repo, "add", "notes.md")
     assert _run(repo, "--staged").returncode == 0
 
@@ -232,8 +232,36 @@ def _stage(repo: Path, name: str, body: str | bytes) -> None:
     if isinstance(body, bytes):
         target.write_bytes(body)
     else:
-        target.write_text(body, encoding="utf-8")
+        target.write_text(body, encoding="utf-8", newline="\n")
     _git(repo, "add", "--", name)
+
+
+def _index_entry(repo: Path, name: str, data: bytes, mode: str = "100644") -> None:
+    """Add ``name`` to the index with no worktree file, so any OS can hold the name or mode."""
+    oid = subprocess.run(
+        ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+        input=data, check=True, capture_output=True, env=_hermetic_env(),
+    ).stdout.decode("ascii").strip()
+    # protectNTFS (on by default in Git for Windows) refuses such names in a new index entry.
+    _git(repo, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", f"{mode},{oid},{name}")
+
+
+def _stage_any_name(repo: Path, name: str, body: str) -> None:
+    """Stage ``body`` as ``name``; index only where this filesystem cannot hold that name."""
+    try:
+        _stage(repo, name, body)
+    except OSError:
+        _index_entry(repo, name, body.encode("utf-8"))
+
+
+def _stage_symlink(repo: Path, name: str, target: str) -> None:
+    """Stage ``name`` as a symlink to ``target``; index only without the privilege to make one."""
+    try:
+        os.symlink(target, repo / name)
+    except OSError:
+        _index_entry(repo, name, target.encode("utf-8"), "120000")
+    else:
+        _git(repo, "add", "--", name)
 
 
 def test_continued_declare_with_added_option_line_is_rejected(repo: Path) -> None:
@@ -290,7 +318,7 @@ def test_odd_filenames_and_diff_config_in_staged_mode(repo: Path, name: str, con
     """Reports odd filenames correctly in staged mode under diff prefix settings."""
     if config:
         _git(repo, "config", *config)
-    _stage(repo, name, "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    _stage_any_name(repo, name, "#!/usr/bin/env bash\nmapfile -t a < f\n")
     result = _run(repo, "--staged")
     assert result.returncode == 1, result.stderr
     assert f"{name}:2" in result.stderr
@@ -303,7 +331,7 @@ def test_odd_filenames_and_diff_config_in_range_mode(repo: Path, name: str, conf
     if config:
         _git(repo, "config", *config)
     base = _git_out(repo, "rev-parse", "HEAD")
-    _stage(repo, name, "#!/usr/bin/env bash\nmapfile -t a < f\n")
+    _stage_any_name(repo, name, "#!/usr/bin/env bash\nmapfile -t a < f\n")
     _commit(repo)
     result = _run(repo, "--range", base, "HEAD")
     assert result.returncode == 1, result.stderr
@@ -324,7 +352,7 @@ def test_move_with_an_added_bad_line_is_flagged_at_that_line(repo: Path) -> None
     """A rename plus one added bad line is flagged at that line only."""
     _git(repo, "mv", "legacy.sh", "moved.sh")
     moved = repo / "moved.sh"
-    moved.write_text(moved.read_text() + 'x="${y,,}"\n', encoding="utf-8")
+    moved.write_text(moved.read_text() + 'x="${y,,}"\n', encoding="utf-8", newline="\n")
     _git(repo, "add", "moved.sh")
     result = _run(repo, "--staged")
     assert result.returncode == 1
@@ -333,10 +361,11 @@ def test_move_with_an_added_bad_line_is_flagged_at_that_line(repo: Path) -> None
 
 def test_symlink_replaced_by_regular_script_is_scanned(repo: Path) -> None:
     """Scans a regular script that replaces a symlink at the same path."""
-    os.symlink("legacy.sh", repo / "link.sh")
-    _git(repo, "add", "link.sh")
+    _stage_symlink(repo, "link.sh", "legacy.sh")
     _commit(repo)
-    (repo / "link.sh").unlink()
+    (repo / "link.sh").unlink(missing_ok=True)
+    # With core.symlinks=false a plain ``add`` would keep the symlink mode.
+    _git(repo, "rm", "-q", "--cached", "link.sh")
     _stage(repo, "link.sh", "#!/usr/bin/env bash\nmapfile -t a < f\n")
     result = _run(repo, "--staged")
     assert result.returncode == 1
@@ -345,8 +374,7 @@ def test_symlink_replaced_by_regular_script_is_scanned(repo: Path) -> None:
 
 def test_symlinks_themselves_are_not_scanned(repo: Path) -> None:
     """Does not scan symlinks, whose target text is not script content."""
-    os.symlink("mapfile -t a < f", repo / "link.sh")
-    _git(repo, "add", "link.sh")
+    _stage_symlink(repo, "link.sh", "mapfile -t a < f")
     assert _run(repo, "--staged").returncode == 0
 
 
@@ -363,6 +391,19 @@ def test_clean_binary_classified_shell_file_passes(repo: Path) -> None:
     """Passes a clean shell file that git classifies as binary."""
     _stage(repo, "bin.sh", b"#!/usr/bin/env bash\necho ok\n\0\0")
     assert _run(repo, "--staged").returncode == 0
+
+
+def test_name_that_is_not_utf8_is_still_checked(repo: Path) -> None:
+    """A tracked name with a non-UTF-8 byte is scanned and reported, not a traceback."""
+    oid = _git_out(repo, "rev-parse", "HEAD:legacy.sh")
+    subprocess.run(
+        ["git", "-C", str(repo), "update-index", "--index-info"],
+        input=b"100644 " + oid.encode("ascii") + b"\todd\xff.sh\n",
+        check=True, capture_output=True, env=_hermetic_env(),
+    )
+    result = _run(repo, "--staged")
+    assert result.returncode == 1
+    assert "bash 3.2 incompatible: odd" in result.stderr and "Traceback" not in result.stderr
 
 
 def test_git_failure_fails_closed(repo: Path) -> None:

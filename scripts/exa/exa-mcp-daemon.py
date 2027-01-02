@@ -302,4 +302,7 @@ class ExaMuxDaemon:
 # Main
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
+    # Before run(), which would remove the socket of a daemon already serving.
+    if os.environ.get("ORAMASYS_OFFLINE") == "1":
+        sys.exit("ORAMASYS_OFFLINE=1: Exa is a cloud service; daemon not started.")
     asyncio.run(ExaMuxDaemon().run())

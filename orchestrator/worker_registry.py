@@ -20,10 +20,18 @@ Token-efficiency pattern from B2-ai-cli-mcp.md:
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
+import re
+import sys
+import tempfile
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Optional, Tuple
 
 WINDOWS_QWEN_PRIORITY_MODEL = "qwen3.5-27b-claude-4.6-opus-reasoning-distilled-v2"
+
+_log = logging.getLogger(__name__)
 
 
 # ── Constraint helper ─────────────────────────────────────────────────────────
@@ -254,6 +262,7 @@ async def _run_dangerous_cli_subprocess(
     spec: Any,
     cmd: list[str],
     backend: str,
+    **spawn_kwargs: Any,
 ) -> dict:
     """Spawn a direct CLI child, register it with the supervisor, and collect output.
 
@@ -276,6 +285,7 @@ async def _run_dangerous_cli_subprocess(
         terminate_cli_tree,
     )
 
+    _refuse_cloud_when_offline(backend)
     timeout = float(_get_constraint(spec, "max_seconds", 300))
     job_id = getattr(spec, "job_id", "")
     try:
@@ -286,7 +296,7 @@ async def _run_dangerous_cli_subprocess(
     # Shield creation so a cancel during create_subprocess_exec still registers
     # the direct child for supervisor containment (narrow race window).
     creation = asyncio.create_task(
-        spawn_cli(cmd)
+        spawn_cli(cmd, **spawn_kwargs)
     )
     cancelled_during_creation = False
     try:
@@ -325,9 +335,10 @@ async def _run_dangerous_cli_subprocess(
             sup.clear_child(job_id, proc)
 
     if proc.returncode != 0:
-        raise RuntimeError(
-            f"{backend} exited {proc.returncode}: {stderr.decode()[:500]}"
-        )
+        from perpetua_tools.cloud_accounts import CliExitError
+
+        error = stderr.decode(errors="replace")
+        raise CliExitError(f"{backend} exited {proc.returncode}: {error[:500]}", error)
 
     return {
         "backend": backend,
@@ -336,25 +347,184 @@ async def _run_dangerous_cli_subprocess(
     }
 
 
-async def _codex_worker(spec: Any) -> dict:
-    """Codex CLI worker — headless, isolated context, file-system-first.
+def _refuse_cloud_when_offline(backend: str) -> None:
+    """Stop before anything is sent when ORAMASYS_OFFLINE=1."""
+    from orchestrator.dispatch_guard import NotSent
+    from orchestrator.frugality_router import is_offline_mode
 
-    B2-ai-cli-mcp.md patterns applied:
-      - Use --approval-mode auto-edit (headless fork, no interactive gate).
-      - stdin=DEVNULL so the subprocess cannot hang on input.
-      - Pass prompt directly — file results saved by codex to cwd, not echoed.
+    if is_offline_mode():
+        raise NotSent(f"ORAMASYS_OFFLINE=1: {backend} is a cloud service")
+
+
+def _refused_folder(folder: Path) -> bool:
+    """True for home, anything above it, a root, an OS folder, or a dot-folder directly under home."""
+    home = Path.home().resolve()
+    if folder == folder.parent or home.is_relative_to(folder):
+        return True
+    if folder.is_relative_to(home):
+        first = folder.relative_to(home).parts[0]
+        return first.startswith(".") or (sys.platform == "darwin" and first == "Library")
+    if sys.platform == "win32":
+        names = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")
+        system = [os.environ[n] for n in names if os.environ.get(n)]
+    else:
+        system = ["/bin", "/sbin", "/usr", "/etc", "/boot", "/dev", "/proc", "/sys", "/lib", "/lib64",
+                  "/System", "/Library", "/private/etc"]
+        if folder == Path("/var").resolve():  # macOS keeps temporary folders below /var
+            return True
+    return any(folder.is_relative_to(Path(p).resolve()) for p in system)
+
+
+def _job_folder(spec: Any) -> str:
+    """The folder a CLI worker may work in: ``metadata["workdir"]``, else a new one for this job.
+
+    ``dispatch_scope`` is a claim namespace, not a path, so it is not used here. A given folder that
+    is not acceptable is refused (``NotSent``), never replaced.
+    """
+    from orchestrator.dispatch_guard import NotSent
+
+    workdir = (getattr(spec, "metadata", None) or {}).get("workdir")
+    if workdir not in (None, ""):
+        if not isinstance(workdir, str) or not Path(workdir).is_absolute():
+            raise NotSent("workdir must be an absolute path")
+        folder = Path(workdir).resolve()
+        if not folder.is_dir() or _refused_folder(folder):
+            raise NotSent("workdir must be an existing folder outside home's dot-folders, "
+                          "and not home, a folder above it, a root or an OS folder")
+        return str(folder)
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", str(getattr(spec, "job_id", "") or "job"))
+    folder = Path(os.environ.get("PT_STATE_DIR") or ".state").resolve() / "workspaces" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    return str(folder)
+
+
+def _require_output(result: dict, backend: str) -> dict:
+    """An agent CLI that exits 0 and says nothing has not done the job."""
+    if not str(result.get("output") or "").strip():
+        raise RuntimeError(f"{backend} exited 0 with no output")
+    return result
+
+
+async def _codex_account_call(spec: Any) -> dict:
+    """``codex exec`` on the account login, sandboxed to writes in the job's folder.
+
+    The sandbox also lets it write to the system temp folder.
+    """
+    from perpetua_tools.cloud_accounts import account_env
+
+    folder = _job_folder(spec)
+    with tempfile.TemporaryDirectory() as scratch:
+        last = Path(scratch) / "last-message.txt"
+        cmd = [
+            "codex", "exec",
+            "--sandbox", "workspace-write",
+            # The user's own Codex settings may allow it. Not a hard block on Windows (see SECURITY.md).
+            "-c", "sandbox_workspace_write.network_access=false",
+            "--skip-git-repo-check",
+            "--ephemeral",
+            "-C", folder,
+            "-o", str(last),
+            "--", getattr(spec, "prompt", ""),
+        ]
+        result = await _run_dangerous_cli_subprocess(spec, cmd, "codex", cwd=folder, env=account_env())
+        if last.is_file():
+            result["output"] = last.read_text(encoding="utf-8", errors="replace").strip()
+    return {**_require_output(result, "codex"), "workdir": folder}
+
+
+async def _agy_account_call(spec: Any) -> dict:
+    """``agy --print`` on the account login, without --dangerously-skip-permissions.
+
+    It still needs PT_ALLOW_DANGEROUS_CLI_WORKERS=1: ``agy --sandbox`` does not limit file
+    writes to the job's folder, and it writes without asking for approval.
     """
     from orchestrator.dangerous_workers import assert_dangerous_cli_worker_allowed
+    from perpetua_tools.cloud_accounts import account_env
 
-    assert_dangerous_cli_worker_allowed("codex")
+    assert_dangerous_cli_worker_allowed("agy")
+
+    folder = _job_folder(spec)
+    cmd = ["agy", "--sandbox", "--disable-slash-commands", "--print", getattr(spec, "prompt", "")]
+    result = await _run_dangerous_cli_subprocess(spec, cmd, "agy", cwd=folder, env=account_env())
+    return {**_require_output(result, "agy"), "workdir": folder}
+
+
+async def _codex_worker(spec: Any) -> dict:
+    """Codex CLI worker: headless and sandboxed, so it needs no dangerous-workers switch."""
+    return await _codex_account_call(spec)
+
+
+async def run_cloud_coder(spec: Any, through: Callable[..., Awaitable[dict]] | None = None) -> dict:
+    """Coding in the cloud on signed-in accounts: wandb, then antigravity, then codex.
+
+    ``through(backend, model, effect)`` runs one attempt; the supervisor uses it so policy and the
+    dispatch guard see the real backend before anything is sent. A choice that is not ready, that
+    policy refuses, or that fails for a sign-in or quota reason is skipped. Any other failure stops
+    the job, because the work may already have been done. Perplexity and Anthropic have no PT
+    worker, so this never spends their keys.
+    """
+    from orchestrator.dispatch_guard import NotSent
+    from perpetua_tools import cloud_accounts
+
+    _refuse_cloud_when_offline("cloud-coder")
+    if (getattr(spec, "metadata", None) or {}).get("privacy_critical"):
+        raise NotSent("privacy_critical jobs are not sent to a cloud coder")
     prompt = getattr(spec, "prompt", "")
-    cmd = [
-        "codex",
-        "--approval-mode", "auto-edit",
-        "--quiet",
-        prompt,
-    ]
-    return await _run_dangerous_cli_subprocess(spec, cmd, "codex")
+    skipped: list[str] = []
+    attempted = False
+
+    async def attempt(backend: str) -> dict:
+        if backend == "wandb":
+            return await cloud_accounts.call_wandb(
+                prompt,
+                max_tokens=int(_get_constraint(spec, "max_tokens", 4096)),
+                timeout=float(_get_constraint(spec, "max_seconds", 300)),
+            )
+        return await (_agy_account_call if backend == "antigravity" else _codex_account_call)(spec)
+
+    for backend in cloud_accounts.ACCOUNT_BACKENDS:
+        ready, reason = await asyncio.to_thread(cloud_accounts.check_backend, backend)
+        if ready:
+            started = False
+
+            async def effect(backend: str = backend) -> dict:
+                nonlocal started
+                started = True
+                return await attempt(backend)
+
+            try:
+                if through is None:
+                    result = await effect()
+                else:
+                    result = await through(
+                        "agy" if backend == "antigravity" else backend,
+                        cloud_accounts.wandb_model() if backend == "wandb" else None,
+                        effect,
+                    )
+                return {**result, "skipped": skipped}
+            except PermissionError as exc:
+                if started:  # the CLI or the system refused, not the policy
+                    raise
+                reason = f"policy refused: {exc}"
+            except NotSent as exc:
+                if not attempted:
+                    raise
+                raise RuntimeError(f"{exc} (after: {'; '.join(skipped)})") from exc
+            except cloud_accounts.CloudUnavailable as exc:
+                attempted, reason = True, str(exc)
+            except cloud_accounts.CliExitError as exc:
+                if not cloud_accounts.is_auth_or_quota_failure(exc, prompt):
+                    raise
+                attempted, reason = True, "sign-in or quota refused"
+        _log.warning("cloud-coder: skipping %s: %s", backend, reason)
+        skipped.append(f"{backend}: {reason}")
+    message = "no cloud account could take the job (" + "; ".join(skipped) + ")"
+    raise (RuntimeError if attempted else NotSent)(message)
+
+
+async def _cloud_coder_worker(spec: Any) -> dict:
+    """``cloud-coder`` outside the supervisor's per-account guard."""
+    return await run_cloud_coder(spec)
 
 
 async def _gemini_worker(spec: Any) -> dict:
@@ -379,16 +549,16 @@ async def _gemini_worker(spec: Any) -> dict:
 async def _agy_worker(spec: Any) -> dict:
     """Antigravity CLI worker — replaces Gemini CLI for non-interactive dispatch.
 
-    Uses ``agy --dangerously-skip-permissions -p <prompt>`` (headless, no gate).
-    stdin=DEVNULL prevents interactive hangs.  Mirrors _gemini_worker patterns;
-    use this when Gemini CLI is offline or unavailable.
+    Requires PT_ALLOW_DANGEROUS_CLI_WORKERS=1 and runs
+    ``agy --dangerously-skip-permissions -p <prompt>`` (headless, no gate).
+    stdin=DEVNULL prevents interactive hangs.
     """
     from orchestrator.dangerous_workers import assert_dangerous_cli_worker_allowed
 
     assert_dangerous_cli_worker_allowed("agy")
     prompt = getattr(spec, "prompt", "")
     cmd = ["agy", "--dangerously-skip-permissions", "-p", prompt]
-    return await _run_dangerous_cli_subprocess(spec, cmd, "agy")
+    return _require_output(await _run_dangerous_cli_subprocess(spec, cmd, "agy"), "agy")
 
 
 async def _ollama_worker(spec: Any) -> dict:
@@ -419,6 +589,9 @@ async def _lmstudio_win_worker(spec: Any) -> dict:
     import os
     import httpx
     import logging
+
+    from orchestrator.connectivity import offline_blocks_url
+    from orchestrator.dispatch_guard import NotSent
 
     _log = logging.getLogger(__name__)
 
@@ -454,6 +627,8 @@ async def _lmstudio_win_worker(spec: Any) -> dict:
     pre_probed = metadata.get("_win_endpoint")
     if pre_probed:
         endpoint = validate_model_endpoint_url(str(pre_probed))
+        if offline_blocks_url(endpoint):
+            raise NotSent("ORAMASYS_OFFLINE=1: the Windows LM Studio host is not local")
         _log.debug(
             "lmstudio-win: using pre-probed endpoint %s",
             redact_endpoint_for_log(endpoint),
@@ -470,6 +645,9 @@ async def _lmstudio_win_worker(spec: Any) -> dict:
                 "LM_STUDIO_WIN_ENDPOINTS is not set. "
                 "Set it to the Windows LM Studio URL, e.g. http://127.0.1.1:1234"
             )
+        candidates = [c for c in candidates if not offline_blocks_url(c)]
+        if not candidates:
+            raise NotSent("ORAMASYS_OFFLINE=1: no Windows LM Studio host is local")
         endpoint = None
         async with httpx.AsyncClient(timeout=5.0) as probe_client:
             for candidate in candidates:
@@ -514,4 +692,5 @@ WORKER_REGISTRY: Dict[str, Callable[[Any], Awaitable[dict]]] = {
     "codex":          _codex_worker,
     "gemini":         _gemini_worker,
     "agy":            _agy_worker,          # Antigravity CLI (replaces Gemini when offline)
+    "cloud-coder":    _cloud_coder_worker,  # signed-in cloud accounts, in order
 }

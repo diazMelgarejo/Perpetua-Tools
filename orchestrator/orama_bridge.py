@@ -8,7 +8,9 @@ import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+from orchestrator.connectivity import offline_blocks_url
 from orchestrator.control_plane_auth import auth_headers
+from orchestrator.dispatch_guard import NotSent
 from utils.egress_telemetry import EgressEvent, classify_deny_reason, emit
 
 log = logging.getLogger("orchestrator.orama_bridge")
@@ -159,6 +161,8 @@ def _dispatch_oramasys_http(url: str, payload: Dict[str, Any], timeout: float) -
     policy decisions for the same URL. Returns the raw, not-yet-raised
     response object; callers call ``response.raise_for_status()`` themselves.
     """
+    if offline_blocks_url(url):
+        raise NotSent("offline mode: oramasys request not sent (ORAMASYS_OFFLINE=1)")
     parsed = urlparse(url)
     hostname = parsed.hostname or ""
     port = parsed.port or (443 if parsed.scheme == "https" else 80)

@@ -6,6 +6,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,6 +58,17 @@ def _functions(names: tuple[str, ...]) -> str:
     return "\n".join(chunks)
 
 
+def _bash_makes_symlinks(directory: Path) -> bool:
+    """Probe whether ``ln -s`` makes a real link (Git Bash copies without the symlink right)."""
+    probe = directory / "probe"
+    probe.mkdir()
+    (probe / "target").write_text("x", encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", "ln -s target link && test -L link"], cwd=probe, check=False
+    )
+    return result.returncode == 0 and (probe / "link").is_symlink()
+
+
 def test_publish_on_default_path_links_each_name(tmp_path: Path) -> None:
     """Verify publish on default path links each name."""
     bind = tmp_path / "bin"
@@ -89,10 +102,15 @@ def test_publish_on_default_path_links_each_name(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+    symlinks = _bash_makes_symlinks(tmp_path)
     for name, target in targets.items():
         link = bind / name
-        assert link.is_symlink()
-        assert link.resolve() == target.resolve()
+        assert link.read_text(encoding="utf-8") == name
+        if symlinks:
+            assert link.is_symlink()
+            assert link.resolve() == target.resolve()
+    if not symlinks:
+        pytest.skip("ln -s copies here (no symlink right); publish and version checks passed")
 
 
 def _stub(directory: Path, name: str, body: str) -> None:

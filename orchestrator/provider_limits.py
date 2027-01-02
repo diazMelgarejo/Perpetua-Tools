@@ -664,6 +664,10 @@ def _default_fetch(url: str, timeout: float) -> str:
     """GET a public page. https only, no credentials, bounded size."""
     if not url.startswith("https://"):
         raise ValueError("only https urls are fetched")
+    from orchestrator.connectivity import offline_blocks_url
+
+    if offline_blocks_url(url):
+        raise OSError("offline mode: page not fetched (ORAMASYS_OFFLINE=1)")
     req = urllib.request.Request(url, headers={"User-Agent": "provider-limits-verifier/1", "Accept": "text/html,*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read(_MAX_PAGE_BYTES).decode("utf-8", errors="replace")

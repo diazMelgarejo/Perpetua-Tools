@@ -1,8 +1,8 @@
 name: Episodic append-only integrity
 
 on:
+  # Any base: a stacked pull request targets its parent branch, and needs the same checks.
   pull_request:
-    branches: [main]
   merge_group:
     types: [checks_requested]
   push:

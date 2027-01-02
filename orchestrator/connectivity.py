@@ -14,6 +14,10 @@ from urllib.parse import urlsplit as _urlsplit
 
 import httpx
 
+from orchestrator.frugality_router import is_offline_mode
+
+_OFFLINE_ERROR = "offline mode: probe not sent (ORAMASYS_OFFLINE=1)"
+
 # Whole-fan-out deadline for /health. The Portal calls /health with a 3 s
 # timeout, so every stage of the request must fit well inside that.
 _HEALTH_DEADLINE_S = 1.5
@@ -26,13 +30,40 @@ def _probe(url: str, timeout: float = 2.5) -> Dict[str, Any]:
     Routes through the Layer-2 pinned transport. Do not use this for local
     model servers (Ollama/LM Studio/MLX) -- loopback/RFC1918 targets are
     denied by design here; use ``_probe_local`` for those instead.
+    Offline mode answers without a request.
     """
+    if is_offline_mode():
+        return _offline_result(url)
     from utils.ssrf_pinned_adapter import ssrf_request
     try:
         r = ssrf_request("GET", url, timeout=timeout)
         return {"ok": r.status_code < 400, "status_code": r.status_code, "url": url}
     except Exception as exc:
         return {"ok": False, "status_code": None, "url": url, "error": str(exc)}
+
+
+def _offline_result(url: str) -> Dict[str, Any]:
+    """Failed-probe result for a probe that offline mode did not send."""
+    return {"ok": False, "status_code": None, "url": url, "error": _OFFLINE_ERROR}
+
+
+def _is_local_url(url: str) -> bool:
+    """True for a loopback or private-address base URL, by the tier-1 router's rule."""
+    from utils.model_endpoint_url import (
+        ModelEndpointPolicyError,
+        validate_model_endpoint_url,
+    )
+
+    try:
+        validate_model_endpoint_url(url, allow_public=False)
+    except ModelEndpointPolicyError:
+        return False
+    return True
+
+
+def offline_blocks_url(url: str) -> bool:
+    """True when ORAMASYS_OFFLINE=1 and ``url`` is not local, so nothing may be sent to it."""
+    return is_offline_mode() and not _is_local_url(url)
 
 
 def _is_localhost_url(url: str) -> bool:
@@ -71,7 +102,10 @@ def _probe_local(url: str, timeout: float = _LOCAL_PROBE_TIMEOUT_S) -> Dict[str,
 
     ``localhost`` URLs are forced onto IPv4 at the transport level (see
     ``_local_get``); the URL itself is passed through unchanged.
+    Offline mode does not contact a non-local host, whatever the policy allows.
     """
+    if offline_blocks_url(url):
+        return _offline_result(url)
     from utils.model_endpoint_url import ModelEndpointPolicyError, validate_model_endpoint_url
     try:
         validate_model_endpoint_url(url)
@@ -129,6 +163,9 @@ def endpoint_online(base: str, backend: str, model_id: str = "", ttl: float = _E
     Never raises; a failed probe simply reports offline.
     """
     cloud = backend in _CLOUD_BACKENDS
+    # Before the cache, so neither mode reads or writes the other's answer.
+    if is_offline_mode() and (cloud or not _is_local_url(base)):
+        return False
     key = (base, backend)
     now = _time.monotonic()
     with _endpoint_lock:
@@ -319,6 +356,8 @@ def backend_health_map(
     ``_HEALTH_DEADLINE_S``; a probe still running then is reported ``ok: False``
     with a timeout error. The three cloud probes are cached (see
     ``_cloud_acquire``); local probes are always live and run on their own pool.
+    In offline mode the cloud entries are answered without a request and without
+    touching the cache.
     """
     # check_* are resolved at call time so tests can monkeypatch them.
     local_specs: Dict[str, Tuple[Callable[[], Dict[str, Any]], str]] = {
@@ -336,7 +375,10 @@ def backend_health_map(
 
     ready: Dict[str, Dict[str, Any]] = {}
     cloud_futs: Dict[str, "_futures.Future[Dict[str, Any]]"] = {}
-    for name, (fn, _u) in cloud_specs.items():
+    for name, (fn, url) in cloud_specs.items():
+        if is_offline_mode():
+            ready[name] = _offline_result(url)
+            continue
         cached, fut, leader = _cloud_acquire(name)
         if cached is not None:
             ready[name] = cached

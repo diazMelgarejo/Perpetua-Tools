@@ -27,10 +27,15 @@ def test_dangerous_cli_disabled(monkeypatch, value: str) -> None:
     assert dangerous_cli_workers_enabled() is False
 
 
-def test_assert_blocks_codex_by_default(monkeypatch) -> None:
+def test_assert_blocks_gemini_by_default(monkeypatch) -> None:
     monkeypatch.delenv("PT_ALLOW_DANGEROUS_CLI_WORKERS", raising=False)
     with pytest.raises(RuntimeError, match="PT_ALLOW_DANGEROUS_CLI_WORKERS"):
-        assert_dangerous_cli_worker_allowed("codex")
+        assert_dangerous_cli_worker_allowed("gemini")
+
+
+def test_sandboxed_codex_needs_no_switch(monkeypatch) -> None:
+    monkeypatch.delenv("PT_ALLOW_DANGEROUS_CLI_WORKERS", raising=False)
+    assert_dangerous_cli_worker_allowed("codex")
 
 
 def test_assert_allows_ollama_without_flag(monkeypatch) -> None:

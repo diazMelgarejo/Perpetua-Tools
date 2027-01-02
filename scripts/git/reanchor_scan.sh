@@ -46,7 +46,7 @@ else
   echo "  FAIL: no gtimeout/timeout binary available — refusing an unbounded git fetch — scan aborted"
   exit 3
 fi
-MAIN=$(git rev-parse "$MAINREF") || { echo "  no $MAINREF"; exit 0; }
+MAIN=$(git rev-parse "$MAINREF") || { echo "  no $MAINREF"; exit 3; }
 ROOT=$(git rev-list --max-parents=0 "$MAIN" | tail -1)
 git log "$MAIN" --format='%H %T' > "$TREES"
 echo "  main=${MAIN:0:9}  root=${ROOT:0:9}"

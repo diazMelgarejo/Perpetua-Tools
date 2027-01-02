@@ -28,6 +28,27 @@ _TIER_HOSTS: dict[str, frozenset[str]] = {
 }
 
 
+def _refuse_remote_override_offline(url: str) -> None:
+    """Second check behind the router: offline, a forced URL must be local."""
+    # Imported here: frugality_router imports this module when it loads.
+    from orchestrator.frugality_router import FrugalityPolicyError, is_offline_mode
+
+    if not is_offline_mode():
+        return
+    from utils.model_endpoint_url import (
+        ModelEndpointPolicyError,
+        validate_model_endpoint_url,
+    )
+
+    try:
+        validate_model_endpoint_url(url, allow_public=False)
+    except ModelEndpointPolicyError as exc:
+        # Not PolicyUnavailable: the router reads that as "try the next tier".
+        raise FrugalityPolicyError(
+            "ORAMASYS_OFFLINE=1 rejects non-local tier-1 backend override"
+        ) from exc
+
+
 def resolve_backend_for_spec(registry: BackendRegistry, spec: dict) -> Backend:
     """Resolve a launch spec to a concrete Backend.
     Honors spec['base_url_override'] for caller-forced direct-IP selection.
@@ -35,6 +56,7 @@ def resolve_backend_for_spec(registry: BackendRegistry, spec: dict) -> Backend:
     """
     override = spec.get("base_url_override")
     if override:
+        _refuse_remote_override_offline(str(override))
         for b in registry.all():
             if b.base_url == override:
                 resolved = b

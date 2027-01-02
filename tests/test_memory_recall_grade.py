@@ -188,14 +188,14 @@ def test_rows_carry_expected_digest(tmp_path: Path) -> None:
     case = tmp_path / "001-fixture"
     case.mkdir()
     body = "path: a\nfact: current\nstale: old\n"
-    (case / "expected.md").write_text(body)
+    (case / "expected.md").write_bytes(body.encode())  # the digest is over file bytes
     (case / "input.md").write_text("query")
     digest = hashlib.sha256(body.encode()).hexdigest()
     search = lambda query: [("a", "current")]
     assert grade.grade_case(search, case)["expected_sha256"] == digest
     rows = grade.utilization_rows(search, [case])
     assert rows and all(row["expected_sha256"] == digest for row in rows)
-    (case / "expected.md").write_text(body + "held_out: no\n")
+    (case / "expected.md").write_bytes((body + "held_out: no\n").encode())
     assert grade.grade_case(search, case)["expected_sha256"] != digest
 
 

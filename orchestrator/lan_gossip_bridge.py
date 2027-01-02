@@ -18,6 +18,7 @@ from typing import Any, Optional
 
 import httpx
 
+from orchestrator.connectivity import offline_blocks_url
 from orchestrator.coordination.topology_hygiene import sanitize_gossip_tail_events
 from orchestrator.gossip_bus import EventType, GossipBus, resolve_gossip_db_path
 
@@ -46,6 +47,10 @@ class LanGossipBridge:
         )
         self.peers = peers or _load_peers()
         self.timeout = timeout
+
+    def _sendable_peers(self) -> list[str]:
+        """The configured peers, without any non-local one in offline mode."""
+        return [peer for peer in self.peers if not offline_blocks_url(peer)]
 
     # ------------------------------------------------------------------
     # Local pass-through
@@ -110,7 +115,8 @@ class LanGossipBridge:
         self, event_type: EventType, payload: dict, event_uuid: str
     ) -> None:
         """Forward an event that is already stored locally. Does not insert again."""
-        if not self.peers or not event_uuid:
+        peers = self._sendable_peers()
+        if not peers or not event_uuid:
             return
         event_value = getattr(event_type, "value", event_type)
         headers = _gossip_auth_headers()
@@ -130,10 +136,10 @@ class LanGossipBridge:
                     },
                     headers=headers,
                 )
-                for peer in self.peers
+                for peer in peers
             ]
             results = await asyncio.gather(*tasks, return_exceptions=True)
-        for peer, result in zip(self.peers, results):
+        for peer, result in zip(peers, results):
             if isinstance(result, Exception):
                 logger.debug("LAN gossip emit to peer %s failed: %r", peer, result)
 
@@ -147,7 +153,8 @@ class LanGossipBridge:
         """
         raw_local_events = await self.local.tail(limit=limit, event_type=event_type)
         local_events = sanitize_gossip_tail_events(raw_local_events)
-        if not self.peers:
+        peers = self._sendable_peers()
+        if not peers:
             return local_events
 
         # A withheld local row still owns its UUID.
@@ -168,11 +175,11 @@ class LanGossipBridge:
                     params=params,
                     headers=headers,
                 )
-                for peer in self.peers
+                for peer in peers
             ]
             results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        for peer, result in zip(self.peers, results):
+        for peer, result in zip(peers, results):
             if isinstance(result, Exception):
                 logger.debug("LAN gossip tail from peer %s failed: %r", peer, result)
                 continue

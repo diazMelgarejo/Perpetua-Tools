@@ -29,13 +29,11 @@ Windows via pywin32's ``win32security.SetNamedSecurityInfo``, with an
 docs/next/2026-07-24-plan-windows-acl-alphaclaw-tls-proxy.md for the full
 design and threat model.
 
-**Not yet independently verified on real Windows hardware** (2026-07-24):
-this was implemented and unit-tested (mocked win32security) without a
-Windows machine available this session. Before trusting this in
-production, verify on an actual Windows box -- both the current RTX 3080
-Windows machine and the incoming RTX 5080 replacement -- per the plan
-doc's §5.2 manual verification steps and its provenance note on
-``PROTECTED_DACL_SECURITY_INFORMATION`` availability.
+**Partly verified on real Windows** (2026-12-25, one Windows 11 machine,
+local NTFS, pywin32 path): the resulting DACLs, inheritance stripping and
+propagation to child files and folders. Not verified there: access attempts
+by another account, the ``icacls`` fallback, and the plan doc's §5.2 manual
+steps on the target GPU machines.
 
 Companion plan (full design, deferred): orama-system
 docs/v2/49-peer-mesh-auth-tls-v2-plan.md. This module implements plan
@@ -172,6 +170,10 @@ def _secure_path_win32(path: Path, is_directory: bool) -> None:
     with inheritance stripped (PROTECTED_DACL): everyone else is denied
     implicitly.
 
+    A directory's ACEs must be object/container inheritable: setting the DACL
+    re-propagates it to existing children, and with nothing to inherit they end
+    up with an empty DACL that denies everyone, this process included.
+
     Uses SetNamedSecurityInfo rather than the deprecated SetFileSecurity --
     Microsoft's own API docs mark SetFileSecurity obsolete and direct
     callers to SetNamedSecurityInfo instead:
@@ -187,15 +189,23 @@ def _secure_path_win32(path: Path, is_directory: bool) -> None:
     if is_directory:
         access_mask |= con.FILE_DELETE_CHILD
 
-    dacl.AddAccessAllowedAce(win32security.ACL_REVISION, access_mask, owner_sid)
-    dacl.AddAccessAllowedAce(win32security.ACL_REVISION, access_mask, admins_sid)
+    for sid in (owner_sid, admins_sid):
+        if is_directory:
+            dacl.AddAccessAllowedAceEx(
+                win32security.ACL_REVISION,
+                con.OBJECT_INHERIT_ACE | con.CONTAINER_INHERIT_ACE,
+                access_mask,
+                sid,
+            )
+        else:
+            dacl.AddAccessAllowedAce(win32security.ACL_REVISION, access_mask, sid)
 
     # Set only the DACL; leave owner/group/SACL alone. PROTECTED_DACL_
     # SECURITY_INFORMATION additionally strips inherited ACEs instead of
     # merging with them -- only applied if this pywin32 build exposes the
-    # constant. NOT independently verified on real Windows hardware this
-    # session -- see the module docstring and the plan doc's provenance
-    # note before relying on inheritance actually being stripped.
+    # constant. Verified on Windows 11 with pywin32: the DACL comes back
+    # protected and without the parent's ACEs. A child's own explicit ACEs
+    # are left as they are.
     security_info = win32security.DACL_SECURITY_INFORMATION
     if hasattr(win32security, "PROTECTED_DACL_SECURITY_INFORMATION"):
         security_info |= win32security.PROTECTED_DACL_SECURITY_INFORMATION
@@ -315,8 +325,7 @@ def _store_pinned_fingerprint(fingerprint: str, cert_dir: Optional[Path] = None)
     # a no-op on Windows and misleading to a reader), then apply the
     # cross-platform restriction immediately after. A write-then-restrict
     # sequence leaves a real (if narrow) TOCTOU window on multi-user
-    # systems -- see _secure_path_win32's docstring and the module
-    # docstring's note on this being unverified on real Windows hardware.
+    # systems -- see _secure_path_win32's docstring.
     # O_CREAT|O_TRUNC so this still works whether the file is new or being
     # overwritten.
     fd = os.open(str(store), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
@@ -591,8 +600,7 @@ class AlphaClawTlsProxy:
         # restriction immediately after, in a finally so it still runs if
         # the write itself fails. This leaves a narrow TOCTOU window on
         # multi-user systems between creation and the restriction landing
-        # -- see _secure_path_win32's docstring and the module docstring's
-        # note on this being unverified on real Windows hardware.
+        # -- see _secure_path_win32's docstring.
         fd = os.open(str(key_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
         try:
             with os.fdopen(fd, "wb") as f:

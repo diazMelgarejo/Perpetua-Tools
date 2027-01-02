@@ -14,6 +14,11 @@
 
 set -euo pipefail
 
+if [[ "${ORAMASYS_OFFLINE:-}" == "1" ]]; then
+  printf '{"jsonrpc":"2.0","error":{"code":-32000,"message":"ORAMASYS_OFFLINE=1: Exa is a cloud service, not starting"},"id":null}\n' >&2
+  exit 1
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOCKET_PATH="${HOME}/.openclaw/run/exa-mcp.sock"
 PID_PATH="${HOME}/.openclaw/run/exa-mcp.pid"

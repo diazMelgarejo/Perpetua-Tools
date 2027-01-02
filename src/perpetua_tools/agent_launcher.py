@@ -44,6 +44,8 @@ from utils.model_endpoint_url import (
     validate_model_endpoint_url,
 )
 from orchestrator.backend_resolver import resolve_backend_for_spec
+from orchestrator.frugality_router import is_offline_mode
+from perpetua_tools import cloud_accounts
 from orchestrator.legacy_model_names import canonical_model_name
 from orchestrator.startup_intelligence import (
     StartupScenario,
@@ -1004,9 +1006,11 @@ def _build_routing_state(
     Agent assignment happens here — only after hardware is confirmed and
     actual model names have been queried from live backends.
 
-    Cloud fallback: when all local backends are offline and PERPLEXITY_API_KEY
-    is set, the coder is routed to the Perplexity API instead of leaving a
-    'mac-degraded' dead-end pointing at an unreachable URL.
+    Cloud fallback: when all local backends are offline, the coder goes to the
+    first of: W&B Inference, the Antigravity account, the Codex account, then
+    Perplexity or Anthropic by API key, instead of leaving a 'mac-degraded'
+    dead-end pointing at an unreachable URL. Antigravity is skipped unless
+    PT_ALLOW_DANGEROUS_CLI_WORKERS=1. ORAMASYS_OFFLINE=1 disables all.
     """
     def _first(key: str, fallback: str) -> str:
         """Return the first model in *key*'s bucket, else *fallback*."""
@@ -1068,11 +1072,24 @@ def _build_routing_state(
     coder_platform = "win" if coder_backend.startswith("windows-") else "mac"
 
     # ── Cloud fallback ───────────────────────────────────────────────────────
-    # When all local backends are offline (coder_backend == "mac-degraded") and
-    # a cloud API key is configured, route to the cloud instead of a dead URL.
+    # When all local backends are offline (coder_backend == "mac-degraded"),
+    # route to the cloud instead of a dead URL: signed-in accounts first, then
+    # the services that use up API keys.
+    _cloud_allowed = coder_backend == "mac-degraded" and not is_offline_mode()
+    _account = cloud_accounts.select_account_backend() if _cloud_allowed else None
     _perplexity_key = os.getenv("PERPLEXITY_API_KEY", "")
     _anthropic_key  = os.getenv("ANTHROPIC_API_KEY", "")
-    if coder_backend == "mac-degraded" and (_perplexity_key or _anthropic_key):
+    if _account:
+        coder_backend = _account
+        coder_platform = "cloud"
+        if _account == "wandb":
+            coder_endpoint = cloud_accounts.WANDB_BASE_URL
+            coder_model    = cloud_accounts.wandb_model()
+        else:
+            coder_endpoint = ""  # a local CLI, not an HTTP endpoint
+            coder_model    = "provider-default"
+        print(f"[agent_launcher] ☁  all local backends offline — routing coder to the {_account} account")
+    elif _cloud_allowed and (_perplexity_key or _anthropic_key):
         if _perplexity_key and not _perplexity_key.startswith("your_"):
             coder_endpoint = "https://api.perplexity.ai"
             coder_model    = os.getenv("PERPLEXITY_CODER_MODEL", os.getenv("CLOUD_CODER_MODEL", "sonar-reasoning-pro"))
@@ -1095,7 +1112,7 @@ def _build_routing_state(
             raise
 
     _scenario = scenario or classify_scenario(mac_ok, mac_lms_ok, win_ok, lms_ok,
-                                               cloud_ok=coder_backend in ("perplexity", "anthropic"))
+                                               cloud_ok=coder_platform == "cloud")
 
     return {
         "manager_endpoint":      manager_endpoint,
@@ -1272,7 +1289,9 @@ async def initialize_environment() -> dict:
     fleet_mode = classify_fleet_mode(_peers_reachable, _cross_reachable)
     print(f"[agent_launcher] ✓  fleet mode: {fleet_mode.value}")
 
-    return _build_routing_state(
+    # A thread, because the cloud sign-in checks run commands.
+    return await asyncio.to_thread(
+        _build_routing_state,
         mac_ok, mac_lms_ok, win_ok, lms_ok, local_models, mac_lms_is_local, local_ips,
         manager_affinity_alert=manager_affinity_alert,
         scenario=scenario,

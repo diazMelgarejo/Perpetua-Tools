@@ -68,6 +68,7 @@ _IP_RE = re.compile(
 
 
 def _is_private(ip_str: str) -> bool:
+    """Return True when the string is an address inside an RFC1918 range; anything unparseable is False."""
     try:
         addr = ipaddress.ip_address(ip_str)
     except ValueError:
@@ -123,7 +124,8 @@ def _build_mapping(hosts: List[str], cidrs: List[str]) -> Dict[str, str]:
 
 
 def _should_process(path: Path) -> bool:
-    rel = str(path)
+    """Return False for paths holding a skip-list fragment or ending in a skipped suffix."""
+    rel = path.as_posix()  # the skip lists use "/", on Windows too
     for part in _SKIP_PATH_PARTS:
         if part in rel:
             return False
@@ -133,7 +135,9 @@ def _should_process(path: Path) -> bool:
 
 
 def _replace_in_text(text: str, mapping: Dict[str, str]) -> str:
+    """Swap every address or CIDR that has a mapping; leave all other text as it is."""
     def repl(match: re.Match) -> str:
+        """Return the mapping for one match, looking up a CIDR by its full ``address/prefix`` text."""
         original = match.group(0)
         ip = match.group("ip")
         prefix = match.group("prefix")
@@ -146,6 +150,7 @@ def _replace_in_text(text: str, mapping: Dict[str, str]) -> str:
 
 
 def _collect_private_ips(text: str) -> Tuple[List[str], List[str]]:
+    """Return the private hosts and CIDRs in the text; each CIDR's address is also listed as a host."""
     hosts: List[str] = []
     cidrs: List[str] = []
     for match in _IP_RE.finditer(text):
@@ -163,6 +168,7 @@ def _collect_private_ips(text: str) -> Tuple[List[str], List[str]]:
 
 
 def main(argv: List[str] | None = None) -> int:
+    """Map private addresses to loopback across all chosen files, writing them only with ``--apply``."""
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(

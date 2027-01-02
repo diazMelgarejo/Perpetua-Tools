@@ -78,7 +78,7 @@ def needs_rebuild() -> bool:
     for path in _memory_files():
         if path.stat().st_mtime > index_mtime:
             return True
-        current.add(str(path.relative_to(MEMORY_DIR)))
+        current.add(path.relative_to(MEMORY_DIR).as_posix())
     try:
         with sqlite3.connect(INDEX_PATH) as conn:
             if conn.execute("PRAGMA user_version").fetchone()[0] != INDEX_VERSION:
@@ -190,7 +190,7 @@ def build_index() -> int:
                             try:
                                 for content in [preamble, *lesson_texts]:
                                     conn.execute("INSERT INTO memories VALUES (?, ?)",
-                                                 (str(path.relative_to(MEMORY_DIR)), content))
+                                                 (path.relative_to(MEMORY_DIR).as_posix(), content))
                             except BaseException as insert_error:
                                 try:
                                     conn.execute("ROLLBACK TO SAVEPOINT lesson_file")
@@ -215,7 +215,7 @@ def build_index() -> int:
                 )
                 conn.execute(
                     "INSERT INTO memories VALUES (?, ?)",
-                    (str(path.relative_to(MEMORY_DIR)), content),
+                    (path.relative_to(MEMORY_DIR).as_posix(), content),
                 )
                 indexed += 1
             except Exception as exc:
@@ -516,7 +516,7 @@ def main():
         return
     print(f"Results for: '{query}'  [mode: {mode}]\n")
     for filename, snippet in results:
-        print(f"  {filename}\n  {snippet}\n")
+        print(f"  {Path(filename).as_posix()}\n  {snippet}\n")
 
 
 if __name__ == "__main__":

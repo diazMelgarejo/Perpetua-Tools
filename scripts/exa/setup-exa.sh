@@ -9,6 +9,12 @@
 
 set -euo pipefail
 
+# Offline, only the local daemon controls run.
+if [[ "${ORAMASYS_OFFLINE:-}" == "1" && "${1:-}" != "stop" && "${1:-}" != "restart" ]]; then
+  echo "ERROR: ORAMASYS_OFFLINE=1: Exa is a cloud service; only 'stop' and 'restart' run offline." >&2
+  exit 1
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESKTOP_CFG="${HOME}/Library/Application Support/Claude/claude_desktop_config.json"
 MCP_WRAPPER="${SCRIPT_DIR}/exa-mcp-wrapper.sh"

@@ -18,6 +18,7 @@ GUARD_SYNC_EXECUTABLES=(
   check_commit_message_claims.sh
   check_commit_message_claims.py
   find_stranded_work.sh
+  reanchor_scan.sh
   ensure_hooks_installed.sh
   install-local-hooks.sh
   ensure_shell_hooks.sh
@@ -118,6 +119,7 @@ GUARD_SYNC_TESTS=(
   test_check_bash32_compat_lexer.py
   test_ensure_shell_hooks.py
   test_legacy_bash32_scripts.py
+  test_markdown_lint_snapshot.py
 )
 
 # Compatibility view for callers that address the legacy scripts/git-relative

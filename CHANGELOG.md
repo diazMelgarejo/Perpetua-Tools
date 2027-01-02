@@ -10,6 +10,34 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased] — v1.1 closure: cloud order, offline and subagent cost reports
+
+- Coding tasks with every local backend down now try W&B Inference, then the signed-in
+  Antigravity account, then the signed-in Codex account (sandboxed: it writes to the job folder
+  and the system temp folder, with network turned off for its commands, which on Windows is not a
+  hard block), and only then the services that use up API keys (Perplexity, then Anthropic). A
+  missing, expired or refused sign-in moves on to the next choice.
+- A coder job submitted to the supervisor with no backend or model named moves to those
+  accounts when a live probe finds the local coders down (never offline or
+  `privacy_critical`). Policy and the dispatch guard judge the real account. W&B is not wired
+  into the OpenClaw gateway, whose calls would skip the spend guard.
+- Antigravity runs only with `PT_ALLOW_DANGEROUS_CLI_WORKERS=1`, because its sandbox does not
+  limit file writes. Without it, Antigravity is skipped and the order goes on to Codex.
+- Codex and Antigravity work in `metadata.workdir` when given, refuse unsafe folders, and fail
+  when they return nothing.
+- `ORAMASYS_OFFLINE=1` blocks all of those cloud calls before anything is sent. It also covers the
+  provider pipeline, health probes, the orama bridge, memory embeddings, LAN peers and model servers
+  whose address is not loopback or private, gateway downloads, the provider-limits check and the
+  Codex fallback in `scripts/spawn_agents.py`. The `scripts/exa/` scripts stop with a message and a
+  non-zero exit. A `.local` host name counts as not local, so use a private address offline.
+- `scripts/spawn_agents.py` starts Codex with `exec --sandbox workspace-write`: current Codex
+  rejects the old `--full-auto` option.
+- Added subagent cost reporting, off unless `PT_SUBAGENT_REPORTING=1`:
+  `POST /v1/subagents/calls` and `GET /v1/subagents/{parent_id}/summary`, behind the same
+  control-plane sign-in as `/v1/jobs`. Reports are estimates and do not change the budget.
+  With the same flag, PT also reports its own supervisor workers and pipeline stages.
+- Router traces, still opt-in, now record estimated tokens and cost and rotate every 7 days.
+
 ## [Unreleased] — Portable Sites prompt contract
 
 - Added an independent v1 JavaScript prompt contract and owner-scoped D1/SQLite store with

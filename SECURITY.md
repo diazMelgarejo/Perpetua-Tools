@@ -55,6 +55,7 @@ verification gate, and an operator recovery path.
 ## Credential and Artifact Hygiene
 
 ### No Secrets in Source
+
 API keys, OAuth tokens, private keys, service-account files, and credentials must
 never be committed. Commit `.env.example`; never commit `.env`.
 
@@ -64,14 +65,17 @@ patterns (OpenAI `sk-`, Anthropic `sk-ant-`, GitHub `ghp_`/`github_pat_`, Google
 in pre-commit and CI. A match fails the gate.
 
 ### Secure Storage
+
 Runtime secrets live in the OS keychain, not in source, settings, or logs. Use the
 `openclaw-add-secret` skill (macOS Keychain) to store and propagate endpoint keys;
 the gateway Bearer token is never copied into tracked files. Do not store secrets in:
+
 - source files
 - config/settings JSON or `package.json`
 - logs, captures, or UI artifacts
 
 ### Local Environments
+
 Local development reads secrets from `.env`, which is git-ignored. `.env.example`
 documents the required keys with empty values and is the only env file committed.
 
@@ -92,6 +96,7 @@ before September 2026. Treat these as operational deadlines for every active
 Gemini account.
 
 ### Control Plane and MCP Tokens
+
 Control-plane tokens, OmniRoute tokens, MCP bearer headers, and local gateway
 tokens are runtime secrets. Keep them in git-ignored local config, OS/editor
 secret storage, or process environment only. Do not copy bearer headers into
@@ -100,16 +105,30 @@ Model-status and discovery probes must not forward control-plane bearer tokens t
 LM Studio, Ollama, discovered LAN hosts, or public model endpoints.
 
 ### MCP and Worker Least Privilege
+
 AlphaClaw MCP defaults to the readonly profile. Elevated or mutating tools require
 explicit operator opt-in through `ALPHACLAW_MCP_PROFILE=elevated`,
 `ALPHACLAW_MCP_ENABLE_PROCESS_TOOLS=1`, or
 `ALPHACLAW_MCP_ENABLE_MUTATING_TOOLS=1`.
 
-Subprocess worker backends that can run local CLI agents remain disabled unless
-`PT_ALLOW_DANGEROUS_CLI_WORKERS=1` is set. Do not enable dangerous workers from
+The `gemini` and `agy` workers remain disabled unless
+`PT_ALLOW_DANGEROUS_CLI_WORKERS=1` is set. This covers every `agy` run, including
+Antigravity inside `cloud-coder` and its selection by the launcher: `agy --sandbox`
+does not limit file writes, and it writes outside the job's folder without approval.
+Without the switch Antigravity is skipped before any sign-in check. With it,
+`cloud-coder` passes `--sandbox` without `--dangerously-skip-permissions`, which does
+not contain the run; the `agy` worker passes `--dangerously-skip-permissions`.
+The `codex` worker does not need the switch: its sandbox allows writes in the job's
+folder and the system temp folder, and network access is turned off
+for its commands. On Windows with the `unelevated` Codex sandbox that is not a hard block:
+a program that ignores the proxy settings still gets out. Codex can also read other files
+your account can read, so do not rely on this sandbox to protect a provider key.
+The folder is `metadata.workdir`; home, the folders
+above it, roots, OS folders and dot-folders under home are refused. Do not enable dangerous workers from
 tracked examples, default config, screenshots, or docs snippets.
 
 ### Model Discovery and LAN Egress
+
 Production code defaults to loopback. Real LAN IPs live only in git-ignored
 local env files or runtime discovery state. Discovery must not persist a newly
 observed LM Studio, Ollama, or public model endpoint until the operator has
@@ -120,12 +139,14 @@ model-list, and health probes to LM Studio, Ollama, discovered LAN endpoints, or
 public model APIs.
 
 ### Memory and Prompt Artifacts
+
 Prompts, worker results, memory rows, logs, traces, screenshots, recordings, and
 browser captures may contain secrets or private data. Redact before persistence
 when possible, keep raw artifacts in git-ignored runtime paths only, and attach
 raw evidence only to private tickets after review.
 
 ### Dependency Integrity
+
 Lockfiles are security surfaces. When Dependabot names a lockfile, fix the
 dependency resolution in that exact lockfile and package-manager root. For pnpm
 11, security overrides belong in `pnpm-workspace.yaml`, not ignored
@@ -135,17 +156,20 @@ Run the package's build/test target after any lockfile refresh. For
 `packages/alphaclaw-mcp`, `npm test` is the minimum gate.
 
 ### Artifact Protection
+
 Generated logs, databases, recordings, browser traces, screenshots, hook logs
 (`.claude/hooks/.logs/`), and UI-capture artifacts are git-ignored. If an artifact is
 needed for debugging, redact it first and attach it to the private ticket only.
 
 ### No Workstation Paths
+
 Tracked files (docs included) must use repo-relative references
 (`"$(git rev-parse --show-toplevel)"`, `~`, `$REPO_ROOT`) — never a literal
 `/Users/<name>/…` path. `repo_hygiene.py` blocks absolute workstation paths so they
 cannot doxx the owner in this public repo.
 
 ## If a Secret Is Committed
+
 1. Generate and deploy a replacement credential first.
 2. Verify the replacement works.
 3. Disable or revoke the exposed credential.
@@ -233,6 +257,7 @@ branch, so the lessons and the code they describe travel together and land
 in `main` in the same commit when that PR merges.
 
 **The correct sequence, always:**
+
 1. Determine which branch the action being reflected on actually lives on —
    the current working branch for in-progress work, or the branch a PR
    merged from if reflecting after the fact.
