@@ -1,7 +1,7 @@
 /**
  * packages/local-agents/tests/client.test.js
  *
- * Unit tests for packages/local-agents/src/client.js and packages/local-agents/src/orchestrator.js
+ * Unit tests for packages/local-agents/src/client.ts and packages/local-agents/src/orchestrator.ts
  *
  * These tests run fully offline — no actual Ollama / LM Studio connection needed.
  * Network calls are intercepted via monkey-patching http.request.
@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import http from "http";
+import os from "os";
 import { EventEmitter } from "events";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -52,25 +53,46 @@ function mockHttpError(message) {
 
 describe("LocalAgentClient — module structure", () => {
   it("exports expected symbols", async () => {
-    const mod = await import("../src/client.js");
+    const mod = await import("../src/client.ts");
     expect(typeof mod.LocalAgentClient).toBe("function");
     expect(typeof mod.OllamaClient).toBe("function");
     expect(typeof mod.LMStudioClient).toBe("function");
     expect(typeof mod.firstCsvValue).toBe("function");
     expect(typeof mod.askLocalAgentAboutCode).toBe("function");
     expect(typeof mod.proposeCodeEdit).toBe("function");
-    expect(mod.DEFAULTS.ollama.baseUrl).toBe("http://127.0.0.1:11435");
-    expect(mod.DEFAULTS.lmstudio.baseUrl).toBe("http://127.0.0.1:1234");
+  });
+
+  // The IPv4 loopback address itself: the name can lead to another program on IPv6.
+  it.each([
+    ["the address of the internal IPv4 interface", true, "192.0.2.7"],
+    ["localhost where the system reports no IPv4 one", false, "localhost"],
+  ])("DEFAULTS point at %s", async (_name, hasIPv4, expected) => {
+    const names = ["OLLAMA_BASE_URL", "LMSTUDIO_BASE_URL", "LM_STUDIO_WIN_ENDPOINTS", "LM_STUDIO_WIN_ENDPOINT"];
+    for (const name of names) vi.stubEnv(name, "");
+    const lo = [{ address: "2001:db8::7", family: "IPv6", internal: true }];
+    if (hasIPv4) lo.push({ address: "192.0.2.7", family: "IPv4", internal: true });
+    const lan = [{ address: "192.0.2.8", family: "IPv4", internal: false }];
+    const interfaces = vi.spyOn(os, "networkInterfaces").mockReturnValue({ lan, lo });
+    vi.resetModules();
+    try {
+      const { DEFAULTS } = await import("../src/client.ts");
+      expect(DEFAULTS.ollama.baseUrl).toBe(`http://${expected}:11435`);
+      expect(DEFAULTS.lmstudio.baseUrl).toBe(`http://${expected}:1234`);
+    } finally {
+      interfaces.mockRestore();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it("firstCsvValue picks the first configured LM Studio endpoint", async () => {
-    const { firstCsvValue } = await import("../src/client.js");
+    const { firstCsvValue } = await import("../src/client.ts");
     expect(firstCsvValue(" http://one:1234, http://two:1234 ")).toBe("http://one:1234");
     expect(firstCsvValue("")).toBe("");
   });
 
   it("DEFAULTS.ollama.models has glm-5.3-flash:cloud as first choice", async () => {
-    const { DEFAULTS } = await import("../src/client.js");
+    const { DEFAULTS } = await import("../src/client.ts");
     expect(DEFAULTS.ollama.models[0]).toBe("glm-5.3-flash:cloud");
     expect(DEFAULTS.ollama.models[1]).toBe("qwen3.5:9b-mlx");
   });
@@ -81,7 +103,7 @@ describe("OllamaClient", () => {
 
   beforeEach(async () => {
     // Re-import to get a fresh instance (avoids cached _activeModel)
-    const mod = await import("../src/client.js");
+    const mod = await import("../src/client.ts");
     OllamaClient = mod.OllamaClient;
   });
 
@@ -151,7 +173,7 @@ describe("LMStudioClient", () => {
   let LMStudioClient;
 
   beforeEach(async () => {
-    const mod = await import("../src/client.js");
+    const mod = await import("../src/client.ts");
     LMStudioClient = mod.LMStudioClient;
   });
 
@@ -197,7 +219,7 @@ describe("LocalAgentClient — unified interface", () => {
   let LocalAgentClient;
 
   beforeEach(async () => {
-    const mod = await import("../src/client.js");
+    const mod = await import("../src/client.ts");
     LocalAgentClient = mod.LocalAgentClient;
   });
 
@@ -284,7 +306,7 @@ describe("LocalAgentClient — unified interface", () => {
 
 describe("askLocalAgentAboutCode", () => {
   it("sends file content + question and returns answer", async () => {
-    const { askLocalAgentAboutCode, LocalAgentClient } = await import("../src/client.js");
+    const { askLocalAgentAboutCode, LocalAgentClient } = await import("../src/client.ts");
 
     const client = new LocalAgentClient();
     client.ollama.complete = async ({ prompt }) => ({
@@ -306,7 +328,7 @@ describe("askLocalAgentAboutCode", () => {
 
 describe("proposeCodeEdit", () => {
   it("returns proposedPatch when agent returns a diff", async () => {
-    const { proposeCodeEdit, LocalAgentClient } = await import("../src/client.js");
+    const { proposeCodeEdit, LocalAgentClient } = await import("../src/client.ts");
 
     const fakeDiff = `--- a/lib/platform.js\n+++ b/lib/platform.js\n@@ -1,1 +1,1 @@\n-const x = 1;\n+const x = 2;\n`;
 
@@ -328,7 +350,7 @@ describe("proposeCodeEdit", () => {
   });
 
   it("returns proposedPatch:null when agent says NOCHANGE", async () => {
-    const { proposeCodeEdit, LocalAgentClient } = await import("../src/client.js");
+    const { proposeCodeEdit, LocalAgentClient } = await import("../src/client.ts");
 
     const client = new LocalAgentClient();
     client.ollama.complete = async () => ({

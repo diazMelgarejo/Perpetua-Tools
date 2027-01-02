@@ -2,7 +2,7 @@
   "mcpServers": {
     "alphaclaw": {
       "command": "node",
-      "args": ["packages/alphaclaw-mcp/build/index.js"],
+      "args": ["packages/alphaclaw-mcp/src/index.ts"],
       "env": {
         "ALPHACLAW_MCP_PROFILE": "readonly",
         "ALPHACLAW_ROOT": "/absolute/path/to/AlphaClaw"

@@ -4,10 +4,10 @@
  * Not a runtime test -- compiled with `tsc --noEmit` only, to prove the
  * package's published types are both present (valid calls resolve, no
  * @ts-ignore needed) and enforced (invalid calls are rejected, not
- * silently typed as `any`). Mirrors the exact import style
- * packages/alphaclaw-mcp/src/index.ts needs to use without @ts-ignore.
+ * silently typed as `any`). Imports the package the way
+ * packages/alphaclaw-mcp does, without @ts-ignore.
  */
-import adapter from "@diazmelgarejo/alphaclaw-adapter";
+import adapter from "../src/index.ts";
 
 // ── Valid calls: must type-check clean ──────────────────────────────────
 async function validCalls(): Promise<void> {

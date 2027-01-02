@@ -1,7 +1,8 @@
-> ✅ **RESOLVED 2026-06-14** — implemented in `929b627`: #7 openclaw_config, #4 stopServer+PID+tests, #6 vitest + mcp-stdio, mcpb canonical paths.
-
 # Gate 2 Implementation Plan — Work Items #4, #6, #7
 
+> ✅ **RESOLVED 2026-06-14** — implemented in `929b627`: #7 openclaw_config, #4 stopServer+PID+tests,
+> #6 vitest + mcp-stdio, mcpb canonical paths.
+>
 > **Date:** 2026-05-31 · **Status:** in progress on `main`
 > **Parent:** [`docs/2026-05-31-tri-repo-alignment-completion-plan.md`](../2026-05-31-tri-repo-alignment-completion-plan.md)
 > **Gate ladder:** [`docs/MIGRATION.md`](../MIGRATION.md)
@@ -22,7 +23,8 @@ Out of scope for this commit: live AlphaClaw smoke, `lib/mcp` retirement, Gate 3
 ### Design
 
 1. `alphaclaw_bootstrap.py --bootstrap --json` already returns `openclaw_config` and `role_routing`.
-2. `bootstrap_alphaclaw()` in `alphaclaw_manager.py` will capture JSON stdout (stderr streamed only when not using capture).
+2. `bootstrap_alphaclaw()` in `alphaclaw_manager.py` will capture JSON stdout (stderr
+   streamed only when not using capture).
 3. `AlphaClawState` gains `gateway_url`, `openclaw_config`, `role_routing`.
 4. `reconcile_gateway()` copies them into `gateway` section of runtime payload.
 5. orama `apply_runtime_payload()` can consume `.state/runtime_payload.json` without re-bootstrap.
@@ -36,17 +38,18 @@ python orchestrator.py bootstrap --non-interactive --json  # manual: inspect .st
 
 ### Rollback
 
-Revert `orchestrator/alphaclaw_manager.py` + `orchestrator/control_plane.py`; payload consumers ignore unknown keys.
+Revert `orchestrator/alphaclaw_manager.py` + `orchestrator/control_plane.py`; payload consumers
+ignore unknown keys.
 
 ## Phase 2 — `stopServer()` + PID file (#4)
 
-### Design
+### PID file design
 
 - PID file: `$ALPHACLAW_PID_FILE` or `$ALPHACLAW_ROOT/alphaclaw-server.pid` (default under install dir).
 - `startServer()` writes PID after spawn; `stopServer()` sends SIGTERM, waits, unlinks file.
 - `ensureRunning()` unchanged; commandeer path does not write PID (no child owned).
 
-### Verification
+### PID file verification
 
 ```bash
 cd packages/alphaclaw-adapter && npm test  # stop-server unit tests
@@ -89,6 +92,6 @@ node --test packages/local-agents/tests/path-boundary.test.cjs
 
 ## Post-merge gates (not this PR)
 
-1. Live `smoke-test.js` with D4 auth precedence.
-2. Retire AlphaClaw `lib/mcp` on `feature/MacOS-post-install` @ `b540eca1`.
+1. Live `smoke-test.ts` with D4 auth precedence.
+2. Retire AlphaClaw `lib/mcp` on `clean/macos-26` @ `c926b622` or newer.
 3. Gate 3: orama bridge via PT adapter.

@@ -9,10 +9,10 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDirectExecution } from "../build/is-direct-execution.js";
+import { isDirectExecution } from "../src/is-direct-execution.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const indexAbs = path.resolve(__dirname, "../build/index.js");
+const indexAbs = path.resolve(__dirname, "../src/index.ts");
 const indexRel = path.relative(process.cwd(), indexAbs);
 const indexUrl = pathToFileURL(indexAbs).href;
 
@@ -53,8 +53,8 @@ describe("isDirectExecution", () => {
   });
 
   it("returns false when importMetaUrl differs only in extension", () => {
-    const tsUrl = indexUrl.replace(/\.js$/, ".ts");
-    assert.equal(isDirectExecution(tsUrl, indexAbs), false);
+    const jsUrl = indexUrl.replace(/\.ts$/, ".js");
+    assert.equal(isDirectExecution(jsUrl, indexAbs), false);
   });
 
   it("returns false for undefined entryArgv", () => {
@@ -74,7 +74,7 @@ describe("isDirectExecution", () => {
 
   it("still matches when argv has a trailing separator (path.resolve normalizes it away)", () => {
     // path.resolve() strips trailing separators before comparison, so
-    // "build/index.js/" resolves identically to "build/index.js" — this is
+    // "src/index.ts/" resolves identically to "src/index.ts" — this is
     // correct, expected Node.js path behavior, not a bypass. The previous
     // version of this test asserted the opposite (`false`) based on an
     // incorrect claim that a trailing separator "breaks equality"; verified

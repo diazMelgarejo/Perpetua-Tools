@@ -316,13 +316,7 @@ SECRET_PLACEHOLDER_MARKERS = (
 # Paths exempt from GENERATED_ARTIFACT_PATTERNS.
 # Use sparingly — only for intentionally committed compiled outputs that are
 # required for distribution without a build step (e.g., npm MCP packages).
-GENERATED_ARTIFACT_EXCEPTIONS: frozenset[str] = frozenset({
-    # alphaclaw-mcp pre-built JS — committed so the MCP server installs without
-    # requiring `npm run build`. Keep this entry as long as the package is
-    # distributed as a pre-built artifact.
-    "packages/alphaclaw-mcp/build/index.js",
-    "packages/alphaclaw-mcp/build/is-direct-execution.js",
-})
+GENERATED_ARTIFACT_EXCEPTIONS: frozenset[str] = frozenset()
 VERBOTEN_LITERALS_FILE = private_literal_gate.VERBOTEN_LITERALS_FILE
 EMAIL_LITERAL_RE = re.compile(
     r"(?<![\w.+-])"
