@@ -55,6 +55,12 @@
 - [PROVISIONAL] macOS gives a new folder the group of its parent and silently drops a setgid bit set by someone outside that group. After making a test folder in &lt;local-tmp-dir&gt;, set its group to the user's own.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_f81cbb6f7bef -->
 - [PROVISIONAL] When a test fails in one run and passes in the next, find the cause before calling it timing. Compare what differs between the machines: date, process numbers, groups, free ports.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_230771603f55 -->
 - [PROVISIONAL] When GitHub has no machine for a job, rerun only that job through the API, after a pause and a fixed number of times. Do not push to restart it, because a push also restarts the jobs that finished.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_8b2435ccc28f -->
+- [PROVISIONAL] When a fault that loses data is hidden because an earlier step fails, repair the fault before the step that hides it.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_c0296172e3d7 -->
+- [PROVISIONAL] To ask whether two paths are the same folder, or one is inside the other, compare their real paths with path.relative. Never compare the text.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_ea0734f0c7e1 -->
+- [PROVISIONAL] Write path logic so that it takes the path module as a parameter, and test it with path.posix and path.win32 on every system.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_6eabec0de54f -->
+- [PROVISIONAL] A test may be skipped on one system only with a reason, and CI must prove that it still runs on the others. Compare the lists of tests that ran on each system.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_28bd8e5903fd -->
+- [PROVISIONAL] When one test runs out of time, distrust the failures right after it in the same file. Its body keeps running and changes what they share.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_272fd31f6721 -->
+- [PROVISIONAL] Next steps for AlphaClaw on Linux and macOS are in docs/macos-port/next-steps.md of AlphaClaw PR 51: a real sign-in and &lt;local-tmp-dir&gt; cleanup over days on a Mac, recover-lock with the pinned OpenClaw, and then a required macOS job.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_266824a0f6a9 -->
 
 ### 2026-12
 

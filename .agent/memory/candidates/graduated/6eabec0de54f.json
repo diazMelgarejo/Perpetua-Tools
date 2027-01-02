@@ -1,0 +1,41 @@
+{
+  "id": "6eabec0de54f",
+  "key": "manual_6eabec",
+  "name": "manual_6eabec",
+  "claim": "Write path logic so that it takes the path module as a parameter, and test it with path.posix and path.win32 on every system.",
+  "conditions": [
+    "CI",
+    "cross-platform test",
+    "path.win32"
+  ],
+  "evidence_ids": [
+    "2027-01-02T00:09:31.295758+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T00:09:31.295758+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T00:09:31.295758+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T00:09:31.483349+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The Linux job then proves the Windows rules, and nobody waits for a Windows machine to learn of a mistake.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T00:09:31.295758+00:00"
+      ],
+      "lessons_sha": "470063f1b568"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T00:09:31.483333+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The Linux job then proves the Windows rules, and nobody waits for a Windows machine to learn of a mistake.",
+  "supersedes": null
+}

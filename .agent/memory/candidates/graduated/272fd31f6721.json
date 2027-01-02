@@ -1,0 +1,42 @@
+{
+  "id": "272fd31f6721",
+  "key": "manual_272fd3",
+  "name": "manual_272fd3",
+  "claim": "When one test runs out of time, distrust the failures right after it in the same file. Its body keeps running and changes what they share.",
+  "conditions": [
+    "flaky test",
+    "shared state",
+    "timeout",
+    "vitest"
+  ],
+  "evidence_ids": [
+    "2027-01-02T00:09:31.773971+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T00:09:31.773971+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T00:09:31.773971+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T00:09:31.960743+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On Windows a slow AlphaClaw archive test ran on after its limit and replaced the shared context, so the next test saw the wrong messages. Only the time limit was wrong.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T00:09:31.773971+00:00"
+      ],
+      "lessons_sha": "9d3350c41ff8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T00:09:31.960723+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On Windows a slow AlphaClaw archive test ran on after its limit and replaced the shared context, so the next test saw the wrong messages. Only the time limit was wrong.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "c0296172e3d7",
+  "key": "manual_c02961",
+  "name": "manual_c02961",
+  "claim": "When a fault that loses data is hidden because an earlier step fails, repair the fault before the step that hides it.",
+  "conditions": [
+    "Windows",
+    "data loss",
+    "fix order",
+    "git-sync"
+  ],
+  "evidence_ids": [
+    "2027-01-02T00:09:30.812735+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T00:09:30.812735+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T00:09:30.812735+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T00:09:31.010189+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw git-sync on Windows would have committed the deletion of files outside .openclaw. Nobody saw it because Git was not found there. Repairing the Git lookup first would have exposed it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T00:09:30.812735+00:00"
+      ],
+      "lessons_sha": "429a338e1bb6"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T00:09:31.010116+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw git-sync on Windows would have committed the deletion of files outside .openclaw. Nobody saw it because Git was not found there. Repairing the Git lookup first would have exposed it.",
+  "supersedes": null
+}
