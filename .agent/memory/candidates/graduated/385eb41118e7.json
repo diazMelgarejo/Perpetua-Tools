@@ -1,0 +1,43 @@
+{
+  "id": "385eb41118e7",
+  "key": "manual_385eb4",
+  "name": "manual_385eb4",
+  "claim": "Windows can flush a file only through a handle opened for writing; a read-only handle gives EPERM. When one error repeats over a thousand failing tests, look for one shared helper before blaming permissions on the runner.",
+  "conditions": [
+    "EPERM",
+    "Windows",
+    "fsync",
+    "many failures",
+    "root cause"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:15.188399+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:15.188399+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:15.188399+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:15.392938+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "1,387 of 2,042 failing AlphaClaw tests on Windows came from one fsync in the atomic write helper. Refusing read-only fsync on Linux reproduced 1,402 failures; a writable handle removed them.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:15.188399+00:00"
+      ],
+      "lessons_sha": "3e4239b6803d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:15.392922+00:00",
+  "reviewer": "learn.py",
+  "rationale": "1,387 of 2,042 failing AlphaClaw tests on Windows came from one fsync in the atomic write helper. Refusing read-only fsync on Linux reproduced 1,402 failures; a writable handle removed them.",
+  "supersedes": null
+}

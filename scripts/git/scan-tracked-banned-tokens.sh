@@ -62,6 +62,20 @@ _is_allowed_key_name_collision() {
   return 1
 }
 
+# Print a tracked name for a message, unless the name itself holds a token.
+_shown_name() {
+  local token status
+  while IFS= read -r token; do
+    status=0
+    rg -F -i -q -a -- "$token" <<<"$1" 2>/dev/null || status=$?
+    if [[ "$status" -ne 1 ]]; then # found, or not checked
+      printf '<name withheld: it may hold a banned token>'
+      return 0
+    fi
+  done < <(list_banned_pattern_tokens "$REPO_ROOT")
+  printf '%s' "$1"
+}
+
 # Regular tracked files under their real names (-z: git does not quote non-ASCII ones).
 files=()
 while IFS= read -r -d '' rel; do
@@ -79,8 +93,34 @@ _files_with_token() {
 }
 
 errors=0
+
+# Tracked symbolic links: the loop above follows them, so it never sees the target text that
+# the repository publishes. links[n] is the name whose target is line n+1 of link_text.
+links=()
+link_text=""
+while IFS= read -r -d '' entry; do
+  [[ "$entry" == "120000 "* ]] || continue
+  rel="${entry#*$'\t'}"
+  oid="${entry#* }"
+  if ! target="$(git cat-file blob "${oid%% *}" 2>/dev/null | tr '\0\n' '  ')"; then
+    echo "ERROR: cannot read tracked link: $(_shown_name "$rel")" >&2
+    errors=$((errors + 1))
+    continue
+  fi
+  links+=("$rel")
+  link_text+="$target"$'\n'
+done < <(git ls-files --stage -z)
+
 while IFS= read -r token; do
   [[ -n "$token" ]] || continue
+  while IFS= read -r hit; do
+    if [[ -z "$hit" ]]; then
+      echo "ERROR: the search did not finish; some tracked links were not checked" >&2
+    else
+      echo "ERROR: banned token in tracked link: $(_shown_name "${links[$((${hit%%:*} - 1))]}")" >&2
+    fi
+    errors=$((errors + 1))
+  done < <(rg -F -i -n -a -- "$token" <<<"$link_text" 2>/dev/null || [[ $? -eq 1 ]] || echo)
   while IFS= read -r -d '' rel; do
     if [[ -z "$rel" ]]; then # no file has an empty name: the search below reported a failure
       echo "ERROR: the search did not finish; some tracked files were not checked" >&2
@@ -92,7 +132,7 @@ while IFS= read -r token; do
       if _is_allowed_key_name_collision "$rel" "$token" "$line"; then
         continue
       fi
-      echo "ERROR: banned token in tracked file: $rel" >&2
+      echo "ERROR: banned token in tracked file: $(_shown_name "$rel")" >&2
       errors=$((errors + 1))
       break
     done < <(rg -F -i -n -- "$token" "$rel" 2>/dev/null || [[ $? -eq 1 ]] || echo)

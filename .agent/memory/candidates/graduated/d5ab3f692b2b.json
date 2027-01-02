@@ -1,0 +1,41 @@
+{
+  "id": "d5ab3f692b2b",
+  "key": "manual_d5ab3f",
+  "name": "manual_d5ab3f",
+  "claim": "After fixing a platform fault in one caller, search for every other caller of the same program and move the fix into shared code. A stacked branch may have a second copy that the lower branch does not have.",
+  "conditions": [
+    "platform fix",
+    "shared helper",
+    "stacked branch"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:12.513910+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:12.513910+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:12.513910+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:12.716014+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 49 fixed one of two BSD script callers. PR 50 had added the other, so merging alone would have left sign-in broken on a Mac.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:12.513910+00:00"
+      ],
+      "lessons_sha": "eb64f860341c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:12.715999+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 49 fixed one of two BSD script callers. PR 50 had added the other, so merging alone would have left sign-in broken on a Mac.",
+  "supersedes": null
+}

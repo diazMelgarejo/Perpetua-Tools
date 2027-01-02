@@ -1,0 +1,44 @@
+{
+  "id": "3e4676d5d0cc",
+  "key": "manual_3e4676",
+  "name": "manual_3e4676",
+  "claim": "A capacity check that lists a folder must first prove that the folder is private and not a link. If it cannot, refuse, because an untrusted count can neither show that there is room nor that there is none.",
+  "conditions": [
+    "capacity check",
+    "directory listing",
+    "junction",
+    "private folder",
+    "quota",
+    "symlink"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:22:57.988297+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:22:57.988297+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:22:57.988297+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:22:58.259299+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The spool room check in PR 111 listed the rejected subfolder without the check used for the spool itself, so a linked folder could decide whether refusals were kept. Now it refuses with controller.busy without listing. The linked and the widened case both fail on the old code. Evidence: oramasys 5838636; test_ic25_unsafe_rejected_folder_is_not_counted; PR 111 review 6496549930.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:22:57.988297+00:00"
+      ],
+      "lessons_sha": "8e3487d4f6bc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:22:58.259299+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The spool room check in PR 111 listed the rejected subfolder without the check used for the spool itself, so a linked folder could decide whether refusals were kept. Now it refuses with controller.busy without listing. The linked and the widened case both fail on the old code. Evidence: oramasys 5838636; test_ic25_unsafe_rejected_folder_is_not_counted; PR 111 review 6496549930.",
+  "supersedes": null
+}

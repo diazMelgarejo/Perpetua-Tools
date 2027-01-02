@@ -1,0 +1,43 @@
+{
+  "id": "c3b921e5f143",
+  "key": "manual_c3b921",
+  "name": "manual_c3b921",
+  "claim": "When a file must be identical in two repositories, change it in a pull request in each at the same time, let each pull request's CI compare with the other one instead of main, and merge the two back to back. Update a pinned commit when the partner gets new commits.",
+  "conditions": [
+    "byte-identical",
+    "parity check",
+    "partner pull request",
+    "pinned commit",
+    "two repositories"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:13.455000+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:13.455000+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:13.455000+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:13.756221+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Perpetua-Tools 546 and orama-system 553 compare win_exec.py. Against main each would have failed until the other merged. With partner entries on both sides both passed.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:13.455000+00:00"
+      ],
+      "lessons_sha": "89b39f7e1394"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:13.756221+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Perpetua-Tools 546 and orama-system 553 compare win_exec.py. Against main each would have failed until the other merged. With partner entries on both sides both passed.",
+  "supersedes": null
+}

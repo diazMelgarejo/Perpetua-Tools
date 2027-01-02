@@ -1,0 +1,43 @@
+{
+  "id": "e455fb8eb920",
+  "key": "manual_e455fb",
+  "name": "manual_e455fb",
+  "claim": "When you rewrite a security scan, treat every inherited skip as an open question: prove with a test that the skipped content is covered elsewhere, or remove the skip. A docstring that states the exception is not a reason for it.",
+  "conditions": [
+    "known-limit",
+    "rewrite",
+    "scanner",
+    "security",
+    "skip"
+  ],
+  "evidence_ids": [
+    "2026-12-27T12:57:23.876845+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T12:57:23.876845+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T12:57:23.876845+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T12:57:24.217428+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The author carried a skip of symbolic links through two rewrites and even documented it, then listed it as a known limit instead of asking what it hid.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T12:57:23.876845+00:00"
+      ],
+      "lessons_sha": "a2ddff8455b9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T12:57:24.217418+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The author carried a skip of symbolic links through two rewrites and even documented it, then listed it as a known limit instead of asking what it hid.",
+  "supersedes": null
+}

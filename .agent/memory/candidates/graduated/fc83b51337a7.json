@@ -1,0 +1,42 @@
+{
+  "id": "fc83b51337a7",
+  "key": "manual_fc83b5",
+  "name": "manual_fc83b5",
+  "claim": "Before you report work as done or on main, look for the code on the fetched base branch. A plan, a pull request or an old summary shows only what was intended.",
+  "conditions": [
+    "handoff",
+    "roadmap",
+    "status report",
+    "verify on main"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:40.572738+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:40.572738+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:40.572738+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:40.870678+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A roadmap item was reported as finished on main although only part of it had landed; the user's question about it exposed the error (2026-12-25).",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:40.572738+00:00"
+      ],
+      "lessons_sha": "09bc277e8bfd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:40.870668+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A roadmap item was reported as finished on main although only part of it had landed; the user's question about it exposed the error (2026-12-25).",
+  "supersedes": null
+}

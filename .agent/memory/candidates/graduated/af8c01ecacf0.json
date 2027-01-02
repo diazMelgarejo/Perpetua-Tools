@@ -1,0 +1,44 @@
+{
+  "id": "af8c01ecacf0",
+  "key": "manual_af8c01",
+  "name": "manual_af8c01",
+  "claim": "Before you signal a process you did not start, tie its number to the service in one of two ways: the service signs a fresh nonce with a key that is stored beside its own process id, or, for a version too old to sign, the operating system shows that number as the owner of the listening port. Check again before a forced kill. If neither works, refuse and say so; keep using the old service until a planned stop.",
+  "conditions": [
+    "PID file",
+    "PID reuse",
+    "commandeer",
+    "force kill",
+    "old version",
+    "stop server"
+  ],
+  "evidence_ids": [
+    "2026-12-27T08:04:55.157371+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T08:04:55.157371+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T08:04:55.157371+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T08:04:55.473384+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: an unrelated process was killed through a reused PID with both PID file formats. The proof-based stop and the listener check for old AlphaClaw versions fixed both cases, with tests on real processes.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T08:04:55.157371+00:00"
+      ],
+      "lessons_sha": "b3128f1f5af7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T08:04:55.473384+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: an unrelated process was killed through a reused PID with both PID file formats. The proof-based stop and the listener check for old AlphaClaw versions fixed both cases, with tests on real processes.",
+  "supersedes": null
+}

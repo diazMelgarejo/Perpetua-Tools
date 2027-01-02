@@ -1,0 +1,44 @@
+{
+  "id": "a04f96c5d292",
+  "key": "manual_a04f96",
+  "name": "manual_a04f96",
+  "claim": "In an admission pipeline, run no injected callback and no state lookup before the caller is verified; only pure body parsing may precede the gate. When you fix this for one step, list every step before the gate and check each, including work hidden inside the parser.",
+  "conditions": [
+    "admission order",
+    "fail closed",
+    "injected validator",
+    "oracle",
+    "pre-auth callback",
+    "transport verification"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:12:59.111880+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:12:59.111880+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:12:59.111880+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:12:59.422146+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Early callbacks are an oracle and a free cost for anonymous callers. oramasys PR 108 (draft on 2026-12-24) moved round lookup behind transport in 3c721ad but left the header validator inside body parsing until 8167f4a. Test: test_envelope.py test_header_is_not_examined_for_an_unverified_transport. That test failed twice on the old code and passes now. Evidence: oramasys 3c721ad; 8167f4a; PR 108 thread 5010029744; src/tests/orchestrator_controller/test_envelope.py.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:12:59.111880+00:00"
+      ],
+      "lessons_sha": "8b24f0fad00d"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:12:59.422146+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Early callbacks are an oracle and a free cost for anonymous callers. oramasys PR 108 (draft on 2026-12-24) moved round lookup behind transport in 3c721ad but left the header validator inside body parsing until 8167f4a. Test: test_envelope.py test_header_is_not_examined_for_an_unverified_transport. That test failed twice on the old code and passes now. Evidence: oramasys 3c721ad; 8167f4a; PR 108 thread 5010029744; src/tests/orchestrator_controller/test_envelope.py.",
+  "supersedes": null
+}

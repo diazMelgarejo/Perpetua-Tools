@@ -1,0 +1,43 @@
+{
+  "id": "f81cbb6f7bef",
+  "key": "manual_f81cbb",
+  "name": "manual_f81cbb",
+  "claim": "macOS gives a new folder the group of its parent and silently drops a setgid bit set by someone outside that group. After making a test folder in <local-tmp-dir>, set its group to the user's own.",
+  "conditions": [
+    "group wheel",
+    "macOS",
+    "private tmp",
+    "setgid",
+    "test folder"
+  ],
+  "evidence_ids": [
+    "2027-01-01T21:07:44.396692+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T21:07:44.396692+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T21:07:44.396692+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T21:07:44.587417+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Moving the AlphaClaw test folder from /var/folders to <local-tmp-dir> for shorter socket paths broke seven tests about folder modes on the first real Mac run.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T21:07:44.396692+00:00"
+      ],
+      "lessons_sha": "ff337ef056ca"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T21:07:44.587398+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Moving the AlphaClaw test folder from /var/folders to <local-tmp-dir> for shorter socket paths broke seven tests about folder modes on the first real Mac run.",
+  "supersedes": null
+}

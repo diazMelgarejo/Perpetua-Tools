@@ -1,0 +1,43 @@
+{
+  "id": "7362d41f2d11",
+  "key": "manual_7362d4",
+  "name": "manual_7362d4",
+  "claim": "Put only the type of a subprocess error in a message that callers log. The text of TimeoutExpired and CalledProcessError contains the full command line, which can hold a prompt or a secret. Keep the full error on an attribute.",
+  "conditions": [
+    "CalledProcessError",
+    "TimeoutExpired",
+    "command line",
+    "log leak",
+    "prompt"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:18.454421+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:18.454421+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:18.454421+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:18.771293+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A subagent flagged it before the push of the win_exec cleanup fix. The test now passes a private argument and checks that the message does not contain it.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:18.454421+00:00"
+      ],
+      "lessons_sha": "22155861c797"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:18.771293+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A subagent flagged it before the push of the win_exec cleanup fix. The test now passes a private argument and checks that the message does not contain it.",
+  "supersedes": null
+}

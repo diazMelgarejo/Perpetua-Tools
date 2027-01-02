@@ -1,0 +1,43 @@
+{
+  "id": "8ce972c56aaa",
+  "key": "manual_8ce972",
+  "name": "manual_8ce972",
+  "claim": "Check a proposed fix plan against the current code before using it. A plan written against an earlier head can name fields, counters or files that are already gone.",
+  "conditions": [
+    "head",
+    "plan",
+    "review",
+    "stale",
+    "verification"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:36.964315+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:36.964315+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:36.964315+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:37.266084+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A supplied plan and summary still named a review counter and a gate that later commits had removed or changed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:36.964315+00:00"
+      ],
+      "lessons_sha": "69c981bdf5ff"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:37.266074+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A supplied plan and summary still named a review counter and a gate that later commits had removed or changed.",
+  "supersedes": null
+}

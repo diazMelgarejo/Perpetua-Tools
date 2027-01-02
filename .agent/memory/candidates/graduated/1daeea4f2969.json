@@ -1,0 +1,42 @@
+{
+  "id": "1daeea4f2969",
+  "key": "manual_1daeea",
+  "name": "manual_1daeea",
+  "claim": "Flush the parent folder on every save, not only when this call created the folder. An earlier call may have created it and then failed before the flush.",
+  "conditions": [
+    "directory durability",
+    "fsync",
+    "retry",
+    "spool"
+  ],
+  "evidence_ids": [
+    "2026-12-24T15:09:16.021431+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T15:09:16.021431+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T15:09:16.021431+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T15:09:16.305520+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The flush ran only when the folder was new. After one failed flush every retry reported the refusal as saved although its folder might not survive a crash. Evidence: oramasys 813e129; test_ic25_a_new_spool_folder_is_durable_before_a_refusal_counts.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T15:09:16.021431+00:00"
+      ],
+      "lessons_sha": "53b9e7a8141c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T15:09:16.305509+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The flush ran only when the folder was new. After one failed flush every retry reported the refusal as saved although its folder might not survive a crash. Evidence: oramasys 813e129; test_ic25_a_new_spool_folder_is_durable_before_a_refusal_counts.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "28bd8e5903fd",
+  "key": "manual_28bd8e",
+  "name": "manual_28bd8e",
+  "claim": "A test may be skipped on one system only with a reason, and CI must prove that it still runs on the others. Compare the lists of tests that ran on each system.",
+  "conditions": [
+    "CI",
+    "Linux",
+    "macOS",
+    "platform coverage",
+    "skip test"
+  ],
+  "evidence_ids": [
+    "2027-01-02T00:09:31.533326+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T00:09:31.533326+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T00:09:31.533326+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T00:09:31.721883+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw marks tests for Linux and macOS only. Without the Platform coverage job, a test skipped everywhere would look green.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T00:09:31.533326+00:00"
+      ],
+      "lessons_sha": "b39089cb34e8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T00:09:31.721863+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw marks tests for Linux and macOS only. Without the Platform coverage job, a test skipped everywhere would look green.",
+  "supersedes": null
+}

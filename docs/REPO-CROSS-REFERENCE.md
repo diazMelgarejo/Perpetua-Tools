@@ -4,7 +4,7 @@
 across Perpetua-Tools (L2) and orama-system (L3). Prevents confusion and
 duplicate work.
 
-**Last updated:** 2026-11-15  
+**Last updated:** 2026-12-25  
 **Maintain by:** updating both repos when adding new plans/specs
 
 **Note on paths:** Canonical locations are relative to the repo root. Resolve
@@ -28,6 +28,7 @@ the root with `git rev-parse --show-toplevel`.
 | 2026-05-31-track-bc-claude-desktop-mcpb.md | Claude Desktop MCP bridge tracking | `docs/plans/` | ✅ YES | V1 deferred |
 | 2026-11-13-bigmodel-free-first-companion-plan.md | PT companion for BigModel free-first (checklist only) | `docs/plans/` | ✅ YES | Proposed; not a live selector |
 | 2026-11-15-local-llm-first-free-first-policy.md | Stacked local-LLM-first + free-first policy with GitHub cross-links | `docs/plans/` | ✅ YES | **unimplemented** until JSON + gate wiring exist |
+| 2026-12-25-cross-repo-dependency-remediation-plan.md | Cross-repo dependency vulnerability findings and remediation waves | `docs/` | ✅ YES | **Plan only**, no dependency changed yet; supersedes the 2026-06-17 triage for current state |
 | LESSONS.md | Session-by-session learning log | `docs/` | ✅ YES | Updated 2026-07-10 with 6 new lessons |
 
 ### Phase 0 Specifications Hierarchy

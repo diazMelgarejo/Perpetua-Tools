@@ -1,0 +1,43 @@
+{
+  "id": "156278bfffa3",
+  "key": "manual_156278",
+  "name": "manual_156278",
+  "claim": "Review bots edit summary and security comments in place, so an old comment can carry the current status. After each push, search summary bodies for still-open wording and list every finding with no reply from us, including ones from earlier rounds.",
+  "conditions": [
+    "bot summary comment",
+    "review backlog",
+    "stays open",
+    "unanswered finding",
+    "updated_at"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:12.958303+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:12.958303+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:12.958303+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:13.235798+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A P2 security finding raised 2026-12-22 on PR 108 got no reply while a batch of replies covered others. The summary comment created that day, updated 2026-12-24, still said the header finding was open; it was then fixed (8167f4a) and confirmed by the bot. Extends lesson_93b6a943f3f5. Evidence: oramasys PR 108 review comment 5010029744; PR 108 issue comment 7931994279; 8167f4a.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:12.958303+00:00"
+      ],
+      "lessons_sha": "deee1ce43512"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:13.235798+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A P2 security finding raised 2026-12-22 on PR 108 got no reply while a batch of replies covered others. The summary comment created that day, updated 2026-12-24, still said the header finding was open; it was then fixed (8167f4a) and confirmed by the bot. Extends lesson_93b6a943f3f5. Evidence: oramasys PR 108 review comment 5010029744; PR 108 issue comment 7931994279; 8167f4a.",
+  "supersedes": null
+}

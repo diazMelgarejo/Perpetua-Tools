@@ -1,0 +1,42 @@
+{
+  "id": "ab41e09b44f1",
+  "key": "manual_ab41e0",
+  "name": "manual_ab41e0",
+  "claim": "Do not mark a tool read-only if it runs a build, tests or any script of the project.",
+  "conditions": [
+    "MCP annotation",
+    "auto-approval",
+    "build tool",
+    "test runner"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:46.039366+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:46.039366+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:46.039366+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:46.335596+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The build and test tools carried a read-only annotation although they execute code from the checkout; clients use it to skip confirmation. Evidence: Perpetua-Tools f0d11d66.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:46.039366+00:00"
+      ],
+      "lessons_sha": "30b6d05253c7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:46.335586+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The build and test tools carried a read-only annotation although they execute code from the checkout; clients use it to skip confirmation. Evidence: Perpetua-Tools f0d11d66.",
+  "supersedes": null
+}

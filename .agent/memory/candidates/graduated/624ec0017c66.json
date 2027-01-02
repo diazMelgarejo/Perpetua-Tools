@@ -1,0 +1,41 @@
+{
+  "id": "624ec0017c66",
+  "key": "manual_624ec0",
+  "name": "manual_624ec0",
+  "claim": "Run the linters that CI runs on every changed file before the push, also after a small wording change. A one-line edit after the last lint run cost a second push.",
+  "conditions": [
+    "ci",
+    "markdownlint",
+    "push"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:40:11.149536+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:40:11.149536+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:40:11.149536+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:40:11.460639+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Markdown lint failed on one long line in Perpetua-Tools PR 547 although the linter was installed locally.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:40:11.149536+00:00"
+      ],
+      "lessons_sha": "08a8e9235d54"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:40:11.460627+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Markdown lint failed on one long line in Perpetua-Tools PR 547 although the linter was installed locally.",
+  "supersedes": null
+}

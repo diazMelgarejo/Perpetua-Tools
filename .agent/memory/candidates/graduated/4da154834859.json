@@ -1,0 +1,44 @@
+{
+  "id": "4da154834859",
+  "key": "manual_4da154",
+  "name": "manual_4da154",
+  "claim": "Scope a lock that is held around file input and output to the resource it protects, for example one lock per store id held weakly. One process-wide lock lets a slow volume stall every unrelated store.",
+  "conditions": [
+    "file-io",
+    "gate",
+    "lock",
+    "process-wide",
+    "scope",
+    "weakref"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:35.745128+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:35.745128+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:35.745128+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:36.041326+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A single gate in the controller made requests for one store wait for another store's spool.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:35.745128+00:00"
+      ],
+      "lessons_sha": "14cee1d6af51"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:36.041315+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A single gate in the controller made requests for one store wait for another store's spool.",
+  "supersedes": null
+}

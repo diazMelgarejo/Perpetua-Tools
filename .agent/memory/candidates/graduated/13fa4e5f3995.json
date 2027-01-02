@@ -1,0 +1,42 @@
+{
+  "id": "13fa4e5f3995",
+  "key": "manual_13fa4e",
+  "name": "manual_13fa4e",
+  "claim": "Do not give a secret or a private list to a CI step that runs the code of a pull request stacked on another branch. Limit the step to pull requests into main, and start the checks again when the base becomes main, because a changed base alone does not start them.",
+  "conditions": [
+    "CI secret",
+    "base change",
+    "private registry",
+    "stacked pull request"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:14.069016+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:14.069016+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:14.069016+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:14.380279+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Fixed in Perpetua-Tools 548 (091da81f). The private-literal check there now runs only for pull requests into main and for pushes.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:14.069016+00:00"
+      ],
+      "lessons_sha": "b2224df4501c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:14.380279+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Fixed in Perpetua-Tools 548 (091da81f). The private-literal check there now runs only for pull requests into main and for pushes.",
+  "supersedes": null
+}

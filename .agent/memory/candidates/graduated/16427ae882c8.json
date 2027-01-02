@@ -1,0 +1,43 @@
+{
+  "id": "16427ae882c8",
+  "key": "manual_16427a",
+  "name": "manual_16427a",
+  "claim": "Read all the facts of one decision in one SQL statement, so they come from one database state. With two statements a commit can land in between and mislead the decision.",
+  "conditions": [
+    "concurrency",
+    "decision",
+    "snapshot",
+    "sqlite",
+    "transaction"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:31.230127+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:31.230127+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:31.230127+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:31.542680+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "5134af4: two queries chose the shared refusal id; an import between them let a second record enter audit without a review.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:31.230127+00:00"
+      ],
+      "lessons_sha": "f560983ced24"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:31.542669+00:00",
+  "reviewer": "learn.py",
+  "rationale": "5134af4: two queries chose the shared refusal id; an import between them let a second record enter audit without a review.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "6e2fbd5f8e79",
+  "key": "manual_6e2fbd",
+  "name": "manual_6e2fbd",
+  "claim": "The shell that /bin/sh starts on macOS replaces itself with the last command of sh -c. To be able to end only the shell, put a command after it, such as exit $?.",
+  "conditions": [
+    "exec",
+    "kill scope",
+    "macOS",
+    "sh -c"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:09.335044+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:09.335044+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:09.335044+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:09.534508+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A kill meant for the shell hit the CLI itself on a Mac; dash on Linux behaves differently.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:09.335044+00:00"
+      ],
+      "lessons_sha": "b0e86991cdc5"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:09.534483+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A kill meant for the shell hit the CLI itself on a Mac; dash on Linux behaves differently.",
+  "supersedes": null
+}

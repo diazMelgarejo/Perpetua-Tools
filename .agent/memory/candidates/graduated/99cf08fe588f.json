@@ -1,0 +1,42 @@
+{
+  "id": "99cf08fe588f",
+  "key": "manual_99cf08",
+  "name": "manual_99cf08",
+  "claim": "A tool that reads files for a model lists folders in process instead of through a shell, and refuses .env files by name while allowing their templates.",
+  "conditions": [
+    "MCP file tool",
+    "command injection",
+    "env file",
+    "model-supplied path"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:45.390922+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:45.390922+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:45.390922+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:45.692384+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A shell find with a path from the model allowed injection, and redaction by name cannot catch a secret under any name. Evidence: Perpetua-Tools dd8697e1, isSecretsFile.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:45.390922+00:00"
+      ],
+      "lessons_sha": "5c598b94f61e"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:45.692373+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A shell find with a path from the model allowed injection, and redaction by name cannot catch a secret under any name. Evidence: Perpetua-Tools dd8697e1, isSecretsFile.",
+  "supersedes": null
+}

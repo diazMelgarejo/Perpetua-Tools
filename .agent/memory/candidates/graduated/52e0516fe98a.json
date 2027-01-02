@@ -1,0 +1,43 @@
+{
+  "id": "52e0516fe98a",
+  "key": "manual_52e051",
+  "name": "manual_52e051",
+  "claim": "A result that mixes two lookups must be about one target. Fix the target, and how it was found, when the call is made, and pass it with the record through every later step; never read them again from shared state. If a file the caller names is about another target than the one that was found, refuse and name both instead of following the file.",
+  "conditions": [
+    "PID file",
+    "discovery",
+    "queued call",
+    "shared state",
+    "stop server"
+  ],
+  "evidence_ids": [
+    "2026-12-27T09:59:20.781592+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T09:59:20.781592+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T09:59:20.781592+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T09:59:21.087275+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A reuse call returned the port it had found with the identity and stop permission of the server a PID file named. A first fix with one shared marker still failed for another host spelling and for a queued stop after a later discovery.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T09:59:20.781592+00:00"
+      ],
+      "lessons_sha": "0a3db6adfae8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T09:59:21.087275+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A reuse call returned the port it had found with the identity and stop permission of the server a PID file named. A first fix with one shared marker still failed for another host spelling and for a queued stop after a later discovery.",
+  "supersedes": null
+}

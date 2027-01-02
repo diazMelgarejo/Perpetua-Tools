@@ -1,0 +1,42 @@
+{
+  "id": "814c47b41eb8",
+  "key": "manual_814c47",
+  "name": "manual_814c47",
+  "claim": "A check is required only if the repository's rules say so. Read the rules of the branch before saying that a check blocks a merge.",
+  "conditions": [
+    "CI",
+    "branch rules",
+    "fork",
+    "required check"
+  ],
+  "evidence_ids": [
+    "2027-01-02T03:04:34.922628+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T03:04:34.922628+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T03:04:34.922628+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T03:04:35.098732+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The AlphaClaw workflow comments and CONTRIBUTING speak of required checks, which the upstream repository has. The fork has no branch rules, so nothing blocks a merge there.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T03:04:34.922628+00:00"
+      ],
+      "lessons_sha": "d1531fd891ec"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T03:04:35.098676+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The AlphaClaw workflow comments and CONTRIBUTING speak of required checks, which the upstream repository has. The fork has no branch rules, so nothing blocks a merge there.",
+  "supersedes": null
+}

@@ -1,0 +1,53 @@
+{
+  "id": "9781eabfc290",
+  "key": "manual_9781ea",
+  "name": "manual_9781ea",
+  "claim": "Before evaluating or adopting Langfuse, ClawRouter, Manifest or Helicone, read the orama decisions written on 2026-06-17: D18 Langfuse (orama-system docs/v2/35), D19 ClawRouter (docs/v2/36), D20 Manifest (docs/v2/37) and D21 Helicone (docs/v2/38), indexed in docs/v2/00-context-and-decisions.md. The rule is to emulate the pattern and never install the tool. All four docs were still marked Proposed on 2026-12-28, so do not implement them without operator approval. D21 also waits for D17 (MultiLLMRouter, docs/v2/30), and D19 needs D20's cost data.",
+  "conditions": [
+    "D17",
+    "D18",
+    "D19",
+    "D20",
+    "D21",
+    "caching",
+    "clawrouter",
+    "cost-tier",
+    "emulate",
+    "gems",
+    "helicone",
+    "kimi",
+    "langfuse",
+    "manifest",
+    "router"
+  ],
+  "evidence_ids": [
+    "2026-12-28T00:03:55.223414+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-28T00:03:55.223414+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-28T00:03:55.223414+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-28T00:03:55.466828+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A 2026-12-28 review began assessing these tools as new before finding the June decisions. On PT main 14bd34f2 a search found no score_candidates, classify_tier or MultiLLMRouter, and on orama main 8cb067cc no trace_session; D20 is partly present as the budget hold and BudgetExceededError in orchestrator/cost_guard.py. Related sources: orama-system docs/distill-fable-5/implementation-plan.md and TODO.md, docs/reference/tiered-model-implementation-navigator.md, docs/v2/56-anamnesis-runtime-memory-migration.md (partly supersedes D18 persistence). Local-only, not in git: in the oramasys tools folder, 'Strategic Analysis-Leveling Up Perpetua-Tools and orama-system.md.md' (saved 2026-06-08) and 'Repeatable and Sustainable Frontier-Model Integration Plan for Perpetua-Tools and orama-system.md' (saved 2026-06-13, tool list from line 91), which the operator identifies as Kimi analysis output although neither names Kimi; and in the OpenClaw references folder, 2026-12-28-kimi-gems-assessment.md (current verdict per tool), Fable-5-Claude-mix.md and Fable-5-Codex-mix/. Repo health claims in the June files are dated; recheck before relying on them.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-28T00:03:55.223414+00:00"
+      ],
+      "lessons_sha": "107e3dbb43df"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-28T00:03:55.466815+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A 2026-12-28 review began assessing these tools as new before finding the June decisions. On PT main 14bd34f2 a search found no score_candidates, classify_tier or MultiLLMRouter, and on orama main 8cb067cc no trace_session; D20 is partly present as the budget hold and BudgetExceededError in orchestrator/cost_guard.py. Related sources: orama-system docs/distill-fable-5/implementation-plan.md and TODO.md, docs/reference/tiered-model-implementation-navigator.md, docs/v2/56-anamnesis-runtime-memory-migration.md (partly supersedes D18 persistence). Local-only, not in git: in the oramasys tools folder, 'Strategic Analysis-Leveling Up Perpetua-Tools and orama-system.md.md' (saved 2026-06-08) and 'Repeatable and Sustainable Frontier-Model Integration Plan for Perpetua-Tools and orama-system.md' (saved 2026-06-13, tool list from line 91), which the operator identifies as Kimi analysis output although neither names Kimi; and in the OpenClaw references folder, 2026-12-28-kimi-gems-assessment.md (current verdict per tool), Fable-5-Claude-mix.md and Fable-5-Codex-mix/. Repo health claims in the June files are dated; recheck before relying on them.",
+  "supersedes": null
+}

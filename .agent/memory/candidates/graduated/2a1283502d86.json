@@ -1,0 +1,43 @@
+{
+  "id": "2a1283502d86",
+  "key": "manual_2a1283",
+  "name": "manual_2a1283",
+  "claim": "Have the plan reviewed, then the code, and then every redesign, and stop only when a pass finds nothing. A redesign that answers one finding is new code and can carry a new fault.",
+  "conditions": [
+    "adversarial",
+    "loop",
+    "push",
+    "redesign",
+    "review"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:37.551871+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:37.551871+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:37.551871+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:37.852871+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "In the refusal-spool work, successive reviews of redesigns kept finding different real faults before the push.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:37.551871+00:00"
+      ],
+      "lessons_sha": "19b96976f171"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:37.852858+00:00",
+  "reviewer": "learn.py",
+  "rationale": "In the refusal-spool work, successive reviews of redesigns kept finding different real faults before the push.",
+  "supersedes": null
+}

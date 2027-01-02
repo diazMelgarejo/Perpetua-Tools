@@ -1,0 +1,43 @@
+{
+  "id": "8c799cc846f0",
+  "key": "manual_8c799c",
+  "name": "manual_8c799c",
+  "claim": "The state of one encryption feature is not the state of a volume. FileVault or BitLocker being off does not show that data is unencrypted, because some machines encrypt internal storage anyway, and that automatic encryption does not meet a requirement for the named feature. Look at the volume that holds the data; until then record not observed. Do not state one startup effect for all setups either: Network Unlock lets BitLocker with a startup PIN start unattended.",
+  "conditions": [
+    "BitLocker",
+    "FileVault",
+    "encryption at rest",
+    "host facts",
+    "not observed"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:02.627705+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:02.627705+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:02.627705+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:02.933358+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Review 6520415459 on oramasys 115 found both claims. Apple and Microsoft documentation confirmed the review.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:02.627705+00:00"
+      ],
+      "lessons_sha": "ae3464d20301"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:02.933358+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Review 6520415459 on oramasys 115 found both claims. Apple and Microsoft documentation confirmed the review.",
+  "supersedes": null
+}

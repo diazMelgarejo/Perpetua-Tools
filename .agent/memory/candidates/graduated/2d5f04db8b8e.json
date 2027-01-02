@@ -1,0 +1,42 @@
+{
+  "id": "2d5f04db8b8e",
+  "key": "manual_2d5f04",
+  "name": "manual_2d5f04",
+  "claim": "When a lookup fails and a fallback takes over, report why the lookup failed. Otherwise the fallback's own error hides the cause.",
+  "conditions": [
+    "ENOENT",
+    "fallback",
+    "package exports",
+    "require.resolve"
+  ],
+  "evidence_ids": [
+    "2027-01-02T03:04:34.691136+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T03:04:34.691136+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T03:04:34.691136+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T03:04:34.875941+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw looked for the OpenClaw entry file with require.resolve of its package.json, which the package does not export. The fallback was a shell script that Windows cannot start, and only the message ENOENT was seen.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T03:04:34.691136+00:00"
+      ],
+      "lessons_sha": "32c7988406f3"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T03:04:34.875923+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw looked for the OpenClaw entry file with require.resolve of its package.json, which the package does not export. The fallback was a shell script that Windows cannot start, and only the message ENOENT was seen.",
+  "supersedes": null
+}

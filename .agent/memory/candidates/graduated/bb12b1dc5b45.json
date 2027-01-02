@@ -1,0 +1,42 @@
+{
+  "id": "bb12b1dc5b45",
+  "key": "manual_bb12b1",
+  "name": "manual_bb12b1",
+  "claim": "The CI message that a job was not acquired by a runner means no machine picked it up. It says nothing about the code. Do not read it as a failure or as a pass.",
+  "conditions": [
+    "CI",
+    "macOS",
+    "not acquired",
+    "runner shortage"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:16.816747+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:16.816747+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:16.816747+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:17.022542+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The macOS job of AlphaClaw PR 49 ended this way, so the merged fix has never run on a real Mac.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:16.816747+00:00"
+      ],
+      "lessons_sha": "8c3531752e9a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:17.022520+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The macOS job of AlphaClaw PR 49 ended this way, so the merged fix has never run on a real Mac.",
+  "supersedes": null
+}

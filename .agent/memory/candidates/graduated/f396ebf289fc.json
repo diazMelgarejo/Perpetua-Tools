@@ -1,0 +1,42 @@
+{
+  "id": "f396ebf289fc",
+  "key": "manual_f396eb",
+  "name": "manual_f396eb",
+  "claim": "Never paste a GitHub expression into a run or github-script body; pass it through env and quote the variable. Keep one test that checks every workflow and action for this, so that the rule does not depend on review.",
+  "conditions": [
+    "GitHub Actions",
+    "env",
+    "expression",
+    "shell injection"
+  ],
+  "evidence_ids": [
+    "2026-12-27T11:17:33.041482+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T11:17:33.041482+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T11:17:33.041482+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T11:17:33.502131+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Review 6519997351 on PT 548 found a base branch name inside shell source; two more files or steps had the same pattern.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T11:17:33.041482+00:00"
+      ],
+      "lessons_sha": "fb6ff71ea162"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T11:17:33.502131+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Review 6519997351 on PT 548 found a base branch name inside shell source; two more files or steps had the same pattern.",
+  "supersedes": null
+}

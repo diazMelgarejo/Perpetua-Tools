@@ -1,0 +1,41 @@
+{
+  "id": "08fbcefa2f3a",
+  "key": "manual_08fbce",
+  "name": "manual_08fbce",
+  "claim": "Keep exit status per child process, not in one shared variable, and let a wait fix its target and its child when it starts. Run starts and stops one after another. Otherwise the exit of an old child is blamed on the new one, and a wait can report on a server that nobody was waiting for.",
+  "conditions": [
+    "child process",
+    "process lifecycle",
+    "wait for ready"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:04.751992+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:04.751992+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:04.751992+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:05.031325+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: one shared exit variable served every child, and waitForReady followed later configure() calls.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:04.751992+00:00"
+      ],
+      "lessons_sha": "72eed529871f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:05.031315+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: one shared exit variable served every child, and waitForReady followed later configure() calls.",
+  "supersedes": null
+}

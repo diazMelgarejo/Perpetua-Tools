@@ -1,0 +1,43 @@
+{
+  "id": "4229480ebff6",
+  "key": "manual_422948",
+  "name": "manual_422948",
+  "claim": "To land a chain without a merge on GitHub, merge the branches locally in order with merge commits, compare each result's tree with the branch tip, test the final commit, set every pull request's base to the real target, then push the target once. GitHub then marks each one merged.",
+  "conditions": [
+    "local merge",
+    "marked merged",
+    "one push",
+    "retarget",
+    "stacked pull requests"
+  ],
+  "evidence_ids": [
+    "2026-12-27T02:42:10.345325+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T02:42:10.345325+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-27T02:42:10.345325+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T02:42:10.662422+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw 45, 44, 37 and 43 were landed on clean/macos-26 this way with one push. All four showed as merged into that branch, and main did not move.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-27T02:42:10.345325+00:00"
+      ],
+      "lessons_sha": "261e52606c53"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T02:42:10.662422+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw 45, 44, 37 and 43 were landed on clean/macos-26 this way with one push. All four showed as merged into that branch, and main did not move.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "0043a67bcad1",
+  "key": "manual_0043a6",
+  "name": "manual_0043a6",
+  "claim": "When a commit reports an error, treat its outcome as unknown: a fallback copy must carry the same id and the same timestamp as the failed write, so a later import finds one record.",
+  "conditions": [
+    "audit",
+    "commit",
+    "fallback",
+    "idempotent",
+    "uncertain"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:58:24.751987+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:58:24.751987+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:58:24.751987+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:58:25.097812+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A refusal was audited twice because the spool fallback made a new event id after a commit that had been durable; the same id with a new time would have been quarantined instead.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:58:24.751987+00:00"
+      ],
+      "lessons_sha": "9aacd86eaa36"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:58:25.097800+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A refusal was audited twice because the spool fallback made a new event id after a commit that had been durable; the same id with a new time would have been quarantined instead.",
+  "supersedes": null
+}

@@ -1,0 +1,43 @@
+{
+  "id": "458774eaae8d",
+  "key": "manual_458774",
+  "name": "manual_458774",
+  "claim": "A large SQLite write can spill its page cache and take stronger locks before COMMIT, waiting outside the transaction budget. Where the write size is bounded and memory allows, set PRAGMA cache_spill=OFF before BEGIN; it is ignored once a transaction is open.",
+  "conditions": [
+    "SQLITE_BUSY",
+    "cache_spill",
+    "exclusive lock",
+    "large write",
+    "sqlite"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:05.617311+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:05.617311+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:05.617311+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:05.899225+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "oramasys 8303022 disables spill for feed refreshes; test_a_large_write_takes_no_exclusive_lock_before_commit writes 8 MiB and checks a new reader is not refused. Memory cost was not measured. Does not apply to unbounded writes. Evidence: oramasys oramasys 8303022; test_a_large_write_takes_no_exclusive_lock_before_commit; second PR 110 review.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:05.617311+00:00"
+      ],
+      "lessons_sha": "8357e7d177cd"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:05.899225+00:00",
+  "reviewer": "learn.py",
+  "rationale": "oramasys 8303022 disables spill for feed refreshes; test_a_large_write_takes_no_exclusive_lock_before_commit writes 8 MiB and checks a new reader is not refused. Memory cost was not measured. Does not apply to unbounded writes. Evidence: oramasys oramasys 8303022; test_a_large_write_takes_no_exclusive_lock_before_commit; second PR 110 review.",
+  "supersedes": null
+}

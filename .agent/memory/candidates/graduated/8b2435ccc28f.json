@@ -1,0 +1,42 @@
+{
+  "id": "8b2435ccc28f",
+  "key": "manual_8b2435",
+  "name": "manual_8b2435",
+  "claim": "When GitHub has no machine for a job, rerun only that job through the API, after a pause and a fixed number of times. Do not push to restart it, because a push also restarts the jobs that finished.",
+  "conditions": [
+    "CI",
+    "macOS",
+    "rerun job",
+    "runner shortage"
+  ],
+  "evidence_ids": [
+    "2027-01-01T21:07:44.878660+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T21:07:44.878660+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T21:07:44.878660+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T21:07:45.069281+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The macOS job of AlphaClaw PR 50 got a machine on the second rerun. Check runner_name in the job: it is empty when the job never ran.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T21:07:44.878660+00:00"
+      ],
+      "lessons_sha": "6883ea092a26"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T21:07:45.069263+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The macOS job of AlphaClaw PR 50 got a machine on the second rerun. Check runner_name in the job: it is empty when the job never ran.",
+  "supersedes": null
+}

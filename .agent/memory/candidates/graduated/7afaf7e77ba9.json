@@ -1,0 +1,44 @@
+{
+  "id": "7afaf7e77ba9",
+  "key": "manual_7afaf7",
+  "name": "manual_7afaf7",
+  "claim": "When you record a dropped design, also record why it was dropped and what would make it worth another look. Say the reason is unknown rather than inventing one.",
+  "conditions": [
+    "alternative",
+    "decision",
+    "design",
+    "dropped",
+    "reconsider",
+    "record"
+  ],
+  "evidence_ids": [
+    "2026-12-24T23:38:38.166707+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T23:38:38.166707+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T23:38:38.166707+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T23:38:38.484555+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Later work reused an idea that had been rejected, here publishing without overwriting, for a different purpose; the reason shows whether that is safe.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T23:38:38.166707+00:00"
+      ],
+      "lessons_sha": "d64782bc0214"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T23:38:38.484545+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Later work reused an idea that had been rejected, here publishing without overwriting, for a different purpose; the reason shows whether that is safe.",
+  "supersedes": null
+}

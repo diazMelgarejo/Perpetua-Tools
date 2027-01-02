@@ -1,0 +1,43 @@
+{
+  "id": "baf706622a9f",
+  "key": "manual_baf706",
+  "name": "manual_baf706",
+  "claim": "When a record moves from A to B by commit in B and then delete from A, look in A first and B second. The opposite order can miss a record that moves between the two lookups and wrongly report that none exists.",
+  "conditions": [
+    "commit then delete",
+    "lookup order",
+    "record in transit",
+    "spool to audit",
+    "two-place lookup"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:22:56.940667+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:22:56.940667+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:22:56.940667+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:22:57.210894+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "An independent review of PR 111 found the gap: audit was read, another instance imported and deleted the spool file, then the spool was read as empty and a second record was saved. Reading the spool first closes it, and a test imports the file between the two lookups. Evidence: oramasys 3835b1f; test_ic25_a_record_on_its_way_from_the_spool_to_audit_is_still_seen.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:22:56.940667+00:00"
+      ],
+      "lessons_sha": "720cb379ab17"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:22:57.210894+00:00",
+  "reviewer": "learn.py",
+  "rationale": "An independent review of PR 111 found the gap: audit was read, another instance imported and deleted the spool file, then the spool was read as empty and a second record was saved. Reading the spool first closes it, and a test imports the file between the two lookups. Evidence: oramasys 3835b1f; test_ic25_a_record_on_its_way_from_the_spool_to_audit_is_still_seen.",
+  "supersedes": null
+}

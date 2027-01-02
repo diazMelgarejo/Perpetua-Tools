@@ -1,0 +1,43 @@
+{
+  "id": "9af8438f05fa",
+  "key": "manual_9af843",
+  "name": "manual_9af843",
+  "claim": "Test each commit of a split series from its own exported tree. A run in a worktree that still holds later changes tests a mixture and can fail or pass for the wrong reason.",
+  "conditions": [
+    "bisect",
+    "dirty worktree",
+    "git archive",
+    "intermediate commit",
+    "split commit"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:19:18.057929+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:19:18.057929+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:19:18.057929+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:19:18.321355+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "While regrouping PR 111, the first commit showed 53 failures because a later version of service.py was still in the worktree. The exported commit passed 381 tests. git archive into an empty folder is enough. Evidence: oramasys 5838636.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:19:18.057929+00:00"
+      ],
+      "lessons_sha": "90d3258bf45f"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:19:18.321355+00:00",
+  "reviewer": "learn.py",
+  "rationale": "While regrouping PR 111, the first commit showed 53 failures because a later version of service.py was still in the worktree. The exported commit passed 381 tests. git archive into an empty folder is enough. Evidence: oramasys 5838636.",
+  "supersedes": null
+}

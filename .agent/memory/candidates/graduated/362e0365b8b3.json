@@ -1,0 +1,43 @@
+{
+  "id": "362e0365b8b3",
+  "key": "manual_362e03",
+  "name": "manual_362e03",
+  "claim": "Keep a security refusal tied to the file that earned it until that file is proven gone: an unreadable status, a missing identity or another file in between is uncertainty, not a new file.",
+  "conditions": [
+    "identity",
+    "refusal",
+    "retry",
+    "sidecar",
+    "windows"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:58:23.765193+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:58:23.765193+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:58:23.765193+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:58:24.334694+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A sidecar check cleared its refusal when Windows briefly reported no file identity, so a second lookup accepted the same file; remembering refused identities closes every such path.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:58:23.765193+00:00"
+      ],
+      "lessons_sha": "cbb68ec1d974"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:58:24.334683+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A sidecar check cleared its refusal when Windows briefly reported no file identity, so a second lookup accepted the same file; remembering refused identities closes every such path.",
+  "supersedes": null
+}

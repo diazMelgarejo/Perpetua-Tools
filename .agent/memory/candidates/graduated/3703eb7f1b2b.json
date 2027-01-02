@@ -1,0 +1,43 @@
+{
+  "id": "3703eb7f1b2b",
+  "key": "manual_3703eb",
+  "name": "manual_3703eb",
+  "claim": "When a write of a new secret or config file fails at the write, flush or close, remove the file only if this operation created it. Keep or restore a file that existed before, and never delete one that was opened for append.",
+  "conditions": [
+    "append-only",
+    "failed write",
+    "partial file",
+    "restore",
+    "secret file"
+  ],
+  "evidence_ids": [
+    "2026-12-27T07:41:26.791908+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T07:41:26.791908+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T07:41:26.791908+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T07:41:27.248886+00:00",
+      "action": "graduated",
+      "reviewer": "claude",
+      "notes": "Without hard links a new .env was written directly, so a full disk could leave half a secret and block putting the old file back (orama-system PR 550, _fill_private). Review 6519665437 on PR 545: the earlier wording also covered existing files and the append-only memory ledgers.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T07:41:26.791908+00:00"
+      ],
+      "lessons_sha": "794a8752929b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T07:41:27.248886+00:00",
+  "reviewer": "claude",
+  "rationale": "Without hard links a new .env was written directly, so a full disk could leave half a secret and block putting the old file back (orama-system PR 550, _fill_private). Review 6519665437 on PR 545: the earlier wording also covered existing files and the append-only memory ledgers.",
+  "supersedes": "lesson_f9d3e87cc194"
+}

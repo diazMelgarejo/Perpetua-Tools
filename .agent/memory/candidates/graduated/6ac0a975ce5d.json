@@ -1,0 +1,41 @@
+{
+  "id": "6ac0a975ce5d",
+  "key": "manual_6ac0a9",
+  "name": "manual_6ac0a9",
+  "claim": "Before reporting that all review comments are answered, query every open pull request for threads whose last author is a bot, and read the review bodies too: findings there have no thread. A push can bring a new review after the last check.",
+  "conditions": [
+    "code-review",
+    "coderabbit",
+    "review-threads"
+  ],
+  "evidence_ids": [
+    "2026-12-27T13:16:21.502033+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T13:16:21.502033+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T13:16:21.502033+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T13:16:21.823521+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A new review of an already answered pull request added five threads and three findings in its body. They were found only because the operator asked.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T13:16:21.502033+00:00"
+      ],
+      "lessons_sha": "5602d2812cde"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T13:16:21.823521+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A new review of an already answered pull request added five threads and three findings in its body. They were found only because the operator asked.",
+  "supersedes": null
+}

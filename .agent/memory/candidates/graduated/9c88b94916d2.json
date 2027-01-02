@@ -1,0 +1,43 @@
+{
+  "id": "9c88b94916d2",
+  "key": "manual_9c88b9",
+  "name": "manual_9c88b9",
+  "claim": "An external fix plan can pair a correct diagnosis with a harmful remedy: compare each remedy with the reviewer's own words and with the repository's rules before using it.",
+  "conditions": [
+    "external fix plan",
+    "plan adoption",
+    "proposed remedy",
+    "repository rules",
+    "reviewer's own words"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:48:25.978193+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:48:25.978193+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:48:25.978193+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:48:26.251664+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Proposed remedies for real findings included PATH-first Bash, a repository-wide lint selection, unquoted file lists and edits to untracked .git/hooks. Extends lesson_a655f8dfacc5, which tests a suggested diff against behaviour. Evidence: orama-system PR 550, review 6507218595.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:48:25.978193+00:00"
+      ],
+      "lessons_sha": "45975833e4be"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:48:26.251653+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Proposed remedies for real findings included PATH-first Bash, a repository-wide lint selection, unquoted file lists and edits to untracked .git/hooks. Extends lesson_a655f8dfacc5, which tests a suggested diff against behaviour. Evidence: orama-system PR 550, review 6507218595.",
+  "supersedes": null
+}

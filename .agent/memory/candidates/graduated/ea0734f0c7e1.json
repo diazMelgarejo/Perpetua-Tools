@@ -1,0 +1,42 @@
+{
+  "id": "ea0734f0c7e1",
+  "key": "manual_ea0734",
+  "name": "manual_ea0734",
+  "claim": "To ask whether two paths are the same folder, or one is inside the other, compare their real paths with path.relative. Never compare the text.",
+  "conditions": [
+    "Windows",
+    "containment",
+    "path compare",
+    "symlink"
+  ],
+  "evidence_ids": [
+    "2027-01-02T00:09:31.059871+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T00:09:31.059871+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T00:09:31.059871+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T00:09:31.244934+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Git prints C:/x and Node prints C:\\x for the same folder, and a link gives one folder two names. Text comparison said they differ.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T00:09:31.059871+00:00"
+      ],
+      "lessons_sha": "a2a53bc4fd63"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T00:09:31.244916+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Git prints C:/x and Node prints C:\\x for the same folder, and a link gives one folder two names. Text comparison said they differ.",
+  "supersedes": null
+}

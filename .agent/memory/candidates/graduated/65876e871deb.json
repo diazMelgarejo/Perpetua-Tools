@@ -1,0 +1,43 @@
+{
+  "id": "65876e871deb",
+  "key": "manual_65876e",
+  "name": "manual_65876e",
+  "claim": "A hook that starts with env node fails under a fixed system PATH on a Mac, because Node usually lives in a folder outside it. Run such a hook with the Node that runs the server. Do not add user-writable folders to the PATH.",
+  "conditions": [
+    "PATH",
+    "hooks",
+    "macOS",
+    "node",
+    "shebang"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:09.081989+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:09.081989+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:09.081989+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:09.280880+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw prelaunch and consent hooks exited with 127 on the Mac runner.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:09.081989+00:00"
+      ],
+      "lessons_sha": "57ffa10e57ce"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:09.280859+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw prelaunch and consent hooks exited with 127 on the Mac runner.",
+  "supersedes": null
+}

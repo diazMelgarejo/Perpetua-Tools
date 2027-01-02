@@ -1,0 +1,43 @@
+{
+  "id": "7a9bf4079220",
+  "key": "manual_7a9bf4",
+  "name": "manual_7a9bf4",
+  "claim": "Before a push, run every test file that names a changed file or function (git grep the name across tests/ and scripts/), in every language, not only the suite that was edited. If one cannot run on this host, say so in the PR. A check that is still pending is unknown, never passed: read it again before calling the push done.",
+  "conditions": [
+    "ci",
+    "mirror",
+    "pending",
+    "push",
+    "tests"
+  ],
+  "evidence_ids": [
+    "2026-12-25T01:30:28.159108+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T01:30:28.159108+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T01:30:28.159108+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T01:30:28.483247+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-25: three Python tests called the changed Markdown snapshot helper directly. Only the shell suite was run before the push, and CI failed on orama-system 549 after the work had been reported with checks still running.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T01:30:28.159108+00:00"
+      ],
+      "lessons_sha": "e3d9000a0f86"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T01:30:28.483235+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-25: three Python tests called the changed Markdown snapshot helper directly. Only the shell suite was run before the push, and CI failed on orama-system 549 after the work had been reported with checks still running.",
+  "supersedes": null
+}

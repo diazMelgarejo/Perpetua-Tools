@@ -1,0 +1,42 @@
+{
+  "id": "27ab95ae643b",
+  "key": "manual_27ab95",
+  "name": "manual_27ab95",
+  "claim": "Before you suggest reporting a fault through an in-app feedback command, say that it can send the conversation along. For a session with private details, prefer a support form with a short text and a checked screenshot. Say which menus you cannot see instead of guessing their names.",
+  "conditions": [
+    "bug report",
+    "feedback",
+    "privacy",
+    "screenshot"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:06.582852+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:06.582852+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:06.582852+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:06.896600+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Advice after a display fault in a session that held private project details.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:06.582852+00:00"
+      ],
+      "lessons_sha": "4633b66f848a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:06.896600+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Advice after a display fault in a session that held private project details.",
+  "supersedes": null
+}

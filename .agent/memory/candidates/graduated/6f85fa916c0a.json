@@ -1,0 +1,43 @@
+{
+  "id": "6f85fa916c0a",
+  "key": "manual_6f85fa",
+  "name": "manual_6f85fa",
+  "claim": "A negative control counts only if the test fails on the behavior under claim. A base-revision failure from a missing new symbol proves nothing; adapt the test so it runs on the base and reaches its assertion.",
+  "conditions": [
+    "fails on base",
+    "missing symbol",
+    "mutation check",
+    "negative control",
+    "test sensitivity"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:08.507702+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:08.507702+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:08.507702+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:08.778998+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "All six new PR 110 tests failed on the base only on missing CACHE_LOCK_WAIT_SECONDS or _gate. A reviewer set raising=False in a private copy: the test then ran and showed six simultaneous connections instead of one. That temporary adjustment is for the control only, never committed. Evidence: oramasys oramasys PR 110 first evidence review of 759d59d; test_same_cache_adapters_never_contend_inside_one_process.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:08.507702+00:00"
+      ],
+      "lessons_sha": "752ac8131e75"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:08.778998+00:00",
+  "reviewer": "learn.py",
+  "rationale": "All six new PR 110 tests failed on the base only on missing CACHE_LOCK_WAIT_SECONDS or _gate. A reviewer set raising=False in a private copy: the test then ran and showed six simultaneous connections instead of one. That temporary adjustment is for the control only, never committed. Evidence: oramasys oramasys PR 110 first evidence review of 759d59d; test_same_cache_adapters_never_contend_inside_one_process.",
+  "supersedes": null
+}

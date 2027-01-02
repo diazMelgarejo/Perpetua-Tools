@@ -1,0 +1,43 @@
+{
+  "id": "22170be0a27b",
+  "key": "manual_22170b",
+  "name": "manual_22170b",
+  "claim": "State the scope of every review. Reviewing a fix plan or one commit is not a review of the pull request: a pull request review covers the whole base-to-head diff.",
+  "conditions": [
+    "base to head diff",
+    "fix plan review",
+    "pull request review",
+    "review scope",
+    "single commit review"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:48:22.708489+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:48:22.708489+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:48:22.708489+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:48:23.010398+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Six findings in the author's own earlier commits were missed because only the fix plan was checked and the narrower scope was not stated plainly. Evidence: orama-system PR 550, review 6507218595.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:48:22.708489+00:00"
+      ],
+      "lessons_sha": "a9b61793bf78"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:48:23.010387+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Six findings in the author's own earlier commits were missed because only the fix plan was checked and the narrower scope was not stated plainly. Evidence: orama-system PR 550, review 6507218595.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "038a68256725",
+  "key": "manual_038a68",
+  "name": "manual_038a68",
+  "claim": "If a started child has no process id, wait for its error event and return that error. The runtime reports a failed start later, and an unhandled event ends the host process.",
+  "conditions": [
+    "Node child process",
+    "background start",
+    "missing executable",
+    "spawn"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:46.666827+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:46.666827+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:46.666827+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:46.969088+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A missing executable would have stopped the whole MCP server instead of returning an error. Evidence: Perpetua-Tools 83c8a62a, launch.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:46.666827+00:00"
+      ],
+      "lessons_sha": "3f86bb77da91"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:46.969077+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A missing executable would have stopped the whole MCP server instead of returning an error. Evidence: Perpetua-Tools 83c8a62a, launch.",
+  "supersedes": null
+}

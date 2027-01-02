@@ -1,0 +1,44 @@
+{
+  "id": "4bebd71079be",
+  "key": "manual_4bebd7",
+  "name": "manual_4bebd7",
+  "claim": "Cap a never-drop audit spool by refusing new work at the limit, never by deleting records, and document and test how the operator restores room. Files that never drain (rejected, temporary) count toward the cap, so without that procedure a full spool stays full.",
+  "conditions": [
+    "audit retention",
+    "controller.busy",
+    "disk space",
+    "full spool",
+    "operator recovery",
+    "spool cap"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:02.605106+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:02.605106+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:02.605106+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:02.895897+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 111 (draft) caps at 10,000 entries then returns controller.busy (f1f3ab1; operator confirmed, bed74e7). Draining never empties rejected/; cd38888 tests that archiving those files restores room and 3e71e22 documents it. The cap counts entries, not bytes or free disk. Evidence: oramasys f1f3ab1; cd38888; 3e71e22; bed74e7.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:02.605106+00:00"
+      ],
+      "lessons_sha": "a2c07be27f79"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:02.895897+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 111 (draft) caps at 10,000 entries then returns controller.busy (f1f3ab1; operator confirmed, bed74e7). Draining never empties rejected/; cd38888 tests that archiving those files restores room and 3e71e22 documents it. The cap counts entries, not bytes or free disk. Evidence: oramasys f1f3ab1; cd38888; 3e71e22; bed74e7.",
+  "supersedes": null
+}

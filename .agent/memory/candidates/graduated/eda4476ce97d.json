@@ -1,0 +1,44 @@
+{
+  "id": "eda4476ce97d",
+  "key": "manual_eda447",
+  "name": "manual_eda447",
+  "claim": "An injected port must not choose the refusal code. Wrap the call, the iteration of its result and every attribute read in one boundary per stage, map every error (including the pipeline's own exception type and AttributeError) to that stage's code, and read only as much of the result as the verdict needs.",
+  "conditions": [
+    "exception mapping",
+    "getattr default",
+    "injected port",
+    "refusal code",
+    "resolver",
+    "untrusted result"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:12:59.715869+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:12:59.715869+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:12:59.715869+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:00.016528+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A resolver raising ClaimRefused with another stage's code was returned and audited as that stage; iteration errors escaped and endless results were unbounded (5070b14). getattr with a default hid an AttributeError as a projection mismatch (ac0847d). PR 108 (draft). Test: test_ic28_every_resolver_failure_is_round_resolution_failed. Evidence: oramasys 5070b14; ac0847d; PR 108 review 6451145936; src/orama/orchestrator_controller/service.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:12:59.715869+00:00"
+      ],
+      "lessons_sha": "68ef406f8b39"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:00.016528+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A resolver raising ClaimRefused with another stage's code was returned and audited as that stage; iteration errors escaped and endless results were unbounded (5070b14). getattr with a default hid an AttributeError as a projection mismatch (ac0847d). PR 108 (draft). Test: test_ic28_every_resolver_failure_is_round_resolution_failed. Evidence: oramasys 5070b14; ac0847d; PR 108 review 6451145936; src/orama/orchestrator_controller/service.py.",
+  "supersedes": null
+}

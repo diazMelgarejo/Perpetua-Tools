@@ -1,0 +1,42 @@
+{
+  "id": "b58e37d69723",
+  "key": "manual_b58e37",
+  "name": "manual_b58e37",
+  "claim": "When two systems must not share authority, separate all of it: setting names, keychain and file locations, and the signed text itself. A prefix in the signed text makes a grant from one system fail in the other even if someone copies the key.",
+  "conditions": [
+    "control plane token",
+    "shared secret",
+    "signed text",
+    "v1 v2 separation"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:11.745134+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:11.745134+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:11.745134+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:11.944737+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "v2 (oramasys) had read v1's control-plane token and grant key. Commit a8b6d9a gives it its own names, files and signed prefix, and never reads the old names.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:11.745134+00:00"
+      ],
+      "lessons_sha": "3e151dbd6d0b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:11.944721+00:00",
+  "reviewer": "learn.py",
+  "rationale": "v2 (oramasys) had read v1's control-plane token and grant key. Commit a8b6d9a gives it its own names, files and signed prefix, and never reads the old names.",
+  "supersedes": null
+}

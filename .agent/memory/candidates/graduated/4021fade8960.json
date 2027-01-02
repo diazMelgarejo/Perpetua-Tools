@@ -1,0 +1,42 @@
+{
+  "id": "4021fade8960",
+  "key": "manual_4021fa",
+  "name": "manual_4021fa",
+  "claim": "To ask whether a pull request changes a protected file, compare both the base with the merge result and the merge base with the head. The merge result alone goes stale when the base branch moves.",
+  "conditions": [
+    "git merge-tree",
+    "merge base",
+    "protected paths",
+    "stale green check"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:37.121935+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:37.121935+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:37.121935+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:37.426148+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Reproduced: head and base held the same change, so the merge showed nothing; after the base reverted it, merging the head brought it back with a green result. A head that never touched the file cannot do that, so no rerun is needed. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:37.121935+00:00"
+      ],
+      "lessons_sha": "2273f73567e9"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:37.426137+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Reproduced: head and base held the same change, so the merge showed nothing; after the base reverted it, merging the head brought it back with a green result. A head that never touched the file cannot do that, so no rerun is needed. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+  "supersedes": null
+}

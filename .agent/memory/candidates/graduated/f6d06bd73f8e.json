@@ -1,0 +1,41 @@
+{
+  "id": "f6d06bd73f8e",
+  "key": "manual_f6d06b",
+  "name": "manual_f6d06b",
+  "claim": "Report input as truncated when any layer cut it, not only the first one.",
+  "conditions": [
+    "layered limits",
+    "prompt building",
+    "truncated flag"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:44.766179+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:44.766179+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:44.766179+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:45.065764+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A file under the read limit was cut again at the model's 12,000 characters while the answer said it was complete. Evidence: Perpetua-Tools dd8697e1, isPartial.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:44.766179+00:00"
+      ],
+      "lessons_sha": "353a00689e90"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:45.065753+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A file under the read limit was cut again at the model's 12,000 characters while the answer said it was complete. Evidence: Perpetua-Tools dd8697e1, isPartial.",
+  "supersedes": null
+}

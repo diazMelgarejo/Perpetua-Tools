@@ -1,0 +1,42 @@
+{
+  "id": "9734ae552fd8",
+  "key": "manual_9734ae",
+  "name": "manual_9734ae",
+  "claim": "A check or retry loop must exit non-zero when it gives up, when the reply is an error, or when it could not look at its input.",
+  "conditions": [
+    "exit status",
+    "false success",
+    "health check",
+    "retry loop"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:02:18.976127+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:02:18.976127+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:02:18.976127+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:02:19.240847+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "One setup check passed on a reply containing the word error, retry loops broke out with status 0, and a scan of an unresolvable ref exited 0. Evidence: audit of the orama-system skills on 2026-12-25.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:02:18.976127+00:00"
+      ],
+      "lessons_sha": "40c246551ef7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:02:19.240837+00:00",
+  "reviewer": "learn.py",
+  "rationale": "One setup check passed on a reply containing the word error, retry loops broke out with status 0, and a scan of an unresolvable ref exited 0. Evidence: audit of the orama-system skills on 2026-12-25.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "65502f9ecf47",
+  "key": "manual_65502f",
+  "name": "manual_65502f",
+  "claim": "Prove that a registered entry point starts from a fresh clone, and remove the exemption for a build artifact together with the artifact.",
+  "conditions": [
+    "MCP registration",
+    "committed build output",
+    "fresh clone",
+    "hygiene exception"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:48.502822+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:48.502822+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:48.502822+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:48.825098+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The committed build was exempt from the hygiene check so that it would work without building, but it failed with ERR_MODULE_NOT_FOUND. Evidence: Perpetua-Tools f0d11d66.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:48.502822+00:00"
+      ],
+      "lessons_sha": "b9fc710c025b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:48.825086+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The committed build was exempt from the hygiene check so that it would work without building, but it failed with ERR_MODULE_NOT_FOUND. Evidence: Perpetua-Tools f0d11d66.",
+  "supersedes": null
+}

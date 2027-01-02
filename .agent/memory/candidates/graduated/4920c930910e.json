@@ -1,0 +1,42 @@
+{
+  "id": "4920c930910e",
+  "key": "manual_4920c9",
+  "name": "manual_4920c9",
+  "claim": "Do not write the current year into a test that uses the real clock. Match any year, or give the test a fixed clock.",
+  "conditions": [
+    "CI",
+    "date in test",
+    "flaky test",
+    "new year"
+  ],
+  "evidence_ids": [
+    "2027-01-01T21:07:43.902165+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T21:07:43.902165+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T21:07:43.902165+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T21:07:44.106232+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "An AlphaClaw test expected a turn that starts now to start in 2026. It broke on 1 January 2027, in the middle of unrelated work.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T21:07:43.902165+00:00"
+      ],
+      "lessons_sha": "bd0add212100"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T21:07:44.106212+00:00",
+  "reviewer": "learn.py",
+  "rationale": "An AlphaClaw test expected a turn that starts now to start in 2026. It broke on 1 January 2027, in the middle of unrelated work.",
+  "supersedes": null
+}

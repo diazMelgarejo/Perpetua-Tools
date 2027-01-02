@@ -1,0 +1,42 @@
+{
+  "id": "4f2a8bda1ec0",
+  "key": "manual_4f2a8b",
+  "name": "manual_4f2a8b",
+  "claim": "Compare an open file with a cleanup target by device and inode as well as by name. lsof can print another letter case, a hard link name or an escaped name for the same file.",
+  "conditions": [
+    "case-insensitive",
+    "cleanup",
+    "inode",
+    "lsof"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:13.287681+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:13.287681+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:13.287681+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:13.491322+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "macOS disks usually ignore letter case. A name-only check would call an open file free.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:13.287681+00:00"
+      ],
+      "lessons_sha": "b628dde6ef74"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:13.491307+00:00",
+  "reviewer": "learn.py",
+  "rationale": "macOS disks usually ignore letter case. A name-only check would call an open file free.",
+  "supersedes": null
+}

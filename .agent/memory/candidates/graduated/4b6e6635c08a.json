@@ -1,0 +1,42 @@
+{
+  "id": "4b6e6635c08a",
+  "key": "manual_4b6e66",
+  "name": "manual_4b6e66",
+  "claim": "In test cleanup, end a process through the handle recorded at spawn, not through its PID: after the test stopped it, the number can belong to another process. Wrap spawn in the setup so that children started by the code under test are recorded too, wait for the exit with a limit, and close listeners in a finally block.",
+  "conditions": [
+    "PID reuse",
+    "afterEach",
+    "child process",
+    "test cleanup"
+  ],
+  "evidence_ids": [
+    "2026-12-27T10:36:03.936576+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T10:36:03.936576+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T10:36:03.936576+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T10:36:04.247046+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A cleanup by PID was proposed for a test of a fix against reused PIDs and would have had the same fault.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T10:36:03.936576+00:00"
+      ],
+      "lessons_sha": "34f357337dc4"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T10:36:04.247046+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A cleanup by PID was proposed for a test of a fix against reused PIDs and would have had the same fault.",
+  "supersedes": null
+}

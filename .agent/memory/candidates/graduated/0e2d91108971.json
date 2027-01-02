@@ -1,0 +1,43 @@
+{
+  "id": "0e2d91108971",
+  "key": "manual_0e2d91",
+  "name": "manual_0e2d91",
+  "claim": "When a check needs another repository, a failed checkout of that peer may fail that check but must not skip tests that do not need it. Try the declared peer by branch and then by its pull request ref, never another revision, and refuse a peer that was closed without a merge.",
+  "conditions": [
+    "CI",
+    "cross-repo",
+    "independent tests",
+    "needs",
+    "peer checkout"
+  ],
+  "evidence_ids": [
+    "2026-12-27T11:17:33.994634+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-27T11:17:33.994634+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-27T11:17:33.994634+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-27T11:17:34.445319+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Deleting the peer branch after a merge or a rename would have hidden all PT test results (review 6519997351).",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-27T11:17:33.994634+00:00"
+      ],
+      "lessons_sha": "0b1cbbab3454"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-27T11:17:34.445319+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Deleting the peer branch after a merge or a rename would have hidden all PT test results (review 6519997351).",
+  "supersedes": null
+}

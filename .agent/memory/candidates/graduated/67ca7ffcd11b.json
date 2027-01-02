@@ -1,0 +1,43 @@
+{
+  "id": "67ca7ffcd11b",
+  "key": "manual_67ca7f",
+  "name": "manual_67ca7f",
+  "claim": "Run one deterministic check twice, on staged content before the commit and on the whole pull request in CI, only on added code. Use a static rule only where the fault is visible in the text, and a behaviour test for the rest.",
+  "conditions": [
+    "added lines only",
+    "behaviour test",
+    "guardrail design",
+    "pre-commit and CI gate",
+    "static rule"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:48:25.474337+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:48:25.474337+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:48:25.474337+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:48:25.752360+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A name appearing in a file proves nothing about order, and checking only added lines leaves old code from turning the gate red. Evidence: orama-system PR 550, review 6507218595.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:48:25.474337+00:00"
+      ],
+      "lessons_sha": "656cad23f2b2"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:48:25.752350+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A name appearing in a file proves nothing about order, and checking only added lines leaves old code from turning the gate red. Evidence: orama-system PR 550, review 6507218595.",
+  "supersedes": null
+}

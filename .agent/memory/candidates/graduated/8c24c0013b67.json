@@ -1,0 +1,42 @@
+{
+  "id": "8c24c0013b67",
+  "key": "manual_8c24c0",
+  "name": "manual_8c24c0",
+  "claim": "When a rule has been missed more than once, move it to a stronger place instead of only repairing the output: from memory, to an instruction file, to a hook or CI check that refuses the case, to a permission that denies the action.",
+  "conditions": [
+    "harness engineering",
+    "hook or permission",
+    "repeated miss",
+    "rule placement"
+  ],
+  "evidence_ids": [
+    "2026-12-25T14:54:00.744202+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T14:54:00.744202+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T14:54:00.744202+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T14:54:01.041568+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Instructions can be dropped when the context is compacted; a hook, check or permission cannot. Evidence: post anstapnever/status/2117588016529371530 (one practitioner's account) and orama-system docs/v2/78.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T14:54:00.744202+00:00"
+      ],
+      "lessons_sha": "c8b948b94b69"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T14:54:01.041557+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Instructions can be dropped when the context is compacted; a hook, check or permission cannot. Evidence: post anstapnever/status/2117588016529371530 (one practitioner's account) and orama-system docs/v2/78.",
+  "supersedes": null
+}

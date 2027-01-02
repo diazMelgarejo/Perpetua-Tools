@@ -1,0 +1,41 @@
+{
+  "id": "88760ca37c22",
+  "key": "manual_88760c",
+  "name": "manual_88760c",
+  "claim": "Never return a JSON parser's own error message for a file that may hold secrets: Node quotes part of the content in it, and the reason is where the excerpt sits. Return a fixed message for invalid JSON, and keep read errors such as permission or missing file separate so they stay useful.",
+  "conditions": [
+    "JSON parse error",
+    "config file",
+    "secret leak"
+  ],
+  "evidence_ids": [
+    "2026-12-25T09:55:06.228602+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T09:55:06.228602+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T09:55:06.228602+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T09:55:06.498310+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "PR 547: the message for a broken config quoted a key's value. A plan to return path, line, column and reason would still have leaked it.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T09:55:06.228602+00:00"
+      ],
+      "lessons_sha": "ad740c3c9df8"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T09:55:06.498300+00:00",
+  "reviewer": "learn.py",
+  "rationale": "PR 547: the message for a broken config quoted a key's value. A plan to return path, line, column and reason would still have leaked it.",
+  "supersedes": null
+}

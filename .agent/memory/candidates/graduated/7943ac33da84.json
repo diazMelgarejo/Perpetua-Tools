@@ -1,0 +1,44 @@
+{
+  "id": "7943ac33da84",
+  "key": "manual_7943ac",
+  "name": "manual_7943ac",
+  "claim": "A private file in a non-private folder is not private. Check every folder and subfolder on both write and read paths, and before the first call that has side effects.",
+  "conditions": [
+    "dacl",
+    "drain",
+    "permission check",
+    "private folder",
+    "spool",
+    "subfolder"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:16.319689+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:16.319689+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:16.319689+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:16.599850+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The store folder was checked but its refusal spool and rejected subfolder were not on Windows; the drain also bypassed the ensure-folder helper (PR 108 draft 5809d01, eab9f77, bot review 5045349283). Opening the store imports records, so the drain command checks folders first (e20c7e1). Evidence: oramasys 5809d01; eab9f77; e20c7e1; src/tests/orchestrator_controller/test_ports.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:16.319689+00:00"
+      ],
+      "lessons_sha": "e16aa0b1d886"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:16.599850+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The store folder was checked but its refusal spool and rejected subfolder were not on Windows; the drain also bypassed the ensure-folder helper (PR 108 draft 5809d01, eab9f77, bot review 5045349283). Opening the store imports records, so the drain command checks folders first (e20c7e1). Evidence: oramasys 5809d01; eab9f77; e20c7e1; src/tests/orchestrator_controller/test_ports.py.",
+  "supersedes": null
+}

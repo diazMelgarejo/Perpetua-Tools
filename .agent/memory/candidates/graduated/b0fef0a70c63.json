@@ -1,0 +1,43 @@
+{
+  "id": "b0fef0a70c63",
+  "key": "manual_b0fef0",
+  "name": "manual_b0fef0",
+  "claim": "Before you stack pull requests on each other's branches, check each workflow's pull_request branches filter. A filter on main skips the checks for a child, and the child still looks green.",
+  "conditions": [
+    "base branch",
+    "branches filter",
+    "missing checks",
+    "pull_request",
+    "stacked pull requests"
+  ],
+  "evidence_ids": [
+    "2026-12-26T17:10:48.030736+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T17:10:48.030736+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-26T17:10:48.030736+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T17:10:48.344090+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Three Perpetua-Tools workflows (main tests, append-only memory, security invariants) ran only for pull requests into main, so stacked children would have lost them without any red mark. The filter was removed in PR 548 before the bases were changed.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-26T17:10:48.030736+00:00"
+      ],
+      "lessons_sha": "6459c1edefde"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T17:10:48.344078+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Three Perpetua-Tools workflows (main tests, append-only memory, security invariants) ran only for pull requests into main, so stacked children would have lost them without any red mark. The filter was removed in PR 548 before the bases were changed.",
+  "supersedes": null
+}

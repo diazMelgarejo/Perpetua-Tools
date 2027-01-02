@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
 
 _SCRIPT = (
     Path(__file__).resolve().parents[1]
@@ -108,3 +109,51 @@ def test_gemini_review_stack_pins_reviewed_orama_peer() -> None:
     entry = _MODULE.load_policy_stacks()["orama_system_refs"][branch]
     assert entry["peer_pull"] == 482
     assert _MODULE.resolve_orama_policy_stack(branch, pull_merged=True).peer_ref == "main"
+
+
+def test_open_peer_offers_its_pull_request_ref() -> None:
+    """The ref by number still exists after the peer branch was deleted or renamed."""
+    resolution = _MODULE.resolve_orama_policy_stack(_PT_BRANCH, pull_merged=False)
+    assert resolution.pull_ref == "refs/pull/363/head"
+
+
+def test_only_an_open_peer_branch_has_a_second_ref(tmp_path: Path) -> None:
+    """A reviewed commit, main and an undeclared branch have no equivalent to fall back to."""
+    pinned = _MODULE.resolve_orama_policy_stack("feat/gemini-3.8-flash-governance", pull_merged=False)
+    merged = _MODULE.resolve_orama_policy_stack(_PT_BRANCH, pull_merged=True)
+    undeclared = _MODULE.resolve_orama_policy_stack("feature/shared-policy")
+    assert [item.pull_ref for item in (pinned, merged, undeclared)] == ["", "", ""]
+    output = tmp_path / "github_output"
+    _MODULE.write_github_output(pinned, str(output))
+    assert "pull_ref=\n" in output.read_text(encoding="utf-8")
+
+
+def test_every_declared_peer_records_its_own_pull_request() -> None:
+    """The number and the recorded ref must name the same pull request, in the repository CI uses."""
+    for branch, entry in _MODULE.load_policy_stacks()["orama_system_refs"].items():
+        assert f"refs/pull/{entry['peer_pull']}/head" in entry["equivalents"], branch
+        assert entry["peer_repository"] == "diazMelgarejo/orama-system", branch
+
+
+@pytest.mark.parametrize(
+    ("payload", "state"),
+    [
+        ({"state": "open", "merged": False}, "open"),
+        ({"state": "closed", "merged": True}, "merged"),
+        ({"state": "closed", "merged": False}, "closed"),
+        ({}, "closed"),
+    ],
+)
+def test_pull_state_is_open_only_when_github_says_so(
+    payload: dict[str, object], state: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Anything GitHub does not report as open or merged is not a live peer."""
+    monkeypatch.setattr(_MODULE, "_fetch_pull", lambda _repository, _number: payload)
+    assert _MODULE.fetch_pull_state("owner/name", 1) == state
+
+
+def test_a_closed_peer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Branch and ref of an abandoned pull request may still exist; neither is the agreed peer."""
+    monkeypatch.setattr(_MODULE, "fetch_pull_state", lambda _repository, _number: "closed")
+    with pytest.raises(RuntimeError, match=r"#363 was closed without a merge; update cross-repo-policy-stacks"):
+        _MODULE.resolve_orama_policy_stack(_PT_BRANCH)

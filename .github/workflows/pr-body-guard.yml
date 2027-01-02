@@ -22,12 +22,10 @@ jobs:
       - name: Verify PR body retains Summary
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            bash scripts/git/verify-pr-body-not-clobbered.sh \
-              "${{ github.repository }}" \
-              "${{ github.event.pull_request.number }}"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            bash scripts/git/verify-pr-body-not-clobbered.sh "$GITHUB_REPOSITORY" "$PR_NUMBER"
           else
-            bash scripts/git/verify-pr-body-not-clobbered.sh \
-              "${{ github.repository }}"
+            bash scripts/git/verify-pr-body-not-clobbered.sh "$GITHUB_REPOSITORY"
           fi

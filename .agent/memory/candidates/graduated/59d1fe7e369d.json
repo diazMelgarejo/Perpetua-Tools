@@ -1,0 +1,44 @@
+{
+  "id": "59d1fe7e369d",
+  "key": "manual_59d1fe",
+  "name": "manual_59d1fe",
+  "claim": "New AlphaClaw work starts in a fresh worktree from the current head of AlphaClaw PR 50 (branch clean/macos-27-part-04+garrytan), not from clean/macos-26. PR 50 is the top of the clean/macos-27 stack and says not to merge it on GitHub; clean/macos-26 and PR 34 stay for documentation. Fetch first, leave the canonical AlphaClaw checkout untouched until the operator updates it, and name the pull request base explicitly because GitHub still offers main. Agent PRs for periscope still target merged, never main.",
+  "conditions": [
+    "alphaclaw",
+    "base-branch",
+    "clean/macos-26",
+    "clean/macos-27",
+    "periscope",
+    "worktree"
+  ],
+  "evidence_ids": [
+    "2026-12-28T00:03:55.608132+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-28T00:03:55.608132+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-28T00:03:55.608132+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-28T00:03:55.908970+00:00",
+      "action": "graduated",
+      "reviewer": "host-agent",
+      "notes": "Operator set PR 50 as the AlphaClaw basis on 2026-12-28.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-28T00:03:55.608132+00:00"
+      ],
+      "lessons_sha": "43d31663befc"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-28T00:03:55.908957+00:00",
+  "reviewer": "host-agent",
+  "rationale": "Operator set PR 50 as the AlphaClaw basis on 2026-12-28.",
+  "supersedes": "lesson_b1aaa6a6586e"
+}

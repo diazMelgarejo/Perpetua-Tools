@@ -1,0 +1,43 @@
+{
+  "id": "315a61615e99",
+  "key": "manual_315a61",
+  "name": "manual_315a61",
+  "claim": "Code that a pull request can change cannot decide whether that pull request skips a check. Let the base branch's copy decide, read the pull request only as git objects, and require a recorded approval when the deciding files changed.",
+  "conditions": [
+    "CI gate",
+    "conditional skip",
+    "pull_request_target",
+    "self-judging check",
+    "workflow security"
+  ],
+  "evidence_ids": [
+    "2026-12-26T03:08:36.473995+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-26T03:08:36.473995+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-26T03:08:36.473995+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-26T03:08:36.799160+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The freeze gate, its checker and its Python all came from the pull request, so a changed checker could skip the rehearsal and still be green. A warning in the same workflow could be edited too. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-26T03:08:36.473995+00:00"
+      ],
+      "lessons_sha": "b5eace2bb080"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-26T03:08:36.799148+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The freeze gate, its checker and its Python all came from the pull request, so a changed checker could skip the rehearsal and still be green. A warning in the same workflow could be edited too. Evidence: oramasys 756b4b6 docs/plans/2026-12-26-trusted-drift-gate.md, scripts/trusted_drift_gate.py.",
+  "supersedes": null
+}

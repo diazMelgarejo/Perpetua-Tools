@@ -1,0 +1,44 @@
+{
+  "id": "f02917f23d8e",
+  "key": "manual_f02917",
+  "name": "manual_f02917",
+  "claim": "A digest that ties an approval to one record must cover the whole stored row, provenance columns such as lineage included. Build it from the row that is read back, and test each column plus a look-alike that differs only in provenance.",
+  "conditions": [
+    "approval",
+    "audit",
+    "digest",
+    "lineage",
+    "restore",
+    "review"
+  ],
+  "evidence_ids": [
+    "2026-12-25T01:30:28.806453+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T01:30:28.806453+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T01:30:28.806453+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T01:30:29.143322+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "2026-12-25: the review digest in oramasys 111 left out lineage, so after a restore an approval could count for a record that differed only there. Fixed in 6779376 with test_ic25_a_review_of_a_renumbered_record_does_not_cover_its_look_alike.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T01:30:28.806453+00:00"
+      ],
+      "lessons_sha": "02cc3c9334f7"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T01:30:29.143310+00:00",
+  "reviewer": "learn.py",
+  "rationale": "2026-12-25: the review digest in oramasys 111 left out lineage, so after a restore an approval could count for a record that differed only there. Fixed in 6779376 with test_ic25_a_review_of_a_renumbered_record_does_not_cover_its_look_alike.",
+  "supersedes": null
+}

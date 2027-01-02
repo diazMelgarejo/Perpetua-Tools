@@ -1,0 +1,43 @@
+{
+  "id": "3f3537d91fb4",
+  "key": "manual_3f3537",
+  "name": "manual_3f3537",
+  "claim": "Brief a second-model reviewer with read-only rules, the diff range, the intended rule, failure shapes to hunt (including tests that pass without the fix), a finding format with a concrete sequence, and a closed verdict set. Do not state your own conclusion.",
+  "conditions": [
+    "codex review",
+    "independent review",
+    "read-only review",
+    "reviewer prompt",
+    "second model"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:14.045500+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:14.045500+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:14.045500+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:14.322563+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A brief of this shape on the header-order change returned a P1 that the harness still validated before the transport, plus two P2s, which f7a6df6 fixed. One success, no comparison with other briefs. The reviewer ran no tests. Complements lesson_4956db417faf and lesson_0243b49fd5d0. Evidence: oramasys PR 108 draft; 8167f4a; f7a6df6.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:14.045500+00:00"
+      ],
+      "lessons_sha": "9157dedb7672"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:14.322563+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A brief of this shape on the header-order change returned a P1 that the harness still validated before the transport, plus two P2s, which f7a6df6 fixed. One success, no comparison with other briefs. The reviewer ran no tests. Complements lesson_4956db417faf and lesson_0243b49fd5d0. Evidence: oramasys PR 108 draft; 8167f4a; f7a6df6.",
+  "supersedes": null
+}

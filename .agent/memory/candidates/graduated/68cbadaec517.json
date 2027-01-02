@@ -1,0 +1,42 @@
+{
+  "id": "68cbadaec517",
+  "key": "manual_68cbad",
+  "name": "manual_68cbad",
+  "claim": "After editing orama docs/v2/30, regenerate the Perpetua-Tools pointer with sync-docs-v2-pointers.sh and check it with --check. The pointer holds a digest of the document.",
+  "conditions": [
+    "ADR-002",
+    "cross repo",
+    "doc 30",
+    "pointer sync"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:15.974437+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:15.974437+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:15.974437+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:16.180009+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The D17 revision changed doc 30, so the ADR-002 pointer had to change in the same round.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:15.974437+00:00"
+      ],
+      "lessons_sha": "bb281660f75b"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:16.179986+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The D17 revision changed doc 30, so the ADR-002 pointer had to change in the same round.",
+  "supersedes": null
+}

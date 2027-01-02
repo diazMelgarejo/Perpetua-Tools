@@ -1,0 +1,42 @@
+{
+  "id": "fbd950731f7f",
+  "key": "manual_fbd950",
+  "name": "manual_fbd950",
+  "claim": "After each batch commit read git status. Plain git add refuses a tracked file inside an ignored folder and adds nothing from that call; use git add -u for tracked files.",
+  "conditions": [
+    "batch commits",
+    "git add ignored folder",
+    "git status",
+    "tracked but ignored"
+  ],
+  "evidence_ids": [
+    "2026-12-25T15:02:20.982187+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-25T15:02:20.982187+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-25T15:02:20.982187+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-25T15:02:21.250406+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "A batch commit silently missed its main file and the next commit picked up what was staged. Evidence: orama-system PR 550.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-25T15:02:20.982187+00:00"
+      ],
+      "lessons_sha": "648239fcd682"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-25T15:02:21.250393+00:00",
+  "reviewer": "learn.py",
+  "rationale": "A batch commit silently missed its main file and the next commit picked up what was staged. Evidence: orama-system PR 550.",
+  "supersedes": null
+}

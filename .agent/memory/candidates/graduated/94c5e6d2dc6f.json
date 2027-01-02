@@ -1,0 +1,43 @@
+{
+  "id": "94c5e6d2dc6f",
+  "key": "manual_94c5e6",
+  "name": "manual_94c5e6",
+  "claim": "To fold names as a Mac disk does, normalize to NFC, then upper-case, then lower-case. Lower-casing alone misses letters such as the long s. realpathSync in Node keeps the caller's spelling, so it cannot be used to normalize letter case.",
+  "conditions": [
+    "NFC",
+    "case folding",
+    "macOS",
+    "path guard",
+    "realpathSync"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:37:09.848573+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:37:09.848573+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:37:09.848573+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:37:10.061038+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Found while closing the letter-case bypass in the AlphaClaw relay guard.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:37:09.848573+00:00"
+      ],
+      "lessons_sha": "ae2fb4aa653a"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:37:10.061017+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Found while closing the letter-case bypass in the AlphaClaw relay guard.",
+  "supersedes": null
+}

@@ -1,0 +1,42 @@
+{
+  "id": "10c0886cf6f5",
+  "key": "manual_10c088",
+  "name": "manual_10c088",
+  "claim": "Run an unfamiliar test suite in a private mount view with its own <local-tmp-dir>, /etc and /usr/local. Its tests may install files into system folders when they run as root.",
+  "conditions": [
+    "mount namespace",
+    "root",
+    "test isolation",
+    "unfamiliar suite"
+  ],
+  "evidence_ids": [
+    "2027-01-01T19:31:15.448673+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-01T19:31:15.448673+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-01T19:31:15.448673+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-01T19:31:15.653585+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "AlphaClaw's suite writes to host paths. Overlays in a private mount namespace kept the shared container clean.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-01T19:31:15.448673+00:00"
+      ],
+      "lessons_sha": "f7eef02caa30"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-01T19:31:15.653567+00:00",
+  "reviewer": "learn.py",
+  "rationale": "AlphaClaw's suite writes to host paths. Overlays in a private mount namespace kept the shared container clean.",
+  "supersedes": null
+}

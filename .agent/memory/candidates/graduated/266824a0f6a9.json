@@ -1,0 +1,42 @@
+{
+  "id": "266824a0f6a9",
+  "key": "manual_266824",
+  "name": "manual_266824",
+  "claim": "Next steps for AlphaClaw on Linux and macOS are in docs/macos-port/next-steps.md of AlphaClaw PR 51: a real sign-in and <local-tmp-dir> cleanup over days on a Mac, recover-lock with the pinned OpenClaw, and then a required macOS job.",
+  "conditions": [
+    "AlphaClaw",
+    "Linux",
+    "macOS",
+    "next steps"
+  ],
+  "evidence_ids": [
+    "2027-01-02T00:09:32.010843+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T00:09:32.010843+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T00:09:32.010843+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T00:09:32.197205+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "The owner asked to remember what to do next there. CI cannot prove a sign-in or a cleanup that takes days.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T00:09:32.010843+00:00"
+      ],
+      "lessons_sha": "ce3d77c1dd60"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T00:09:32.197184+00:00",
+  "reviewer": "learn.py",
+  "rationale": "The owner asked to remember what to do next there. CI cannot prove a sign-in or a cleanup that takes days.",
+  "supersedes": null
+}

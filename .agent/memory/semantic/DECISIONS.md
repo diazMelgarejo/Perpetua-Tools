@@ -1487,3 +1487,77 @@ The operator explicitly closed the scheduled-p95 decision gate. Apply the
 existing 150 ms target and 200 ms inclusive ceiling to the requested RTX 3080
 replay. Record the receipt and any technical blocker. The replay needs no
 renewed authorization or ratification of this policy.
+
+## 2027-01-01 — D17 approved as amended, D18 approved
+
+**Decision.** Work on both starts now, in parallel. D17 is a small replay, not a general cache: it
+answers only an authorized duplicate of a dispatch that succeeded, in the same process, after the
+claim check. It is off by default (`PT_RESULT_CACHE`). D18 adds optional session traces in
+orama-system. Neither waits for the other.
+
+**Scope.** Perpetua-Tools `orchestrator/result_cache.py` and `DispatchGuard.execute`; orama-system
+`trace_session.py` and `distill_session.py --trace`. The revised text is orama `docs/v2/30`.
+
+**Approval.** The human operator, 2027-01-01: "both D17 and D18 are approved and work starts in
+parallel now" and "Revise D17 separately and draft Design 77".
+
+## 2027-01-01 — v1 and v2 verify separately and run in parallel until feature parity
+
+**Decision.** v1 (`diazMelgarejo` repositories) verifies its own portal in Perpetua-Tools. v2
+(`oramasys` repositories) verifies through Phylax. They share no verifier, key, token or signed
+text. Both run until v2 has every feature of v1. No function of v1 stops working, even after the
+move to v2.
+
+**Scope.** Design 77 in orama-system. v2 has its own names: `ORAMASYS_CONTROL_PLANE_TOKEN`, the
+Keychain service `oramasys.pr_body_grant.hmac`, and files under `~/.oramasys/`. A running v2 host
+needs the new token, and old v2 grants must be issued again. Settings with the prefix `ORAMA_`
+that are not secrets are still shared.
+
+**Reads with.** The entry of 2026-11-29 on the reduced human gate says "until it moves to Phylax".
+The gate itself is unchanged and that entry stays true for v2's verifiers. For v1 the gate now
+stays where it is: it does not move.
+
+**Approval.** The human operator, 2027-01-01: "both v1 and v2 run in parallel until feature parity
+is achieved in v2, but no functionality stops working in v1 even after migration to v2".
+
+## 2027-01-01 — AlphaClaw memory monitoring and /tmp cleanup must work on a Mac
+
+**Decision.** Both are supported functions on macOS, not Linux extras. Cleanup stays opt-in on a
+disk shared with the system (`ALPHACLAW_TMP_EVICT=on`), as on Linux. On a Mac it deletes only
+entries that this account owns completely, and nothing when open files cannot be read.
+
+**Scope.** AlphaClaw PR 50, built on the fix in PR 49.
+
+**Approval.** The human operator, 2027-01-01: "memory monitoring and /tmp cleanup should work on
+the Mac versions". The opt-in and the ownership rule are choices of the implementation.
+
+## 2027-01-01 — Order of Perpetua-Tools PR 551, and the gateway token
+
+**Decision.** PR 551 (dependency updates, with a critical fix in `pyarrow`) is stacked on PR 545.
+The merge order is 546, 548, 547, 545, 551.
+
+**Cost.** The critical fix reaches `main` only after the other four.
+
+**Also recorded.** The operator reports that the old OpenClaw gateway token is rotated. The value
+in old commits is dead.
+
+**Approval.** The human operator, 2027-01-01.
+
+## 2027-01-01 — Antigravity stays off by default
+
+**Decision.** Antigravity (`agy`) starts only when the operator sets
+`PT_ALLOW_DANGEROUS_CLI_WORKERS=1`. The pushed code already works this way, and there the same
+switch also holds back Codex and Gemini.
+
+**Why.** In a test on the Windows PC, `agy --sandbox` wrote a file outside its job folder without
+asking.
+
+**Approval.** The human operator, 2027-01-01, who accepted the recommendation.
+
+## 2027-01-01 — The `pyarrow` fix goes to `main` on its own
+
+**Decision.** The critical fix does not wait for the stack. A separate pull request on `main` changes
+only `uv.lock`. This amends the entry above on PR 551: its order in the stack stays, and it has
+nothing left to add once the separate pull request is merged and the stack has taken in `main`.
+
+**Approval.** The human operator, 2027-01-01, who accepted the recommendation.

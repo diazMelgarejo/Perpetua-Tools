@@ -1,0 +1,42 @@
+{
+  "id": "b1f833476070",
+  "key": "manual_b1f833",
+  "name": "manual_b1f833",
+  "claim": "A test that is skipped when a tool is missing goes out of date unseen. Install the tool in at least one CI job, pinned with its checksum, and check that the test ran there.",
+  "conditions": [
+    "CI",
+    "Caddy",
+    "missing tool",
+    "skip test"
+  ],
+  "evidence_ids": [
+    "2027-01-02T03:04:34.231863+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T03:04:34.231863+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T03:04:34.231863+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T03:04:34.411518+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Four AlphaClaw tests behind Caddy ran on no system. Two no longer matched the current Caddy when they first ran.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T03:04:34.231863+00:00"
+      ],
+      "lessons_sha": "581883c5a727"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T03:04:34.411501+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Four AlphaClaw tests behind Caddy ran on no system. Two no longer matched the current Caddy when they first ran.",
+  "supersedes": null
+}

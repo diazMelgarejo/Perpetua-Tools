@@ -1,0 +1,44 @@
+{
+  "id": "a06bc99b47ce",
+  "key": "manual_a06bc9",
+  "name": "manual_a06bc9",
+  "claim": "A Python child process given a minimal environment on Windows must keep SYSTEMROOT, or Winsock does not load and import asyncio fails (WinError 10106).",
+  "conditions": [
+    "SYSTEMROOT",
+    "WinError 10106",
+    "asyncio import",
+    "minimal environment",
+    "subprocess env",
+    "winsock"
+  ],
+  "evidence_ids": [
+    "2026-12-24T13:13:17.489193+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2026-12-24T13:13:17.489193+00:00",
+  "status": "accepted",
+  "decisions": [
+    {
+      "ts": "2026-12-24T13:13:17.489193+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2026-12-24T13:13:17.772972+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "Stripped test environments failed to import asyncio and Core (ba0c53e, 20e5858). Reproduced 2026-12-24 on CPython 3.11.15, 3.13.14 and 3.14.7: empty environment fails, SYSTEMROOT alone succeeds. Import only was tested. Does not apply when the child inherits the environment. Evidence: oramasys ba0c53e; 20e5858; src/tests/orchestrator_controller/harness.py.",
+      "provisional": false,
+      "evidence_snapshot": [
+        "2026-12-24T13:13:17.489193+00:00"
+      ],
+      "lessons_sha": "d6933e1bdffa"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2026-12-24T13:13:17.772972+00:00",
+  "reviewer": "learn.py",
+  "rationale": "Stripped test environments failed to import asyncio and Core (ba0c53e, 20e5858). Reproduced 2026-12-24 on CPython 3.11.15, 3.13.14 and 3.14.7: empty environment fails, SYSTEMROOT alone succeeds. Import only was tested. Does not apply when the child inherits the environment. Evidence: oramasys ba0c53e; 20e5858; src/tests/orchestrator_controller/harness.py.",
+  "supersedes": null
+}
