@@ -61,6 +61,11 @@
 - [PROVISIONAL] A test may be skipped on one system only with a reason, and CI must prove that it still runs on the others. Compare the lists of tests that ran on each system.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_28bd8e5903fd -->
 - [PROVISIONAL] When one test runs out of time, distrust the failures right after it in the same file. Its body keeps running and changes what they share.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_272fd31f6721 -->
 - [PROVISIONAL] Next steps for AlphaClaw on Linux and macOS are in docs/macos-port/next-steps.md of AlphaClaw PR 51: a real sign-in and &lt;local-tmp-dir&gt; cleanup over days on a Mac, recover-lock with the pinned OpenClaw, and then a required macOS job.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_266824a0f6a9 -->
+- [PROVISIONAL] A test that is slow only in a full run may be reading a shared folder that other tests keep filling. Measure it with that folder filled before raising its time limit.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_d2332787d3d2 -->
+- [PROVISIONAL] A test that is skipped when a tool is missing goes out of date unseen. Install the tool in at least one CI job, pinned with its checksum, and check that the test ran there.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_b1f833476070 -->
+- [PROVISIONAL] When a command run through a wrapper passes its time limit, the wrapper is ended but its child can live on and hold the folder. End the whole process tree, or keep the command far below the limit.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_96bf06e282c0 -->
+- [PROVISIONAL] When a lookup fails and a fallback takes over, report why the lookup failed. Otherwise the fallback's own error hides the cause.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_2d5f04db8b8e -->
+- [PROVISIONAL] A check is required only if the repository's rules say so. Read the rules of the branch before saying that a check blocks a merge.  <!-- status=provisional confidence=0.6 evidence=1 id=lesson_814c47b41eb8 -->
 
 ### 2026-12
 

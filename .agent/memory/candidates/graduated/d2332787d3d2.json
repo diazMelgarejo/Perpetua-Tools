@@ -1,0 +1,42 @@
+{
+  "id": "d2332787d3d2",
+  "key": "manual_d23327",
+  "name": "manual_d23327",
+  "claim": "A test that is slow only in a full run may be reading a shared folder that other tests keep filling. Measure it with that folder filled before raising its time limit.",
+  "conditions": [
+    "full run",
+    "slow test",
+    "temp folder",
+    "timeout"
+  ],
+  "evidence_ids": [
+    "2027-01-02T03:04:33.992485+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T03:04:33.992485+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T03:04:33.992485+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T03:04:34.182297+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "An AlphaClaw relay guard test listed the whole temp folder on every lookup. With 3000 folders it took 8.3 s per test, and 0.3 s once it listed only its own.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T03:04:33.992485+00:00"
+      ],
+      "lessons_sha": "b40227af158c"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T03:04:34.182279+00:00",
+  "reviewer": "learn.py",
+  "rationale": "An AlphaClaw relay guard test listed the whole temp folder on every lookup. With 3000 folders it took 8.3 s per test, and 0.3 s once it listed only its own.",
+  "supersedes": null
+}

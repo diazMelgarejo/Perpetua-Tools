@@ -1,0 +1,42 @@
+{
+  "id": "96bf06e282c0",
+  "key": "manual_96bf06",
+  "name": "manual_96bf06",
+  "claim": "When a command run through a wrapper passes its time limit, the wrapper is ended but its child can live on and hold the folder. End the whole process tree, or keep the command far below the limit.",
+  "conditions": [
+    "EBUSY",
+    "Windows",
+    "child process",
+    "timeout"
+  ],
+  "evidence_ids": [
+    "2027-01-02T03:04:34.460936+00:00"
+  ],
+  "cluster_size": 1,
+  "canonical_salience": 8.0,
+  "staged_at": "2027-01-02T03:04:34.460936+00:00",
+  "status": "provisional",
+  "decisions": [
+    {
+      "ts": "2027-01-02T03:04:34.460936+00:00",
+      "action": "staged",
+      "reviewer": "learn"
+    },
+    {
+      "ts": "2027-01-02T03:04:34.642201+00:00",
+      "action": "graduated",
+      "reviewer": "learn.py",
+      "notes": "On Windows an unknown Git command in an AlphaClaw test passed the 10 s limit. The Git process left behind kept the folder from being deleted.",
+      "provisional": true,
+      "evidence_snapshot": [
+        "2027-01-02T03:04:34.460936+00:00"
+      ],
+      "lessons_sha": "8d66ab81f849"
+    }
+  ],
+  "rejection_count": 0,
+  "accepted_at": "2027-01-02T03:04:34.642183+00:00",
+  "reviewer": "learn.py",
+  "rationale": "On Windows an unknown Git command in an AlphaClaw test passed the 10 s limit. The Git process left behind kept the folder from being deleted.",
+  "supersedes": null
+}
