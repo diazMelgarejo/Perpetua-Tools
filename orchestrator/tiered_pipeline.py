@@ -18,6 +18,7 @@ from typing import Awaitable, Callable, Mapping
 
 import yaml
 
+from orchestrator.cost_guard import subagent_report
 from orchestrator.gate import gate_permits, load_backend_by_name, load_frugality_tier_by_name
 from orchestrator.legacy_model_names import canonical_model_name
 
@@ -792,7 +793,19 @@ class TieredPipelineRunner:
                     continue
                 has_in_scope_candidate = True
                 try:
-                    result = await dispatch(model, stage_prompt, stage.max_tokens, stage.name)
+                    # Token figures are the ceilings this stage already enforces.
+                    with subagent_report(
+                        parent_id=approval.trace_id,
+                        agent_type="pipeline-stage",
+                        model=model,
+                        tier=PIPELINE_TIER,
+                        escalation_reason="approved tier-%d pipeline run" % PIPELINE_TIER,
+                        est_input_tokens=_input_token_upper_bound(stage_prompt),
+                        est_output_tokens=stage.max_tokens,
+                    ) as report:
+                        result = await dispatch(model, stage_prompt, stage.max_tokens, stage.name)
+                        if result.cost_usd is not None:
+                            report["est_cost_usd"] = result.cost_usd
                 except PipelineCandidateUnavailableError as exc:
                     if not exc.fallback_safe:
                         self._emit_trace(

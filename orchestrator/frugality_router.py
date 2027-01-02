@@ -24,6 +24,9 @@ TIERS: dict[int, str] = {
     6: "last_resort",
 }
 
+_TRACE_SPAN_NAME = "frugality_router.resolve_route"
+_TRACE_ROTATE_SECONDS = 7 * 86_400
+
 _LOCAL_INDEX_TASK_TYPES = frozenset(
     {"search", "index", "gbrain", "crg", "code_search", "semantic_search"}
 )
@@ -194,16 +197,57 @@ def _escalation_route(spec: ToolCallSpec, tier: int) -> ResolvedRoute:
     )
 
 
+def _trace_span_time(line: str) -> Optional[float]:
+    """The timestamp of a span this router wrote, or None for any other line."""
+    try:
+        span = json.loads(line)
+        if span["name"] != _TRACE_SPAN_NAME:
+            return None
+        return float(span["timestamp"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _rotate_trace(trace_path: Path) -> None:
+    """Start a new trace file every 7 days and drop rotated ones 7 days after that.
+
+    Only touches a file whose first line is this router's span, and only deletes a rotated file of
+    this trace path when every line in it is. Failures are ignored: tracing never fails routing.
+    """
+    now = time.time()
+    try:
+        if trace_path.is_file() and not trace_path.is_symlink():
+            with trace_path.open("r", encoding="utf-8") as handle:
+                started = _trace_span_time(handle.readline(65_536))
+            if started is not None and now - started >= _TRACE_ROTATE_SECONDS:
+                os.replace(trace_path, trace_path.with_name(f"{trace_path.name}.{int(now)}.rot"))
+        prefix = f"{trace_path.name}."
+        for old in trace_path.parent.iterdir():
+            stamp = old.name[len(prefix):-len(".rot")]
+            if not (old.name.startswith(prefix) and old.name.endswith(".rot") and stamp.isdecimal()):
+                continue
+            if now - int(stamp) < _TRACE_ROTATE_SECONDS or old.is_symlink():
+                continue
+            with old.open("r", encoding="utf-8") as handle:
+                ours = all(_trace_span_time(line) is not None for line in handle)
+            if ours:
+                old.unlink()
+    except (OSError, UnicodeError):
+        return
+
+
 def _emit_trace(route: ResolvedRoute, spec: ToolCallSpec, trace_path: Path | None) -> None:
     """Append a routing trace when a trace path is configured."""
     span: Dict[str, Any] = {
         "timestamp": time.time(),
-        "name": "frugality_router.resolve_route",
+        "name": _TRACE_SPAN_NAME,
         "attributes": {
             "ot.tool.tier": route.tier,
             "ot.tool.tier_name": TIERS.get(route.tier, "unknown"),
             "task_type": spec.task_type,
             "parent_id": spec.parent_id,
+            "est_tokens": spec.est_tokens,
+            "est_cost_usd": route.est_cost_usd,
             "backend": route.backend,
             "model": route.model,
             "privacy_critical": spec.privacy_critical,
@@ -217,6 +261,7 @@ def _emit_trace(route: ResolvedRoute, spec: ToolCallSpec, trace_path: Path | Non
         return
 
     trace_path.parent.mkdir(parents=True, exist_ok=True)
+    _rotate_trace(trace_path)
     with trace_path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(span, separators=(",", ":")) + "\n")
 

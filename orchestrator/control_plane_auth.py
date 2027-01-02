@@ -39,6 +39,7 @@ _PROTECTED_GET_PREFIXES = (
     "/activity",
     "/models",
     "/v1/jobs",
+    "/v1/subagents",
     "/user-input/status",
     "/user-input/next",
     "/budget",

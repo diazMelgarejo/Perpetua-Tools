@@ -25,9 +25,10 @@ from typing import Any, Dict, List, Optional
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from src.observability.runtime import initialize_observability, shutdown_observability
+from orchestrator.contracts import SubagentCall
 from orchestrator.control_plane_auth import (
     authenticated_control_plane_lane,
     ensure_control_plane_token,
@@ -50,6 +51,7 @@ from orchestrator.control_plane import (
 from orchestrator.cost_guard import (
     BudgetExceededError,
     CostGuard,
+    SubagentCallConflictError,
     TokenCliffExceededError,
     UnknownReservationError,
 )
@@ -1780,6 +1782,51 @@ async def supervisor_replay_job(job_id: str, http_request: Request, body: _Repla
         return {"original_job_id": job_id, "new_job_id": new_id, "state": JobStatus.QUEUED.value}
     except ValueError as exc:
         raise _replay_value_error_to_http(exc) from None
+
+
+# ── Subagent cost reports (v1.1 W3) ──────────────────────────────────────────
+# Off unless PT_SUBAGENT_REPORTING=1. Auth runs before the flag, and the flag before
+# the body is read, so neither answer says anything about the other.
+
+_SUBAGENT_BODY_LIMIT = 8192
+
+
+def _require_subagent_reporting() -> None:
+    """404 unless subagent reporting is switched on."""
+    if os.getenv("PT_SUBAGENT_REPORTING") != "1":
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.post("/v1/subagents/calls", tags=["subagents"])
+async def subagent_record_call(http_request: Request):
+    """Record one SubagentCall report; idempotent by ``call_id``."""
+    _require_subagent_reporting()
+    raw = bytearray()
+    async for chunk in http_request.stream():
+        raw.extend(chunk)
+        if len(raw) > _SUBAGENT_BODY_LIMIT:
+            raise HTTPException(status_code=413, detail="Request body too large")
+    try:
+        call = SubagentCall.model_validate_json(bytes(raw))
+    except ValidationError as exc:
+        # Never echo input values back: a refused field may carry prompt text.
+        # An unknown field's name is caller text too.
+        detail = [{"type": e["type"], "msg": e["msg"],
+                   "loc": [] if e["type"] == "extra_forbidden" else list(e["loc"])}
+                  for e in exc.errors(include_url=False, include_input=False, include_context=False)]
+        raise HTTPException(status_code=422, detail=detail) from None
+    try:
+        cost_guard.record_subagent_call(call)
+    except SubagentCallConflictError:
+        raise HTTPException(status_code=409, detail="call_id belongs to another parent_id") from None
+    return {"ok": True, "call_id": call.call_id}
+
+
+@app.get("/v1/subagents/{parent_id}/summary", tags=["subagents"])
+async def subagent_summary(parent_id: str):
+    """Count and estimated cost and tokens of the calls reported under ``parent_id``."""
+    _require_subagent_reporting()
+    return cost_guard.subagent_summary(parent_id)
 
 
 if __name__ == "__main__":

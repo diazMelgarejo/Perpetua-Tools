@@ -12,10 +12,11 @@ Python 3.9 compat: use Optional[X] / Dict / List / Any from typing, not X | Y sy
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # ── Supporting value types ─────────────────────────────────────────────────────
@@ -188,6 +189,61 @@ class VerificationResult(BaseModel):
     revision_instructions: Optional[str] = None
 
 
+# ── Subagent cost report (v1.1 W3; orama → PT wire format) ────────────────────
+
+_REPORT_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
+# Model names also use "/", "@", "+" and "[]"; a leading "/" or a drive prefix is a path.
+_REPORT_MODEL_RE = re.compile(r"(?![A-Za-z]:/)(?!.*(?:\.\.|//))[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]*")
+
+
+class SubagentCall(BaseModel):
+    """One subagent start or finish, with estimated cost. Never prompts, outputs or paths."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", protected_namespaces=())
+
+    call_id: str = Field(..., max_length=128)
+    parent_id: str = Field(..., max_length=128)     # same name as router traces
+    agent_type: str = Field(..., max_length=64)
+    model: str = Field(..., max_length=128)
+    tier: int = Field(..., ge=0, le=6, strict=True)
+    escalation_reason: Optional[str] = Field(default=None, max_length=256)
+    est_input_tokens: int = Field(..., ge=0, le=10**12, strict=True)
+    est_output_tokens: int = Field(..., ge=0, le=10**12, strict=True)
+    est_cost_usd: float = Field(..., ge=0, le=1e9, strict=True, allow_inf_nan=False)
+    status: Literal["started", "succeeded", "failed"]
+
+    @field_validator("call_id", "parent_id", "agent_type")
+    @classmethod
+    def short_identifier(cls, v: str) -> str:
+        """Identifiers are short tokens: no spaces or path separators."""
+        if not _REPORT_ID_RE.fullmatch(v):
+            raise ValueError("must be a short name of letters, digits, '.', '_', ':' or '-'")
+        return v
+
+    @field_validator("model")
+    @classmethod
+    def short_model_name(cls, v: str) -> str:
+        """A model name, not a file path."""
+        if not _REPORT_MODEL_RE.fullmatch(v):
+            raise ValueError("must be a short model name, not a path")
+        return v
+
+    @field_validator("escalation_reason")
+    @classmethod
+    def single_line_reason(cls, v: Optional[str]) -> Optional[str]:
+        """One printable line."""
+        if v is not None and not v.isprintable():
+            raise ValueError("must be a single printable line")
+        return v
+
+    @model_validator(mode="after")
+    def escalation_needs_reason(self) -> SubagentCall:
+        """Tier 3 and above must say why."""
+        if self.tier >= 3 and not (self.escalation_reason or "").strip():
+            raise ValueError("escalation_reason is required when tier >= 3")
+        return self
+
+
 # ── Public re-exports ──────────────────────────────────────────────────────────
 
 __all__ = [
@@ -200,4 +256,5 @@ __all__ = [
     "WorkerAssignment",
     "WorkerResult",
     "VerificationResult",
+    "SubagentCall",
 ]

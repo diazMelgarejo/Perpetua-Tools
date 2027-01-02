@@ -17,11 +17,13 @@ import os
 import sqlite3
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator
 
+from .contracts import SubagentCall
 from .private_sqlite import open_private_sqlite
 
 
@@ -49,6 +51,10 @@ class UnknownReservationError(Exception):
 
 class TokenCliffExceededError(Exception):
     """Raised by check_token_cliff() when input_tokens reaches or exceeds TOKEN_CLIFF_HARD_TOKENS."""
+
+
+class SubagentCallConflictError(Exception):
+    """Raised when a reported call_id already belongs to another parent_id."""
 
 
 class CostGuard:
@@ -349,6 +355,60 @@ class CostGuard:
             return f"Token count {input_tokens} is approaching the 199k billing cliff (warn threshold: {self.TOKEN_CLIFF_WARN_TOKENS})"
         return None
 
+    # -- subagent cost reports ----------------------------------------------------------------
+
+    @staticmethod
+    def _ensure_subagent_table(db: sqlite3.Connection) -> None:
+        """Create the report table on first use, so an unused feature leaves the ledger as it was."""
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS subagent_calls (call_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL,"
+            " agent_type TEXT NOT NULL, model TEXT NOT NULL, tier INTEGER NOT NULL, escalation_reason TEXT,"
+            " est_input_tokens INTEGER NOT NULL, est_output_tokens INTEGER NOT NULL, est_cost_usd REAL NOT NULL,"
+            " status TEXT NOT NULL)"
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS subagent_calls_parent ON subagent_calls (parent_id)")
+
+    def record_subagent_call(self, call: SubagentCall) -> None:
+        """Store one subagent report, idempotent by ``call_id``.
+
+        These are after-the-fact estimates, not reservations: they never change settled spend, holds or
+        what reserve() admits. A later report for the same call replaces the row, except that a
+        ``started`` report arriving after a finished one is ignored. Raises SubagentCallConflictError
+        when the call_id belongs to another parent_id.
+        """
+        with self._txn() as db:
+            self._ensure_subagent_table(db)
+            row = db.execute(
+                "SELECT parent_id, status FROM subagent_calls WHERE call_id = ?", (call.call_id,)
+            ).fetchone()
+            if row is not None:
+                if row[0] != call.parent_id:
+                    raise SubagentCallConflictError("call_id is already recorded under another parent_id")
+                if call.status == "started" and row[1] != "started":
+                    return
+            db.execute(
+                "INSERT OR REPLACE INTO subagent_calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (call.call_id, call.parent_id, call.agent_type, call.model, call.tier, call.escalation_reason,
+                 call.est_input_tokens, call.est_output_tokens, call.est_cost_usd, call.status),
+            )
+
+    def subagent_summary(self, parent_id: str) -> Dict[str, Any]:
+        """Count and estimated totals of every call reported under ``parent_id``, whatever its status."""
+        with self._txn() as db:
+            self._ensure_subagent_table(db)
+            calls, cost, tokens_in, tokens_out = db.execute(
+                "SELECT COUNT(*), TOTAL(est_cost_usd), COALESCE(SUM(est_input_tokens), 0),"
+                " COALESCE(SUM(est_output_tokens), 0) FROM subagent_calls WHERE parent_id = ?",
+                (parent_id,),
+            ).fetchone()
+        return {
+            "parent_id": parent_id,
+            "calls": calls,
+            "est_cost_usd": round(cost, 6),
+            "est_input_tokens": tokens_in,
+            "est_output_tokens": tokens_out,
+        }
+
     # -- atomic reserve / commit / rollback -------------------------------------------------------
 
     def reserve_sync(self, estimated_cost: float, hold_seconds: float | None = None, *, uncertain: bool = False) -> str:
@@ -450,3 +510,58 @@ class CostGuard:
         """Release a reservation without charging the budget. See rollback_sync()."""
         async with self._lock:
             self.rollback_sync(reservation_id)
+
+
+# -- reporting hook for PT's own dispatch points (v1.1 W3) ------------------------------------
+
+# One thread: reports are written in the order they were made, and never on the event loop.
+_REPORT_WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="subagent-report")
+
+
+def _write_subagent_report(state_dir: str | Path, fields: Dict[str, Any]) -> None:
+    """Validate and store one report; drop it when it cannot be stated truthfully."""
+    try:
+        if callable(fields["tier"]):
+            fields["tier"] = fields["tier"]()
+        CostGuard(state_dir=str(state_dir)).record_subagent_call(SubagentCall(**fields))
+    except Exception as exc:  # reporting never affects the work
+        _LOG.debug("subagent report dropped: %s", type(exc).__name__)
+
+
+@contextmanager
+def subagent_report(*, state_dir: str | Path = ".state", **fields: Any) -> Iterator[Dict[str, Any]]:
+    """Report the dispatch run inside this block, only when PT_SUBAGENT_REPORTING=1.
+
+    Sends ``started`` now and ``succeeded`` or ``failed`` on the way out, re-raising anything,
+    cancellation included. ``tier`` may be a callable, resolved off the event loop. The caller may
+    update the yielded fields, and set ``outcome`` to "failed" for a failure that did not raise.
+    Unknown token and cost estimates are stored as 0, so totals are lower bounds. A call whose
+    parent or tier is unknown, or a tier 3+ call with no reason, is not recorded.
+    """
+    if os.getenv("PT_SUBAGENT_REPORTING") != "1":
+        yield {}
+        return
+    report: Dict[str, Any] = {
+        "call_id": uuid.uuid4().hex, "escalation_reason": None,
+        "est_input_tokens": 0, "est_output_tokens": 0, "est_cost_usd": 0.0, **fields,
+    }
+
+    def send(status: str) -> None:
+        payload = {key: value for key, value in report.items() if key != "outcome"}
+        try:
+            _REPORT_WRITER.submit(_write_subagent_report, state_dir, {**payload, "status": status})
+        except RuntimeError:  # interpreter shutting down
+            _LOG.debug("subagent report dropped: writer closed")
+
+    send("started")
+    try:
+        yield report
+    except BaseException:
+        send("failed")
+        raise
+    send(report.get("outcome", "succeeded"))
+
+
+def flush_subagent_reports(timeout: float = 10.0) -> None:
+    """Wait until the reports made so far are written."""
+    _REPORT_WRITER.submit(lambda: None).result(timeout=timeout)
